@@ -129,6 +129,7 @@ htmlcov/
 
 # Data and FAISS Indices & Models (경로 수정됨)
 **/data/faiss_index/
+**/data/dictionaries/
 **/data/raw/
 **/data/processed/
 *.faiss
