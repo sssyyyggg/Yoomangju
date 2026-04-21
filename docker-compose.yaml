@@ -79,10 +79,42 @@ services:
     depends_on:
       - yoomang-kafka
 
+  # 6. MongoDB
+yoomang-mongodb:
+  image: mongo:latest
+  container_name: yoomang_mongodb
+  ports:
+    - "27017:27017"
+  environment:
+    MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USERNAME}
+    MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD}
+    MONGO_INITDB_DATABASE: ${MONGO_INITDB_DATABASE}
+  volumes:
+    - yoomang-mongodb-data:/data/db
+  networks:
+    - yoomang-net
+
+  # 6. MongoDB Express(Tool)
+  yoomang-mongodb-express:
+    image: mongo-express:latest
+    container_name: yoomang_mongodb_express
+    restart: always
+    ports:
+      - "28083:8081"
+    environment:
+      ME_CONFIG_MONGODB_SERVER: yoomang-mongodb
+      ME_CONFIG_MONGODB_ADMINUSERNAME: ${MONGO_ROOT_USERNAME}
+      ME_CONFIG_MONGODB_ADMINPASSWORD: ${MONGO_ROOT_PASSWORD}
+    depends_on:
+      - yoomang-mongodb
+    networks:
+      - yoomang-net
+
 volumes:
   yoomang-mysql-data:
   yoomang-redis-data:
   yoomang-kafka-data-confluent: # 볼륨 등록
+  yoomang-mongodb-data:
 
 networks:
   yoomang-net:

@@ -10,8 +10,8 @@ db_client = MongoDB()
 async def connect_to_mongo():
     print("Connecting to MongoDB...")
     db_client.client = AsyncIOMotorClient(settings.MONGO_URL)
-    # MONGO_URL에 지정된 기본 DB 사용, 없을 경우 'chatbot_db' 사용
-    db_client.db = db_client.client.get_default_database("chatbot_db")
+
+    db_client.db = db_client.client["chatbot_db"]
     print("Connected to MongoDB.")
 
 async def close_mongo_connection():
