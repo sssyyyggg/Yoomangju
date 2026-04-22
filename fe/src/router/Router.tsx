@@ -2,6 +2,7 @@ import { createBrowserRouter } from "react-router-dom";
 import { lazy, Suspense } from "react";
 
 const NotFoundPage = lazy(() => import("@/pages/NotFoundPage"));
+const ComponentTestPage = lazy(() => import("@/pages/ComponentTestPage"));
 
 // 페이지 로딩 시 띄워줄 fallback UI
 const LoadingFallback = () => null;
@@ -12,6 +13,15 @@ export const router = createBrowserRouter([
     element: (
       <Suspense fallback={<LoadingFallback />}>
         <div>Start Project</div>
+      </Suspense>
+    ),
+  },
+  // 🧪 컴포넌트 테스트 플레이그라운드 (개발용)
+  {
+    path: "/dev/components",
+    element: (
+      <Suspense fallback={<LoadingFallback />}>
+        <ComponentTestPage />
       </Suspense>
     ),
   },
