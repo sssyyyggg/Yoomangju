@@ -23,7 +23,7 @@ public class RecipeSimilarity {
     @JoinColumn(name = "target_id", nullable = false)
     private Recipe targetRecipe; // 추천 대상 레시피
 
-    @Column(nullable = false, precision = 5, scale = 2)
+    @Column(nullable = false, precision = 5)
     private Double score; // 자카드 유사도
 
     // JSON 타입은 별도의 AttributeConverter를 만들어 List<String>으로 매핑하거나 String으로 둡니다.

@@ -2,7 +2,6 @@ package com.ssafy.yoomang.domain.recipe.entity;
 
 import jakarta.persistence.*;
 import lombok.*;
-import org.springframework.data.annotation.Id;
 
 @Entity
 @Table(name = "source")
