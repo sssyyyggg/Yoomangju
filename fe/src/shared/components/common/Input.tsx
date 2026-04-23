@@ -1,66 +1,63 @@
-import { useState } from "react";
-import type { InputHTMLAttributes } from "react";
+import React from 'react';
+import type { InputProps } from './types';
 
-import EyeClosed from "@/features/assets/icon/eye-close-line.svg";
-import EyeOpen from "@/features/assets/icon/eye-line.svg";
-
-type InputProps = {
-  label?: string;
-  errorMessage?: string;
-  wrapperClassName?: string;
-  inputClassName?: string;
-} & InputHTMLAttributes<HTMLInputElement>;
-
-const Input = ({
-  label,
-  errorMessage,
-  wrapperClassName = "",
-  inputClassName = "",
-  type = "text",
-  id,
-  ...props
-}: InputProps) => {
-  const [isPasswordVisible, setIsPasswordVisible] = useState(false);
-
-  const isPasswordType = type === "password";
-  const currentType = isPasswordType ? (isPasswordVisible ? "text" : "password") : type;
-
-  return (
-    <div className={`w-full ${wrapperClassName}`}>
-      {label ? (
-        <label htmlFor={id} className="body3 text-wt-txtblack mb-2 block">
-          {label}
-        </label>
-      ) : null}
-
-      <div
-        className={`focus-within:border-wt-txtblack border-wt-txtgray flex items-center border-b-2 transition-colors duration-200`}
+export const Input: React.FC<InputProps> = ({
+  placeholder,
+  value,
+  onChange,
+  onFocus,
+  onBlur,
+  type = 'text',
+  error,
+  icon,
+}) => (
+  <div style={{ position: 'relative' }}>
+    {icon && (
+      <span
+        style={{
+          position: 'absolute',
+          left: '12px',
+          top: '50%',
+          transform: 'translateY(-50%)',
+          fontSize: '14px',
+          pointerEvents: 'none',
+        }}
       >
-        <input
-          id={id}
-          type={currentType}
-          className={`body4 text-wt-txtblack placeholder:text-wt-txtlightgray w-full bg-transparent px-0 py-2 outline-none disabled:cursor-not-allowed disabled:opacity-50 ${inputClassName} `}
-          {...props}
-        />
-
-        {isPasswordType ? (
-          <button
-            type="button"
-            onClick={() => setIsPasswordVisible((prev) => !prev)}
-            className="ml-2 shrink-0 py-2"
-          >
-            {isPasswordVisible ? (
-              <img src={EyeOpen} alt="보기" className="h-5 w-5" />
-            ) : (
-              <img src={EyeClosed} alt="숨김" className="h-5 w-5" />
-            )}
-          </button>
-        ) : null}
-      </div>
-
-      {errorMessage ? <p className="footnote4 mt-2 text-red-500">{errorMessage}</p> : null}
-    </div>
-  );
-};
+        {icon}
+      </span>
+    )}
+    <input
+      type={type}
+      placeholder={placeholder}
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      onFocus={onFocus}
+      onBlur={onBlur}
+      style={{
+        width: '100%',
+        padding: icon ? '10px 14px 10px 34px' : '10px 14px',
+        border: `1px solid ${error ? '#c0392b' : '#f0dfc8'}`,
+        borderRadius: '10px',
+        background: '#fff',
+        fontSize: '13px',
+        color: '#3a2010',
+        outline: 'none',
+        fontFamily: 'inherit',
+        boxSizing: 'border-box',
+        transition: 'border-color 0.15s, box-shadow 0.15s',
+      }}
+      onFocus={(e) => {
+        e.currentTarget.style.borderColor = '#C4956A';
+        e.currentTarget.style.boxShadow = '0 0 0 3px rgba(196,149,106,0.15)';
+        onFocus?.();
+      }}
+      onBlur={(e) => {
+        e.currentTarget.style.borderColor = error ? '#c0392b' : '#f0dfc8';
+        e.currentTarget.style.boxShadow = 'none';
+        onBlur?.();
+      }}
+    />
+  </div>
+);
 
 export default Input;
