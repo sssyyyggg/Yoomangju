@@ -37,8 +37,9 @@ public class BrewingLog extends BaseTimeEntity { // 생성/수정일 자동화 �
     @Column(name = "expected_end_date")
     private LocalDate expectedEndDate;
 
-    @Column(length = 20)
-    private String status; // 예: PROCEEDING, COMPLETED, FAILED
+    @Enumerated(EnumType.STRING)
+    @Column(length = 20, name = "status", nullable = false)
+    private BrewingStatus status; // 예: PROCEEDING, COMPLETED
 
     @Column(columnDefinition = "TEXT")
     private String memo;
