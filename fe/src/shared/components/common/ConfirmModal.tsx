@@ -1,4 +1,4 @@
-import React from 'react';
+import React from "react";
 
 interface ConfirmModalAction {
   label: string;
@@ -20,16 +20,14 @@ export default function ConfirmModal({ title, subtitle, actions, onClose }: Conf
       <div
         className="fixed inset-0 bg-black/40 z-50 backdrop-blur-[2px]"
         onClick={onClose}
-        style={{ animation: 'fadeIn 0.15s ease-out' }}
+        style={{ animation: "fadeIn 0.15s ease-out" }}
       />
 
       {/* Modal */}
-      <div
-        className="fixed inset-0 z-50 flex items-center justify-center px-6 pointer-events-none"
-      >
+      <div className="fixed inset-0 z-50 flex items-center justify-center px-6 pointer-events-none">
         <div
-          className="bg-pet-surface rounded-2xl shadow-xl w-full max-w-[340px] pointer-events-auto overflow-hidden"
-          style={{ animation: 'scaleIn 0.2s ease-out' }}
+          className="bg-pet-surface rounded-2xl shadow-xl w-full max-w-85 pointer-events-auto overflow-hidden"
+          style={{ animation: "scaleIn 0.2s ease-out" }}
         >
           {/* Content */}
           <div className="px-6 pt-6 pb-4 text-center">
@@ -58,8 +56,8 @@ export default function ConfirmModal({ title, subtitle, actions, onClose }: Conf
                   type="button"
                   className={`flex-1 py-3.5 text-[0.88rem] font-bold bg-transparent border-none cursor-pointer transition-colors ${
                     action.danger
-                      ? 'text-pet-red hover:bg-pet-red/5'
-                      : 'text-[#007AFF] hover:bg-[#007AFF]/5'
+                      ? "text-pet-red hover:bg-pet-red/5"
+                      : "text-[#007AFF] hover:bg-[#007AFF]/5"
                   }`}
                   onClick={action.onClick}
                 >

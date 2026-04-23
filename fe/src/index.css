@@ -1,3 +1,33 @@
+@import url("https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&display=swap");
+@import url("https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.css");
+@import "tailwindcss";
+
+@theme {
+  --font-gowun: "Gowun Batang", serif;
+
+  --color-um-bggray: #f0eae3;
+  --color-um-graymorn: #d6ccc2;
+  --color-um-gray: #acacac;
+  --color-um-rice: #faf8f4;
+  --color-um-linen: #f5ebe0;
+  --color-um-powderPetal: #e3d5ca;
+  --color-um-lavender: #a691a7;
+  --color-um-lilacAsh: #9a8c98;
+  --color-um-txtblack: #432818;
+  --color-um-lightyellow: #ffe6a7;
+  --color-um-camel: #bb9457;
+  --color-um-chocoBrown: #99582a;
+  --color-um-red: #e98080;
+  --color-um-hvred: #ed5050;
+  --color-um-blue: #93b7ba;
+  --color-um-hvblue: #5c7b7d;
+
+  /* figma shadow */
+  --shadow-card: 0px 2px 4px 0px rgba(0, 0, 0, 0.25);
+
+  --font-sans: "Pretendard", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+}
+
 /* 1. Reset */
 * {
   margin: 0;
@@ -43,4 +73,62 @@ input,
 textarea {
   border: none;
   outline: none;
+}
+
+/* font setting */
+@layer utilities {
+  .font-gowun {
+    font-family: var(--font-gowun);
+  }
+  .huge-title {
+    @apply text-[40px] leading-12 font-bold;
+  }
+  .large-title {
+    @apply text-[34px] leading-10 font-bold;
+  }
+  .title1 {
+    @apply text-[24px] leading-7 font-semibold;
+  }
+  .title2 {
+    @apply text-[24px] leading-7 font-normal;
+  }
+  .title3 {
+    @apply text-[22px] leading-6.5 font-semibold;
+  }
+  .title4 {
+    @apply text-[22px] leading-6.5 font-normal;
+  }
+  .title5 {
+    @apply text-[20px] leading-6 font-semibold;
+  }
+  .title6 {
+    @apply text-[20px] leading-6 font-normal;
+  }
+  .body1 {
+    @apply text-[18px] leading-5.5 font-semibold;
+  }
+  .body2 {
+    @apply text-[18px] leading-5.5 font-normal;
+  }
+  .body3 {
+    @apply text-[16px] leading-5 font-semibold;
+  }
+  .body4 {
+    @apply text-[16px] leading-5 font-normal;
+  }
+  .footnote1 {
+    @apply text-[14px] leading-4 font-semibold;
+  }
+  .footnote2 {
+    @apply text-[14px] leading-4 font-normal;
+  }
+  .footnote3 {
+    @apply text-[12px] leading-3.5 font-semibold;
+  }
+  .footnote4 {
+    @apply text-[12px] leading-3.5 font-normal;
+  }
+  .footnote5 {
+    @apply text-[8px] leading-2.5 font-normal;
+  }
 }
