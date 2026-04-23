@@ -8,6 +8,8 @@ import com.ssafy.yoomang.domain.user.entity.User;
 import com.ssafy.yoomang.domain.user.entity.UserLevel;
 import com.ssafy.yoomang.domain.user.repository.UserLevelRepository;
 import com.ssafy.yoomang.domain.user.repository.UserRepository;
+import com.ssafy.yoomang.global.exception.CustomException;
+import com.ssafy.yoomang.global.exception.ErrorCode;
 import com.ssafy.yoomang.global.security.jwt.JwtProvider;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -32,7 +34,7 @@ public class AuthService {
 
         // 2. 중복 체크
         if (userRepository.existsByEmail(email)) {
-            throw new IllegalArgumentException("이미 존재하는 이메일입니다.");
+            throw new CustomException(ErrorCode.DUPLICATE_EMAIL);
         }
 
         // 3. 비밀번호 암호화
@@ -41,7 +43,7 @@ public class AuthService {
         // 4. 기본 레벨 조회
         UserLevel defaultLevel = userLevelRepository
                 .findByLevelName("초보 양조자")
-                .orElseThrow(() -> new IllegalStateException("기본 레벨이 존재하지 않습니다."));
+                .orElseThrow(() -> new CustomException(ErrorCode.INTERNAL_SERVER_ERROR));
 
         // 5. 엔티티 생성
         User user = User.builder()
@@ -70,11 +72,11 @@ public class AuthService {
 
         // 2. 사용자 조회
         User user = userRepository.findByEmail(email)
-                .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 이메일입니다."));
+                .orElseThrow(() -> new CustomException(ErrorCode.USER_NOT_FOUND));
 
         // 3. 비밀번호 검증
         if (!passwordEncoder.matches(requestDto.getPassword(), user.getPassword())) {
-            throw new IllegalArgumentException("비밀번호가 일치하지 않습니다.");
+            throw new CustomException(ErrorCode.INVALID_PASSWORD);
         }
 
         // 4. JWT 생성
