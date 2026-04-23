@@ -43,4 +43,11 @@ public class BrewingLog extends BaseTimeEntity { // 생성/수정일 자동화 �
 
     @Column(columnDefinition = "TEXT")
     private String memo;
+
+    public void update(String title, LocalDate expectedEndDate, BrewingStatus status, String memo) {
+        if (title != null) this.title = title;
+        if (expectedEndDate != null) this.expectedEndDate = expectedEndDate;
+        if (status != null) this.status = status;
+        if (memo != null) this.memo = memo;
+    }
 }
