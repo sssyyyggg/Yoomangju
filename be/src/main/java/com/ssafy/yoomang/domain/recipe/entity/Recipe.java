@@ -14,10 +14,10 @@ public class Recipe {
     @Column(name = "recipe_id")
     private Long id;
 
-    // MongoDB의 _id (문자열 타입, 예: "V3_GHGD_026")와 연결되는 핵심 키!
     @Column(name = "mapping_key", unique = true, nullable = false)
-    private String mappingKey;
+    private String mappingKey; // R_45AC437C
 
+    @Column(name = "title")
     private String title;
 
     @Column(name = "category_type")
@@ -29,5 +29,15 @@ public class Recipe {
     @Column(name = "category_mash")
     private String categoryMash;
 
-    private String season;
+    @Column(name = "season")
+    private String season; // "봄,여름"
+
+    @Column(name = "era")
+    private String era;
+
+    @Column(name = "country")
+    private String country;
+
+    @Column(name = "region")
+    private String region;
 }
