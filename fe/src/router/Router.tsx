@@ -5,6 +5,7 @@ const NotFoundPage = lazy(() => import("@/pages/NotFoundPage"));
 const ComponentTestPage = lazy(() => import("@/pages/ComponentTestPage"));
 const LoginPage = lazy(() => import("@/pages/LoginPage"));
 const SignupPage = lazy(() => import("@/pages/SignupPage"));
+const BrewingJournalPage = lazy(() => import("@/pages/brewing-journal/BrewingJournalPage"));
 
 // 페이지 로딩 시 띄워줄 fallback UI
 const LoadingFallback = () => null;
@@ -42,6 +43,31 @@ export const router = createBrowserRouter([
         <SignupPage />
       </Suspense>
     ),
+  },
+  {
+    path: "/brewing-journal",
+    element: (
+      <Suspense fallback={<LoadingFallback />}>
+        <BrewingJournalPage />
+      </Suspense>
+    ),
+  },
+  // 🚧 미구현 페이지 - 백엔드 연동 후 실제 페이지로 교체 예정
+  {
+    path: "/chatbot",
+    element: <div style={{ padding: '80px', textAlign: 'center', color: '#6b5a47', fontSize: '18px' }}>🤖 챗봇 서비스 페이지 (준비 중)</div>,
+  },
+  {
+    path: "/recipes",
+    element: <div style={{ padding: '80px', textAlign: 'center', color: '#6b5a47', fontSize: '18px' }}>📖 레시피 조회 페이지 (준비 중)</div>,
+  },
+  {
+    path: "/simulation",
+    element: <div style={{ padding: '80px', textAlign: 'center', color: '#6b5a47', fontSize: '18px' }}>🧬 발효 시뮬레이션 페이지 (준비 중)</div>,
+  },
+  {
+    path: "/mypage",
+    element: <div style={{ padding: '80px', textAlign: 'center', color: '#6b5a47', fontSize: '18px' }}>👤 마이페이지 (준비 중)</div>,
   },
   // 위의 경로들에 해당하지 않는 이상한 주소로 접속했을 때 404 페이지로 연결
   {

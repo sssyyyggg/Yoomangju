@@ -10,6 +10,8 @@ export { HorizontalScroll } from './HorizontalScroll';
 
 
 export { ListRow } from './ListRow';
+export { Input } from './Input';
+export { FormField } from './FormField';
 
 export { Paragraph } from './Paragraph';
 export { Select } from './Select';
