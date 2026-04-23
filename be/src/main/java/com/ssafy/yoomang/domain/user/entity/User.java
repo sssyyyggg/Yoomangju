@@ -28,14 +28,18 @@ public class User extends BaseTimeEntity {
 
     // 레벨 테이블 연관관계 (N:1) - 반드시 지연 로딩(LAZY) 설정!
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "level_id")
+    @JoinColumn(name = "level_id", nullable = false)
     private UserLevel userLevel;
 
     @Column(name = "current_exp")
-    private Integer currentExp;
+    private Integer currentExp = 0;
 
     // 역정규화 컬럼: 가장 최근 작성한 양조 일지 ID (조회 성능 최적화용)
     // 순환 참조(Circular Reference) 방지를 위해 객체(BrewingLog) 대신 Long ID 값만 들고 있게 합니다.
     @Column(name = "log_id")
     private Long lastLogId;
+
+    public void updateLastLogId(Long logId) {
+        this.lastLogId = logId;
+    }
 }
