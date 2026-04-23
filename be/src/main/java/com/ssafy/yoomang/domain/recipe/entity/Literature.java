@@ -20,5 +20,6 @@ public class Literature {
     @Column(name = "write_at")
     private Integer writeAt; // 작성 연도/시기
 
+    @Column(columnDefinition = "TEXT")
     private String memo;
 }
