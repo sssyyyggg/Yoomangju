@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import { RouterProvider } from "react-router-dom";
 import "./index.css";
 import { router } from "./router/Router.tsx";
-import QueryProvider from "./provider/QueryProvider.tsx";
+import QueryProvider from "@/app/provider/QueryProvider.tsx";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
