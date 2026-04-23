@@ -15,6 +15,9 @@ public enum ErrorCode {
     INVALID_PASSWORD(401, "비밀번호가 일치하지 않습니다."),
     UNAUTHORIZED(401, "로그인이 필요한 서비스입니다."),
 
+    // 403 Forbidden : 인가 실패 / 접근 거부
+    FORBIDDEN_ACCESS(403, "권한이 없습니다."),
+
     // 404 NOT_FOUND : 대상을 찾을 수 없음
     USER_NOT_FOUND(404, "존재하지 않는 이메일입니다."),
     RECIPE_NOT_FOUND(404, "해당 레시피를 찾을 수 없습니다."),
