@@ -26,3 +26,7 @@ server:
 logging:
   level:
     org.hibernate.SQL: debug
+
+jwt:
+  secret: ${JWT_SECRET_KEY}
+  expiration: 7200000  # 2시간 (ms)
