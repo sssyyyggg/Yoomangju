@@ -45,6 +45,8 @@ out/
 !**/src/main/**/build/
 !**/src/test/**/build/
 
+application-local.yml
+
 ############################
 # IDE
 ############################
