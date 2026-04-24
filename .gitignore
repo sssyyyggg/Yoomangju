@@ -84,3 +84,75 @@ bin/
 *.ntvs*
 *.njsproj
 *.sln
+
+############################
+# Python / FastAPI
+############################
+# Environments
+.env
+.env.*
+!.env.example
+.venv
+.venv/
+env/
+venv/
+ENV/
+env.bak/
+venv.bak/
+Lib/
+Scripts/
+Include/
+pyvenv.cfg
+
+# Python / Byte-compiled / Optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg
+*.egg-info/
+dist/
+build/
+.Python
+pip-log.txt
+pip-delete-this-directory.txt
+
+# Testing / Profiling / Logs
+.tox/
+.coverage
+.coverage.*
+.cache
+nosetests.xml
+coverage.xml
+*.cover
+*.log
+.pytest_cache/
+htmlcov/
+
+# Data and FAISS Indices & Models (경로 수정됨)
+**/data/faiss_index/
+**/data/dictionaries/
+**/data/raw/
+**/data/processed/
+*.faiss
+*.pkl
+*.model
+
+# IDEs / Editor
+.idea/
+.vscode/
+*.swp
+*.swo
+.project
+.pydevproject
+.settings/
+
+# OS generated files
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+Desktop.ini
