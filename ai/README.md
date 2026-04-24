@@ -1,0 +1,1 @@
+S102팀 AI 서버입니다.(Python + fastAPI + FAISS)
