@@ -13,3 +13,4 @@ anthropic
 sentence-transformers
 feedparser
 faiss-cpu
+openai
