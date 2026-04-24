@@ -39,6 +39,16 @@ public class User extends BaseTimeEntity {
     @Column(name = "log_id")
     private Long lastLogId;
 
+    // 경험치 획득 비즈니스 메서드
+    public void addExp(int exp) {
+        this.currentExp += exp;
+    }
+
+    // 레벨업 비즈니스 메서드
+    public void levelUp(UserLevel newLevel) {
+        this.userLevel = newLevel;
+    }
+
     public void updateLastLogId(Long logId) {
         this.lastLogId = logId;
     }
