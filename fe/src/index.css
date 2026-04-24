@@ -1,111 +1,134 @@
-:root {
-  --text: #6b6375;
-  --text-h: #08060d;
-  --bg: #fff;
-  --border: #e5e4e7;
-  --code-bg: #f4f3ec;
-  --accent: #aa3bff;
-  --accent-bg: rgba(170, 59, 255, 0.1);
-  --accent-border: rgba(170, 59, 255, 0.5);
-  --social-bg: rgba(244, 243, 236, 0.5);
-  --shadow:
-    rgba(0, 0, 0, 0.1) 0 10px 15px -3px, rgba(0, 0, 0, 0.05) 0 4px 6px -2px;
+@import url("https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&display=swap");
+@import url("https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.css");
+@import "tailwindcss";
 
-  --sans: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --heading: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --mono: ui-monospace, Consolas, monospace;
+@theme {
+  --font-gowun: "Gowun Batang", serif;
 
-  font: 18px/145% var(--sans);
-  letter-spacing: 0.18px;
-  color-scheme: light dark;
-  color: var(--text);
-  background: var(--bg);
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+  --color-um-bggray: #f0eae3;
+  --color-um-graymorn: #d6ccc2;
+  --color-um-gray: #acacac;
+  --color-um-rice: #faf8f4;
+  --color-um-linen: #f5ebe0;
+  --color-um-powderPetal: #e3d5ca;
+  --color-um-lavender: #a691a7;
+  --color-um-lilacAsh: #9a8c98;
+  --color-um-txtblack: #432818;
+  --color-um-lightyellow: #ffe6a7;
+  --color-um-camel: #bb9457;
+  --color-um-chocoBrown: #99582a;
+  --color-um-red: #e98080;
+  --color-um-hvred: #ed5050;
+  --color-um-blue: #93b7ba;
+  --color-um-hvblue: #5c7b7d;
 
-  @media (max-width: 1024px) {
-    font-size: 16px;
-  }
+  /* figma shadow */
+  --shadow-card: 0px 2px 4px 0px rgba(0, 0, 0, 0.25);
+
+  --font-sans: "Pretendard", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --text: #9ca3af;
-    --text-h: #f3f4f6;
-    --bg: #16171d;
-    --border: #2e303a;
-    --code-bg: #1f2028;
-    --accent: #c084fc;
-    --accent-bg: rgba(192, 132, 252, 0.15);
-    --accent-border: rgba(192, 132, 252, 0.5);
-    --social-bg: rgba(47, 48, 58, 0.5);
-    --shadow:
-      rgba(0, 0, 0, 0.4) 0 10px 15px -3px, rgba(0, 0, 0, 0.25) 0 4px 6px -2px;
-  }
-
-  #social .button-icon {
-    filter: invert(1) brightness(2);
-  }
-}
-
-#root {
-  width: 1126px;
-  max-width: 100%;
-  margin: 0 auto;
-  text-align: center;
-  border-inline: 1px solid var(--border);
-  min-height: 100svh;
-  display: flex;
-  flex-direction: column;
+/* 1. Reset */
+* {
+  margin: 0;
+  padding: 0;
   box-sizing: border-box;
 }
 
+/* 2. 기본 body 설정 */
 body {
-  margin: 0;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans KR", sans-serif;
+  line-height: 1.5;
+  background-color: #ffffff;
+  color: #111111;
 }
 
-h1,
-h2 {
-  font-family: var(--heading);
-  font-weight: 500;
-  color: var(--text-h);
+/* 3. 링크 스타일 제거 */
+a {
+  text-decoration: none;
+  color: inherit;
 }
 
-h1 {
-  font-size: 56px;
-  letter-spacing: -1.68px;
-  margin: 32px 0;
-  @media (max-width: 1024px) {
-    font-size: 36px;
-    margin: 20px 0;
+/* 4. 리스트 스타일 제거 */
+ul,
+ol {
+  list-style: none;
+}
+
+/* 5. 버튼 기본 스타일 제거 */
+button {
+  border: none;
+  background: none;
+  cursor: pointer;
+}
+
+/* 6. 이미지 */
+img {
+  max-width: 100%;
+  display: block;
+}
+
+/* 7. input */
+input,
+textarea {
+  border: none;
+  outline: none;
+}
+
+/* font setting */
+@layer utilities {
+  .font-gowun {
+    font-family: var(--font-gowun);
   }
-}
-h2 {
-  font-size: 24px;
-  line-height: 118%;
-  letter-spacing: -0.24px;
-  margin: 0 0 8px;
-  @media (max-width: 1024px) {
-    font-size: 20px;
+  .huge-title {
+    @apply text-[40px] leading-12 font-bold;
   }
-}
-p {
-  margin: 0;
-}
-
-code,
-.counter {
-  font-family: var(--mono);
-  display: inline-flex;
-  border-radius: 4px;
-  color: var(--text-h);
-}
-
-code {
-  font-size: 15px;
-  line-height: 135%;
-  padding: 4px 8px;
-  background: var(--code-bg);
+  .large-title {
+    @apply text-[34px] leading-10 font-bold;
+  }
+  .title1 {
+    @apply text-[24px] leading-7 font-semibold;
+  }
+  .title2 {
+    @apply text-[24px] leading-7 font-normal;
+  }
+  .title3 {
+    @apply text-[22px] leading-6.5 font-semibold;
+  }
+  .title4 {
+    @apply text-[22px] leading-6.5 font-normal;
+  }
+  .title5 {
+    @apply text-[20px] leading-6 font-semibold;
+  }
+  .title6 {
+    @apply text-[20px] leading-6 font-normal;
+  }
+  .body1 {
+    @apply text-[18px] leading-5.5 font-semibold;
+  }
+  .body2 {
+    @apply text-[18px] leading-5.5 font-normal;
+  }
+  .body3 {
+    @apply text-[16px] leading-5 font-semibold;
+  }
+  .body4 {
+    @apply text-[16px] leading-5 font-normal;
+  }
+  .footnote1 {
+    @apply text-[14px] leading-4 font-semibold;
+  }
+  .footnote2 {
+    @apply text-[14px] leading-4 font-normal;
+  }
+  .footnote3 {
+    @apply text-[12px] leading-3.5 font-semibold;
+  }
+  .footnote4 {
+    @apply text-[12px] leading-3.5 font-normal;
+  }
+  .footnote5 {
+    @apply text-[8px] leading-2.5 font-normal;
+  }
 }
