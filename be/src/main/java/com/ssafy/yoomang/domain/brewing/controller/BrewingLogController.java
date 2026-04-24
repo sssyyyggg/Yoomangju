@@ -15,21 +15,21 @@ import java.util.List;
 
 @Tag(name = "양조 일지 API")
 @RestController
-@RequestMapping("/api/v1/brewing-logs")
+@RequestMapping("/api/log")
 @RequiredArgsConstructor
 public class BrewingLogController {
 
     private final BrewingLogService brewingLogService;
 
     @Operation(summary = "양조 일지 생성")
-    @PostMapping
+    @PostMapping("/regist")
     public ResponseEntity<BrewingLogResponse> create(@AuthenticationPrincipal Long userId,
                                                      @Valid @RequestBody BrewingLogRequest request) {
         return ResponseEntity.ok(brewingLogService.createLog(userId, request));
     }
 
     @Operation(summary = "양조 일지 목록 조회")
-    @GetMapping
+    @GetMapping("/list")
     public ResponseEntity<List<BrewingLogResponse>> getMyLogs(@AuthenticationPrincipal Long userId) {
         return ResponseEntity.ok(brewingLogService.getMyLogs(userId));
     }
