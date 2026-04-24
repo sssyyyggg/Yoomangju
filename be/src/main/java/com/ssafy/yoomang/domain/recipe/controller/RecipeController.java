@@ -21,7 +21,7 @@ public class RecipeController {
 
     private final RecipeService recipeService;
 
-    @GetMapping
+    @GetMapping("/search")
     @Operation(summary = "전체 레시피 목록 조회", description = "시뮬레이션 가능한 모든 레시피 목록을 반환합니다.")
     public ApiResponse<List<RecipeResponseDto>> getAllRecipes() {
         List<RecipeResponseDto> response = recipeService.getAllRecipes();
