@@ -40,6 +40,7 @@ public class SecurityConfig {
                                 "/v3/api-docs/**",
                                 "/api/v1/test/**" // 아까 만든 테스트용 API가 있다면 허용
                         ).permitAll()
+                        .requestMatchers("/api/recipes/chatbot").permitAll() // 🌟 이 경로를 인증 없이 허용
                         .anyRequest().authenticated()
                 )
                 // 3. 필터를 여기서 직접 생성해서 넣어줍니다.
