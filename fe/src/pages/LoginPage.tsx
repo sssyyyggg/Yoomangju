@@ -1,10 +1,11 @@
+import AuthLayout from "@/features/auth/components/AuthLayout";
 import LoginForm from "@/features/auth/components/LoginForm";
 
 const LoginPage = () => {
   return (
-    <section className="flex min-h-dvh flex-col">
+    <AuthLayout subtitle="다시 만나서 반가워요!">
       <LoginForm />
-    </section>
+    </AuthLayout>
   );
 };
 

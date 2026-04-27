@@ -1,4 +1,12 @@
-import React, { ReactNode, CSSProperties, ElementType, ButtonHTMLAttributes, AnchorHTMLAttributes } from 'react';
+import type React from 'react';
+import type {
+  AnchorHTMLAttributes,
+  ButtonHTMLAttributes,
+  CSSProperties,
+  ElementType,
+  InputHTMLAttributes,
+  ReactNode,
+} from 'react';
 
 export type IconSize = 'small' | 'medium' | 'large';
 
@@ -37,6 +45,21 @@ export interface BottomSheetProps {
   subtitle?: string;
   actions: BottomSheetAction[];
   onClose: () => void;
+}
+
+export interface InputProps
+  extends Omit<InputHTMLAttributes<HTMLInputElement>, 'onChange' | 'size'> {
+  value: string;
+  onChange: (value: string) => void;
+  error?: boolean;
+  icon?: ReactNode;
+}
+
+export interface FormFieldProps {
+  label: string;
+  required?: boolean;
+  error?: string;
+  children: ReactNode;
 }
 
 export interface BaseButtonProps {
