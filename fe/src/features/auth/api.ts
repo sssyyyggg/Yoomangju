@@ -18,7 +18,7 @@ export const authApi = {
   },
 
   signup: async (data: SignupRequest) => {
-    const response = await api.post<SignupResponse>("/api/auth/join", data);
+    const response = await api.post<SignupResponse>("/api/auth/signup", data);
     return response.data.data;
   },
 

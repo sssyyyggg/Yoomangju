@@ -50,7 +50,7 @@ const LoginForm = () => {
 
     loginMutation.mutate(formValues, {
       onSuccess: () => {
-        navigate("/main");
+        navigate("/");
       },
       onError: (error) => {
         const message =
