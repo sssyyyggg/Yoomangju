@@ -15,6 +15,12 @@ services:
       - yoomang-mysql-data:/var/lib/mysql
     networks:
       - yoomang-net
+    healthcheck:
+      test: [ "CMD", "mysqladmin", "ping", "-h", "localhost" ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
   # 2. phpMyAdmin
   yoomang-phpmyadmin:
     image: phpmyadmin:latest
@@ -31,6 +37,7 @@ services:
       TZ: ${TZ}
     networks:
       - yoomang-net
+
   # 3. Redis
   yoomang-redis:
     image: redis:7
@@ -43,43 +50,7 @@ services:
     networks:
       - yoomang-net
 
-  # 4. Kafka (대기업 표준: Confluent 공식 이미지 도입!)
-  yoomang-kafka:
-    image: confluentinc/cp-kafka:7.6.0 # 카프카 3.6 엔진 기반의 가장 완벽한 이미지
-    container_name: yoomang_kafka
-    restart: always
-    ports:
-      - "9092:9092"
-    environment:
-      KAFKA_NODE_ID: 1
-      KAFKA_PROCESS_ROLES: broker,controller
-      KAFKA_LISTENERS: INTERNAL://0.0.0.0:29092,EXTERNAL://0.0.0.0:9092,CONTROLLER://0.0.0.0:9093
-      KAFKA_ADVERTISED_LISTENERS: INTERNAL://yoomang-kafka:29092,EXTERNAL://localhost:9092
-      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT
-      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
-      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
-      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@yoomang-kafka:9093
-      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
-      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
-      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
-      CLUSTER_ID: "ciN2OOM3T-qZ1C2A3F4G5A"
-    volumes:
-      - yoomang-kafka-data-confluent:/var/lib/kafka/data # 깨끗한 새 가방
-
-  # 5. Kafka UI
-  yoomang-kafka-ui:
-    image: provectuslabs/kafka-ui:latest
-    container_name: yoomang_kafka_ui
-    restart: always
-    ports:
-      - "18082:8080"
-    environment:
-      - KAFKA_CLUSTERS_0_NAME=yoomang-local
-      - KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS=yoomang-kafka:29092
-    depends_on:
-      - yoomang-kafka
-
-  # 6. MongoDB
+  # 4. MongoDB
   yoomang-mongodb:
     image: mongo:latest
     container_name: yoomang_mongodb
@@ -94,19 +65,57 @@ services:
     networks:
       - yoomang-net
 
-  # 6. MongoDB Express(Tool)
+  # 5. MongoDB Express(Tool)
   yoomang-mongodb-express:
     image: mongo-express:latest
     container_name: yoomang_mongodb_express
     restart: always
     ports:
-      - "28083:8081"
+      - "8081:8081"
     environment:
       ME_CONFIG_MONGODB_SERVER: yoomang-mongodb
       ME_CONFIG_MONGODB_ADMINUSERNAME: ${MONGO_ROOT_USERNAME}
       ME_CONFIG_MONGODB_ADMINPASSWORD: ${MONGO_ROOT_PASSWORD}
     depends_on:
       - yoomang-mongodb
+    networks:
+      - yoomang-net
+
+  yoomang-fastapi:
+    build: ai
+    container_name: yoomang-fastapi
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    depends_on:
+      - yoomang-mongodb
+      - yoomang-redis
+    networks:
+      - yoomang-net
+
+  yoomang-backend:
+    build: be
+    container_name: yoomang_backend
+    ports:
+      - "8080:8080"
+    env_file:
+      - .env
+    depends_on:
+      yoomang-mysql:
+        condition: service_healthy
+      yoomang-fastapi:
+        condition: service_started
+    networks:
+      - yoomang-net
+
+  yoomang-frontend:
+    build: fe
+    container_name: yoomang_frontend
+    ports:
+      - "5173:80"
+    depends_on:
+      - yoomang-backend
     networks:
       - yoomang-net
 

@@ -1,8 +1,11 @@
 from fastapi import FastAPI
 from contextlib import asynccontextmanager
-from app.core.database import connect_to_mongo, close_mongo_connection
-from app.core.redis import connect_to_redis, close_redis_connection
+from app.core.database import db_client, connect_to_mongo, close_mongo_connection
+from app.core.redis import redis_cache, connect_to_redis, close_redis_connection
 from app.api.v1.router import api_router
+
+from dotenv import load_dotenv
+load_dotenv(".env")
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
