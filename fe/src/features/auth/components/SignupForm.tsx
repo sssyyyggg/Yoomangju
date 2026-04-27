@@ -1,4 +1,4 @@
-import { type ChangeEvent, type JSX, useState } from "react";
+import { type JSX, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import { useSignup } from "@/features/auth/hooks/hook";
@@ -32,9 +32,7 @@ const SignupForm = () => {
   const signupMutation = useSignup();
   const navigate = useNavigate();
 
-  const handleChange = (field: keyof SignupFormValues) => (e: ChangeEvent<HTMLInputElement>) => {
-    const { value } = e.target;
-
+  const handleChange = (field: keyof SignupFormValues) => (value: string) => {
     setFormValues((prev) => ({
       ...prev,
       [field]: value,

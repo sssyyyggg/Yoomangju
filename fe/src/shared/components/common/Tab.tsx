@@ -1,4 +1,4 @@
-import React, { ReactNode } from 'react';
+import React from 'react';
 import { adaptive, ui } from '@/shared/styles/colors';
 import type { TabProps, TabItemProps } from './types';
 

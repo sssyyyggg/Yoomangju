@@ -6,6 +6,8 @@ const ComponentTestPage = lazy(() => import("@/pages/ComponentTestPage"));
 const LoginPage = lazy(() => import("@/pages/LoginPage"));
 const SignupPage = lazy(() => import("@/pages/SignupPage"));
 const BrewingJournalPage = lazy(() => import("@/pages/brewing-journal/BrewingJournalPage"));
+const RecipesPage = lazy(() => import("@/pages/recipes/RecipesPage"));
+const RecipeDetailPage = lazy(() => import("@/pages/recipes/RecipeDetailPage"));
 
 // 페이지 로딩 시 띄워줄 fallback UI
 const LoadingFallback = () => null;
@@ -59,7 +61,19 @@ export const router = createBrowserRouter([
   },
   {
     path: "/recipes",
-    element: <div style={{ padding: '80px', textAlign: 'center', color: '#6b5a47', fontSize: '18px' }}>📖 레시피 조회 페이지 (준비 중)</div>,
+    element: (
+      <Suspense fallback={<LoadingFallback />}>
+        <RecipesPage />
+      </Suspense>
+    ),
+  },
+  {
+    path: "/recipes/:recipeId",
+    element: (
+      <Suspense fallback={<LoadingFallback />}>
+        <RecipeDetailPage />
+      </Suspense>
+    ),
   },
   {
     path: "/simulation",

@@ -1,4 +1,4 @@
-import React, { ReactNode, CSSProperties, ElementType, ButtonHTMLAttributes, AnchorHTMLAttributes } from 'react';
+import React, { type ReactNode, type CSSProperties, type ElementType, type ButtonHTMLAttributes, type AnchorHTMLAttributes } from 'react';
 
 export type IconSize = 'small' | 'medium' | 'large';
 
@@ -249,6 +249,30 @@ export interface SelectProps {
   disabled?: boolean;
   htmlStyle?: CSSProperties;
   className?: string;
+}
+
+export interface InputProps {
+  id?: string;
+  label?: string;
+  placeholder?: string;
+  value?: string;
+  onChange: (value: string) => void;
+  onFocus?: () => void;
+  onBlur?: () => void;
+  onKeyDown?: (e: React.KeyboardEvent<HTMLInputElement>) => void;
+  onEnter?: () => void;
+  type?: string;
+  error?: string | boolean;
+  errorMessage?: string;
+  icon?: ReactNode;
+  autoComplete?: string;
+}
+
+export interface FormFieldProps {
+  label: string;
+  required?: boolean;
+  error?: string | boolean;
+  children: ReactNode;
 }
 
 export interface TabProps {

@@ -1,7 +1,6 @@
-import React, { ReactNode } from 'react';
+import React from 'react';
 import { adaptive } from '@/shared/styles/colors';
 import type {
-  TypographyType, FontWeightType, TopButtonSizeType,
   TopProps, TopUpperAssetContentProps,
   TopTitleParagraphProps, TopTitleSelectorProps, TopTitleTextButtonProps,
   TopSubtitleParagraphProps, TopSubtitleSelectorProps, TopSubtitleTextButtonProps,
@@ -9,7 +8,6 @@ import type {
   TopLowerButtonProps, TopLowerCTAProps, TopLowerCTAButtonProps,
 } from './types';
 
-type ButtonSizeType = TopButtonSizeType;
 
 const pxToEm = (px: number) => `${px / 16}em`;
 
@@ -99,7 +97,7 @@ const LowerButton: React.FC<TopLowerButtonProps> = ({ size = 'small', children, 
   <button style={{ marginTop: pxToEm(16) }} {...props}>{children}</button>
 );
 
-const LowerCTA: React.FC<TopLowerCTAProps> = ({ type, leftButton, rightButton }) => (
+const LowerCTA: React.FC<TopLowerCTAProps> = ({ leftButton, rightButton }) => (
   <div style={{ display: 'flex', gap: pxToEm(8), width: '100%' }}>
     <div style={{ flex: 1 }}>{leftButton}</div>
     <div style={{ flex: 1 }}>{rightButton}</div>
