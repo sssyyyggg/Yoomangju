@@ -7,6 +7,8 @@ export const Input: React.FC<InputProps> = ({
   onChange,
   onFocus,
   onBlur,
+  onKeyDown,
+  onEnter,
   type = 'text',
   error,
   icon,
@@ -33,6 +35,12 @@ export const Input: React.FC<InputProps> = ({
       onChange={(e) => onChange(e.target.value)}
       onFocus={onFocus}
       onBlur={onBlur}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') {
+          onEnter?.();
+        }
+        onKeyDown?.(e);
+      }}
       style={{
         width: '100%',
         padding: icon ? '10px 14px 10px 34px' : '10px 14px',
