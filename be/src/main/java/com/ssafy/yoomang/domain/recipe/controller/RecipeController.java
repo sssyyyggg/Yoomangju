@@ -1,8 +1,10 @@
 package com.ssafy.yoomang.domain.recipe.controller;
 
 import com.ssafy.yoomang.domain.recipe.dto.request.RecipeSearchCondition;
+import com.ssafy.yoomang.domain.recipe.dto.response.LiteratureResponseDto;
 import com.ssafy.yoomang.domain.recipe.dto.response.RecipePageResponseDto;
 import com.ssafy.yoomang.domain.recipe.dto.response.RecipeResponseDto;
+import com.ssafy.yoomang.domain.recipe.service.LiteratureService;
 import com.ssafy.yoomang.domain.recipe.service.RecipeService;
 import com.ssafy.yoomang.global.util.ApiResponse;
 import io.swagger.v3.oas.annotations.Operation;
@@ -22,6 +24,7 @@ import java.util.List;
 public class RecipeController {
 
     private final RecipeService recipeService;
+    private final LiteratureService literatureService;
 
     // 🌟 변경: 엔드포인트를 분리했습니다 (GET /api/recipes)
     @GetMapping
@@ -47,6 +50,15 @@ public class RecipeController {
     @Operation(summary = "레시피 상세 조회", description = "특정 레시피의 상세 정보와 제조 과정을 반환합니다.")
     public ApiResponse<RecipeResponseDto> getRecipeDetail(@PathVariable Long recipeId) {
         RecipeResponseDto response = recipeService.getRecipeDetail(recipeId);
+        return ApiResponse.success(response);
+    }
+
+    // 1. 문헌 목록 조회 (경로와 응답 규격 수정)
+    @GetMapping("/literatures") // 실제 경로: GET /api/recipes/literatures
+    @Operation(summary = "문헌 목록 조회", description = "필터링에 사용할 전체 문헌의 ID와 제목 리스트를 반환합니다.")
+    public ApiResponse<List<LiteratureResponseDto>> getLiteratureList() {
+        // 서비스에서 이미 DTO로 변환된 리스트를 가져옵니다.
+        List<LiteratureResponseDto> response = literatureService.getAllLiteratureNav();
         return ApiResponse.success(response);
     }
 }

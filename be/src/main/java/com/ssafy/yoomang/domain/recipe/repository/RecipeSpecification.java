@@ -1,16 +1,14 @@
 package com.ssafy.yoomang.domain.recipe.repository;
 
 import com.ssafy.yoomang.domain.recipe.dto.request.RecipeSearchCondition;
-import com.ssafy.yoomang.domain.recipe.entity.Ingredient;
-import com.ssafy.yoomang.domain.recipe.entity.Recipe;
-import com.ssafy.yoomang.domain.recipe.entity.RecipeIngredient;
-import org.springframework.data.jpa.domain.Specification;
-import org.springframework.util.StringUtils;
-
+import com.ssafy.yoomang.domain.recipe.entity.*;
 import jakarta.persistence.criteria.Join;
 import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Root;
 import jakarta.persistence.criteria.Subquery;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.util.StringUtils;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -47,8 +45,20 @@ public class RecipeSpecification {
             if (StringUtils.hasText(condition.getCategoryMash())) {
                 predicates.add(builder.equal(root.get("categoryMash"), condition.getCategoryMash()));
             }
+            // 문헌 ID 필터 (엔티티 연관관계 없이 서브쿼리로 처리)
+            if (condition.getLiteratureId() != null) {
+                // "Source 테이블에서 literatureId가 일치하는 레시피 ID들을 가져와라"라는 서브쿼리 생성
+                Subquery<Long> litSubquery = query.subquery(Long.class);
+                Root<Source> sRoot = litSubquery.from(Source.class);
 
-            // 🌟 3. 다중 선택이 가능한 계절(Season) 필터 로직
+                litSubquery.select(sRoot.get("recipe").get("id"))
+                        .where(builder.equal(sRoot.get("literature").get("id"), condition.getLiteratureId()));
+
+                // 메인 쿼리: "레시피 ID가 위 서브쿼리 결과에 포함되는가?"
+                predicates.add(builder.in(root.get("id")).value(litSubquery));
+            }
+
+            // 다중 선택이 가능한 계절(Season) 필터 로직
             if (StringUtils.hasText(condition.getSeason())) {
                 // 프론트에서 온 "봄,가을" 문자열을 쉼표 기준으로 쪼갭니다.
                 String[] selectedSeasons = condition.getSeason().split(",");

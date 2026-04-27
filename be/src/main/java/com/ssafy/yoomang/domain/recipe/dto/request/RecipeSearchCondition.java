@@ -18,4 +18,5 @@ public class RecipeSearchCondition {
 //    private String country;
 //    private String region;
     private String season;
+    private Long literatureId;
 }
