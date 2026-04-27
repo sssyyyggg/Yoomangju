@@ -1,7 +1,7 @@
 import React from 'react';
 import type { BrewingRecord } from '../types';
 import JarItem, { AddJarButton } from './JarItem';
-import shelfImg from '@/assets/images/shelf.png';
+const shelfImg = '/assets/images/shelf.png';
 
 // ────────────────────────────────────────────────────────────────
 // BrewingShelf - 양조 선반 (왼쪽 패널)
