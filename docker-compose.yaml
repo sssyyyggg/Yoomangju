@@ -112,10 +112,20 @@ services:
   yoomang-frontend:
     build: fe
     container_name: yoomang_frontend
+    networks:
+      - yoomang-net
+
+  nginx:
+    image: nginx:stable-alpine
+    container_name: yoomang_nginx
     ports:
-      - "5173:80"
+      - "80:80"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/conf.d/default.conf
     depends_on:
+      - yoomang-frontend
       - yoomang-backend
+      - yoomang-fastapi
     networks:
       - yoomang-net
 
