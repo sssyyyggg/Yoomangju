@@ -3,9 +3,10 @@ package com.ssafy.yoomang.domain.recipe.repository;
 import com.ssafy.yoomang.domain.recipe.entity.Recipe;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import java.util.List;
 
-// domain/recipe/repository/RecipeRepository.java
 public interface RecipeRepository extends JpaRepository<Recipe, Long>, JpaSpecificationExecutor<Recipe> {
-    // 텅 비어있어도 findById, findAll 같은 기본 DB 조회 기능 제공
-    // JpaSpecificationExecutor를 상속받으면 findAll(Specification, Pageable) 사용
+
+    // ✅ 이름으로 여러 개 찾기 (기본 제공 기능 사용)
+    List<Recipe> findByTitleContaining(String title);
 }

@@ -1,4 +1,5 @@
 # FAISS 인덱스를 활용하여 질문 임베딩 벡터와 가장 유사한 문서를 검색하고 threshold 기반으로 필터링하는 파일입니다.
+import os
 import faiss
 import pickle
 import numpy as np
