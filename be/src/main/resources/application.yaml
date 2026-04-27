@@ -2,6 +2,10 @@ spring:
   application:
     name: Yoomang
 
+  data:
+    mongodb:
+      uri: ${MONGO_URL}/${MONGO_INITDB_DATABASE} # 접속 URI 및 데이터베이스 이름
+
   datasource:
     url: jdbc:mysql://${MYSQL_HOST:yoomang-mysql}:${MYSQL_PORT}/${MYSQL_DATABASE}
     username: ${MYSQL_USER}

@@ -34,4 +34,11 @@ public class ChatSession extends BaseTimeEntity {
     @Column(length = 20)
     @Builder.Default
     private String status = "ACTIVE"; // ACTIVE, DELETED
+
+    // 메시지가 도착했을 때 세션 정보를 업데이트하는 메서드
+    public void updateSessionSummary(String lastMessagePreview) {
+        this.lastMessagePreview = lastMessagePreview;
+        // 메시지가 핑(User) 퐁(AI) 2개씩 생기므로 +2 (상황에 맞게 조절 가능)
+        this.messageCount += 2;
+    }
 }
