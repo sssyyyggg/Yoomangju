@@ -13,27 +13,27 @@ import type {
 
 export const authApi = {
   login: async (data: LoginRequest) => {
-    const response = await api.post<LoginResponse>("/user/login", data);
+    const response = await api.post<LoginResponse>("/api/auth/login", data);
     return response.data;
   },
 
   signup: async (data: SignupRequest) => {
-    const response = await api.post<SignupResponse>("/user/join", data);
+    const response = await api.post<SignupResponse>("/api/auth/signup", data);
     return response.data.data;
   },
 
   getMyInfo: async () => {
-    const response = await api.get<UserInfoResponse>("/user/me");
+    const response = await api.get<UserInfoResponse>("/api/auth/me");
     return response.data.data;
   },
 
   reissueToken: async () => {
-    const response = await api.post<ReissueResponse>("/user/reissue");
+    const response = await api.post<ReissueResponse>("/api/auth/reissue");
     return response.data;
   },
 
   logout: async () => {
-    const response = await api.post<LogoutResponse>("/user/logout");
+    const response = await api.post<LogoutResponse>("/api/auth/logout");
     return response.data;
   },
 };
