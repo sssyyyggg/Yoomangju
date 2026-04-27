@@ -286,6 +286,7 @@ export interface SelectProps {
 
 export interface InputProps {
   id?: string;
+  name?: string;
   label?: string;
   placeholder?: string;
   value?: string;
@@ -299,6 +300,10 @@ export interface InputProps {
   errorMessage?: string;
   icon?: ReactNode;
   autoComplete?: string;
+  minLength?: number;
+  maxLength?: number;
+  disabled?: boolean;
+  readOnly?: boolean;
 }
 
 export interface FormFieldProps {

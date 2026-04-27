@@ -1,4 +1,4 @@
-import { type JSX, useState } from "react";
+import { type CSSProperties, type JSX, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import { useSignup } from "@/features/auth/hooks/hook";
@@ -25,6 +25,11 @@ const initialFormValues: SignupFormValues = {
   password: "",
   nickname: "",
 };
+
+const NICKNAME_MIN_LENGTH = 2;
+const NICKNAME_MAX_LENGTH = 10;
+const PASSWORD_MIN_LENGTH = 8;
+const PASSWORD_MAX_LENGTH = 20;
 
 const SignupForm = () => {
   const [formValues, setFormValues] = useState<SignupFormValues>(initialFormValues);
@@ -55,10 +60,20 @@ const SignupForm = () => {
 
     if (!formValues.password.trim()) {
       nextErrors.password = "비밀번호를 입력해주세요.";
+    } else if (
+      formValues.password.length < PASSWORD_MIN_LENGTH ||
+      formValues.password.length > PASSWORD_MAX_LENGTH
+    ) {
+      nextErrors.password = `비밀번호는 ${PASSWORD_MIN_LENGTH}자 이상 ${PASSWORD_MAX_LENGTH}자 이하여야 합니다.`;
     }
 
     if (!formValues.nickname.trim()) {
       nextErrors.nickname = "닉네임을 입력해주세요.";
+    } else if (
+      formValues.nickname.length < NICKNAME_MIN_LENGTH ||
+      formValues.nickname.length > NICKNAME_MAX_LENGTH
+    ) {
+      nextErrors.nickname = `닉네임은 ${NICKNAME_MIN_LENGTH}자 이상 ${NICKNAME_MAX_LENGTH}자 이하여야 합니다.`;
     }
 
     setErrors(nextErrors);
@@ -117,6 +132,8 @@ const SignupForm = () => {
             value={formValues.password}
             onChange={handleChange("password")}
             autoComplete="new-password"
+            minLength={PASSWORD_MIN_LENGTH}
+            maxLength={PASSWORD_MAX_LENGTH}
             error={!!errors.password}
           />
         </FormField>
@@ -129,6 +146,8 @@ const SignupForm = () => {
             value={formValues.nickname}
             onChange={handleChange("nickname")}
             autoComplete="nickname"
+            minLength={NICKNAME_MIN_LENGTH}
+            maxLength={NICKNAME_MAX_LENGTH}
             error={!!errors.nickname}
           />
         </FormField>
@@ -145,7 +164,7 @@ const SignupForm = () => {
             {
               "--button-background-color": "var(--color-um-camel)",
               "--button-color": "#ffffff",
-            } as React.CSSProperties
+            } as CSSProperties
           }
           className="shadow-md transition-opacity hover:opacity-90"
         >

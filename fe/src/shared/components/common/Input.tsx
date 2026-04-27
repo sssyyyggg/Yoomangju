@@ -3,6 +3,7 @@ import type { InputProps } from "./types";
 
 export const Input: React.FC<InputProps> = ({
   id,
+  name,
   placeholder,
   value,
   onChange,
@@ -14,6 +15,10 @@ export const Input: React.FC<InputProps> = ({
   error,
   icon,
   autoComplete,
+  minLength,
+  maxLength,
+  disabled,
+  readOnly,
 }) => (
   <div style={{ position: "relative" }}>
     {icon && (
@@ -32,10 +37,15 @@ export const Input: React.FC<InputProps> = ({
     )}
     <input
       id={id}
+      name={name}
       type={type}
       placeholder={placeholder}
       value={value}
       autoComplete={autoComplete}
+      minLength={minLength}
+      maxLength={maxLength}
+      disabled={disabled}
+      readOnly={readOnly}
       onChange={(e) => onChange(e.target.value)}
       onKeyDown={(e) => {
         if (e.key === "Enter") {
