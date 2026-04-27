@@ -1,5 +1,5 @@
 import React from 'react';
-import type { BottomSheetAction, BottomSheetProps } from './types';
+import type { BottomSheetProps } from './types';
 
 const BottomSheet: React.FC<BottomSheetProps> = ({
   title,

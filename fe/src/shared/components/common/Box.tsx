@@ -1,5 +1,6 @@
+import React from 'react';
 import { adaptive } from '@/shared/styles/colors';
-import type { SpacingSize, RadiusSize, BoxBackground, FlexAlign, BoxProps } from './types';
+import type { SpacingSize, RadiusSize, BoxBackground, BoxProps } from './types';
 
 const SPACING_MAP: Record<SpacingSize, string> = {
   none: '0',

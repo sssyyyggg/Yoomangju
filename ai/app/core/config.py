@@ -1,4 +1,5 @@
 from pydantic_settings import BaseSettings
+from pydantic import ConfigDict
 
 class Settings(BaseSettings):
     # TODO(추후 수정 필요): 실 운영 환경에서의 API 키 주입 방식 분리 필요
@@ -21,7 +22,8 @@ class Settings(BaseSettings):
     FAISS_INDEX_PATH: str = "./data/faiss_index/index.faiss"
     FAISS_DOCS_PATH: str = "./data/faiss_index/docs.pkl"
 
-    class Config:
-        env_file = "../.env"
+    model_config = ConfigDict(
+        extra="allow"
+    )
 
 settings = Settings()

@@ -1,7 +1,7 @@
 import React from 'react';
-import { adaptive, colors } from '@/shared/styles/colors';
+import { adaptive } from '@/shared/styles/colors';
 import { Box } from '@/shared/components/common/Box';
-import type { BoxProps, CardElevation, CardProps, CardHeaderProps, CardMediaProps, CardFooterProps } from './types';
+import type { CardElevation, CardProps, CardHeaderProps, CardMediaProps, CardFooterProps } from './types';
 
 const ELEVATION_MAP: Record<CardElevation, string | undefined> = {
   none:   undefined,

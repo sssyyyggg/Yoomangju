@@ -6,8 +6,30 @@
  */
 import React from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import type { HttpError } from '@/api/effect/errors';
-import { getErrorMessage, getErrorIcon, isRetryable } from '@/api/effect/errorMessages';
+
+// Mock types and functions to replace missing dependencies
+export interface HttpError {
+  _tag: string;
+  status?: number;
+  message?: string;
+}
+
+const getErrorMessage = (error: HttpError) => {
+  return error.message || '알 수 없는 에러가 발생했습니다.';
+};
+
+const getErrorIcon = (error: HttpError) => {
+  switch (error._tag) {
+    case 'NetworkError': return '🌐';
+    case 'UnauthorizedError': return '🔒';
+    case 'ParseError': return '🔍';
+    default: return '⚠️';
+  }
+};
+
+const isRetryable = (error: HttpError) => {
+  return error._tag === 'NetworkError' || (error.status && error.status >= 500);
+};
 
 interface EffectErrorBannerProps {
   error: HttpError | null;

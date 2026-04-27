@@ -1,22 +1,20 @@
-import type React from 'react';
-import type {
-  AnchorHTMLAttributes,
-  ButtonHTMLAttributes,
-  CSSProperties,
-  ElementType,
-  InputHTMLAttributes,
-  ReactNode,
-} from 'react';
+import React, {
+  type ReactNode,
+  type CSSProperties,
+  type ElementType,
+  type ButtonHTMLAttributes,
+  type AnchorHTMLAttributes,
+} from "react";
 
-export type IconSize = 'small' | 'medium' | 'large';
+export type IconSize = "small" | "medium" | "large";
 
 export interface IconProps extends React.SVGProps<SVGSVGElement> {
   size?: IconSize;
 }
 
-export type BadgeSize = 'xsmall' | 'small' | 'medium' | 'large';
-export type BadgeColor = 'blue' | 'red' | 'grey' | 'green';
-export type BadgeVariant = 'fill' | 'outline';
+export type BadgeSize = "xsmall" | "small" | "medium" | "large";
+export type BadgeColor = "blue" | "red" | "grey" | "green";
+export type BadgeVariant = "fill" | "outline";
 
 export interface BadgeProps {
   size?: BadgeSize;
@@ -29,7 +27,7 @@ export interface BadgeProps {
 }
 
 export interface BorderProps {
-  variant?: 'full' | 'padding24' | 'height16';
+  variant?: "full" | "padding24" | "height16";
   height?: string;
 }
 
@@ -47,27 +45,12 @@ export interface BottomSheetProps {
   onClose: () => void;
 }
 
-export interface InputProps
-  extends Omit<InputHTMLAttributes<HTMLInputElement>, 'onChange' | 'size'> {
-  value: string;
-  onChange: (value: string) => void;
-  error?: boolean;
-  icon?: ReactNode;
-}
-
-export interface FormFieldProps {
-  label: string;
-  required?: boolean;
-  error?: string;
-  children: ReactNode;
-}
-
 export interface BaseButtonProps {
-  as?: 'button' | 'a';
-  color?: 'primary' | 'danger' | 'light' | 'dark';
-  variant?: 'fill' | 'weak';
-  display?: 'inline' | 'block' | 'full';
-  size?: 'small' | 'medium' | 'large' | 'xlarge';
+  as?: "button" | "a";
+  color?: "primary" | "danger" | "light" | "dark";
+  variant?: "fill" | "weak";
+  display?: "inline" | "block" | "full";
+  size?: "small" | "medium" | "large" | "xlarge";
   loading?: boolean;
   disabled?: boolean;
   htmlStyle?: CSSProperties;
@@ -78,10 +61,16 @@ export type ButtonProps = BaseButtonProps &
   Omit<ButtonHTMLAttributes<HTMLButtonElement>, keyof BaseButtonProps> &
   Omit<AnchorHTMLAttributes<HTMLAnchorElement>, keyof BaseButtonProps>;
 
-export type SpacingSize = 'none' | 'xsmall' | 'small' | 'medium' | 'large' | 'xlarge';
-export type RadiusSize = 'none' | 'small' | 'medium' | 'large' | 'circle';
-export type BoxBackground = 'white' | 'grey' | 'transparent';
-export type FlexAlign = 'flex-start' | 'center' | 'flex-end' | 'space-between' | 'space-around' | 'stretch';
+export type SpacingSize = "none" | "xsmall" | "small" | "medium" | "large" | "xlarge";
+export type RadiusSize = "none" | "small" | "medium" | "large" | "circle";
+export type BoxBackground = "white" | "grey" | "transparent";
+export type FlexAlign =
+  | "flex-start"
+  | "center"
+  | "flex-end"
+  | "space-between"
+  | "space-around"
+  | "stretch";
 
 export interface BoxProps {
   children?: ReactNode;
@@ -94,7 +83,7 @@ export interface BoxProps {
   background?: BoxBackground;
   withBorder?: boolean;
   radius?: RadiusSize;
-  direction?: 'row' | 'column';
+  direction?: "row" | "column";
   alignItems?: FlexAlign;
   justifyContent?: FlexAlign;
   wrap?: boolean;
@@ -104,12 +93,12 @@ export interface BoxProps {
   className?: string;
   onClick?: React.MouseEventHandler<HTMLDivElement>;
   role?: React.AriaRole;
-  'aria-label'?: string;
+  "aria-label"?: string;
 }
 
-export type CardElevation = 'none' | 'low' | 'medium' | 'high';
+export type CardElevation = "none" | "low" | "medium" | "high";
 
-export interface CardProps extends Omit<BoxProps, 'withBorder'> {
+export interface CardProps extends Omit<BoxProps, "withBorder"> {
   elevation?: CardElevation;
   clickable?: boolean;
   withBorder?: boolean;
@@ -137,8 +126,8 @@ export interface CardFooterProps {
   className?: string;
 }
 
-export type HorizontalScrollGapSize = 'none' | 'xsmall' | 'small' | 'medium' | 'large' | 'xlarge';
-export type HorizontalScrollPaddingSize = 'none' | 'small' | 'medium' | 'large';
+export type HorizontalScrollGapSize = "none" | "xsmall" | "small" | "medium" | "large" | "xlarge";
+export type HorizontalScrollPaddingSize = "none" | "small" | "medium" | "large";
 
 export interface HorizontalScrollProps {
   children: ReactNode;
@@ -151,21 +140,17 @@ export interface HorizontalScrollProps {
   className?: string;
 }
 
-
-
-
-
 export interface ListRowProps {
-  border?: 'indented' | 'none';
+  border?: "indented" | "none";
   disabled?: boolean;
-  disabledStyle?: 'type1' | 'type2';
-  verticalPadding?: 'small' | 'medium' | 'large' | 'xlarge';
-  horizontalPadding?: 'small' | 'medium';
+  disabledStyle?: "type1" | "type2";
+  verticalPadding?: "small" | "medium" | "large" | "xlarge";
+  horizontalPadding?: "small" | "medium";
   left?: ReactNode;
-  leftAlignment?: 'top' | 'center';
+  leftAlignment?: "top" | "center";
   contents?: ReactNode;
   right?: ReactNode;
-  rightAlignment?: 'top' | 'center';
+  rightAlignment?: "top" | "center";
   withArrow?: boolean;
   withTouchEffect?: boolean;
   onClick?: React.MouseEventHandler<HTMLDivElement>;
@@ -178,8 +163,8 @@ export interface ListRowRef {
 }
 
 export interface ListRowLoaderProps {
-  type?: 'square' | 'circle' | 'bar';
-  verticalPadding?: 'extraSmall' | 'small' | 'medium' | 'large';
+  type?: "square" | "circle" | "bar";
+  verticalPadding?: "extraSmall" | "small" | "medium" | "large";
 }
 
 export interface InitialAccessoryButton {
@@ -188,18 +173,43 @@ export interface InitialAccessoryButton {
   icon: { name: string };
 }
 
-
-
 export type TypographyType =
-  | "t1" | "st1" | "st2" | "st3" | "t2" | "st4" | "st5" | "st6"
-  | "t3" | "st7" | "t4" | "st8" | "st9" | "t5" | "st10" | "t6"
-  | "st11" | "t7" | "st12" | "st13";
+  | "t1"
+  | "st1"
+  | "st2"
+  | "st3"
+  | "t2"
+  | "st4"
+  | "st5"
+  | "st6"
+  | "t3"
+  | "st7"
+  | "t4"
+  | "st8"
+  | "st9"
+  | "t5"
+  | "st10"
+  | "t6"
+  | "st11"
+  | "t7"
+  | "st12"
+  | "st13";
 
 export type FontWeightType = "regular" | "medium" | "semibold" | "bold";
 
 export type TextAlignType =
-  | "inherit" | "initial" | "revert" | "revert-layer" | "unset"
-  | "center" | "end" | "justify" | "left" | "match-parent" | "right" | "start";
+  | "inherit"
+  | "initial"
+  | "revert"
+  | "revert-layer"
+  | "unset"
+  | "center"
+  | "end"
+  | "justify"
+  | "left"
+  | "match-parent"
+  | "right"
+  | "start";
 
 export interface ParagraphTextProps {
   id?: string;
@@ -259,7 +269,7 @@ export interface SelectOption {
   disabled?: boolean;
 }
 
-export type SelectSize = 'small' | 'medium' | 'large';
+export type SelectSize = "small" | "medium" | "large";
 
 export interface SelectProps {
   options: SelectOption[];
@@ -274,10 +284,34 @@ export interface SelectProps {
   className?: string;
 }
 
+export interface InputProps {
+  id?: string;
+  label?: string;
+  placeholder?: string;
+  value?: string;
+  onChange: (value: string) => void;
+  onFocus?: () => void;
+  onBlur?: () => void;
+  onKeyDown?: (e: React.KeyboardEvent<HTMLInputElement>) => void;
+  onEnter?: () => void;
+  type?: string;
+  error?: string | boolean;
+  errorMessage?: string;
+  icon?: ReactNode;
+  autoComplete?: string;
+}
+
+export interface FormFieldProps {
+  label: string;
+  required?: boolean;
+  error?: string | boolean;
+  children: ReactNode;
+}
+
 export interface TabProps {
   children: ReactNode;
   onChange: (index: number, key?: string | number) => void;
-  size?: 'large' | 'small';
+  size?: "large" | "small";
   fluid?: boolean;
   itemGap?: number;
   ariaLabel?: string;

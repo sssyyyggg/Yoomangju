@@ -3,18 +3,17 @@ import type { InputProps } from "./types";
 
 export const Input: React.FC<InputProps> = ({
   id,
-  name,
   placeholder,
   value,
   onChange,
   onFocus,
   onBlur,
+  onKeyDown,
+  onEnter,
   type = "text",
   error,
   icon,
   autoComplete,
-  disabled,
-  readOnly,
 }) => (
   <div style={{ position: "relative" }}>
     {icon && (
@@ -33,13 +32,17 @@ export const Input: React.FC<InputProps> = ({
     )}
     <input
       id={id}
-      name={name}
       type={type}
       placeholder={placeholder}
       value={value}
       autoComplete={autoComplete}
-      disabled={disabled}
-      readOnly={readOnly}
+      onChange={(e) => onChange(e.target.value)}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") {
+          onEnter?.();
+        }
+        onKeyDown?.(e);
+      }}
       style={{
         width: "100%",
         padding: icon ? "10px 14px 10px 34px" : "10px 14px",
@@ -53,16 +56,15 @@ export const Input: React.FC<InputProps> = ({
         boxSizing: "border-box",
         transition: "border-color 0.15s, box-shadow 0.15s",
       }}
-      onChange={(e) => onChange(e.target.value)}
       onFocus={(e) => {
         e.currentTarget.style.borderColor = "#C4956A";
         e.currentTarget.style.boxShadow = "0 0 0 3px rgba(196,149,106,0.15)";
-        onFocus?.(e);
+        onFocus?.();
       }}
       onBlur={(e) => {
         e.currentTarget.style.borderColor = error ? "#c0392b" : "#f0dfc8";
         e.currentTarget.style.boxShadow = "none";
-        onBlur?.(e);
+        onBlur?.();
       }}
     />
   </div>
