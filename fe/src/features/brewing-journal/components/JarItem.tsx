@@ -1,6 +1,6 @@
 import React from 'react';
 import type { BrewingRecord } from '../types';
-import jarImg from '@/assets/images/jar.png';
+const jarImg = '/assets/images/jar.png';
 
 // ────────────────────────────────────────────────────────────────
 // JarItem - 선반 위에 놓이는 항아리 하나

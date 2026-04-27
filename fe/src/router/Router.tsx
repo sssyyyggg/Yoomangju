@@ -1,6 +1,8 @@
 import { createBrowserRouter } from "react-router-dom";
 import { lazy, Suspense } from "react";
 
+const MainPage = lazy(() => import("@/pages/main/MainPage"));
+
 const NotFoundPage = lazy(() => import("@/pages/NotFoundPage"));
 const ComponentTestPage = lazy(() => import("@/pages/ComponentTestPage"));
 const LoginPage = lazy(() => import("@/pages/auth/LoginPage"));
@@ -17,7 +19,7 @@ export const router = createBrowserRouter([
     path: "/",
     element: (
       <Suspense fallback={<LoadingFallback />}>
-        <div className="font-gowun">Start Project</div>
+        <MainPage />
       </Suspense>
     ),
   },
