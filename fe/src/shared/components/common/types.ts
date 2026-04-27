@@ -251,6 +251,26 @@ export interface SelectProps {
   className?: string;
 }
 
+export interface InputProps {
+  placeholder?: string;
+  value?: string;
+  onChange: (value: string) => void;
+  onFocus?: () => void;
+  onBlur?: () => void;
+  onKeyDown?: (e: React.KeyboardEvent<HTMLInputElement>) => void;
+  onEnter?: () => void;
+  type?: string;
+  error?: string | boolean;
+  icon?: ReactNode;
+}
+
+export interface FormFieldProps {
+  label: string;
+  required?: boolean;
+  error?: string | boolean;
+  children: ReactNode;
+}
+
 export interface TabProps {
   children: ReactNode;
   onChange: (index: number, key?: string | number) => void;
