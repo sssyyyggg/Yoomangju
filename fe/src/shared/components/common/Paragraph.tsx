@@ -1,6 +1,6 @@
-import React, { createContext, useContext, CSSProperties, ElementType } from 'react';
+import React, { createContext, useContext, type CSSProperties } from 'react';
 import type {
-  TypographyType, FontWeightType, TextAlignType,
+  TypographyType, FontWeightType,
   ParagraphTextProps, ParagraphIconProps, ParagraphBadgeProps,
   ParagraphLinkProps, ParagraphProps,
 } from './types';
@@ -41,8 +41,7 @@ const Text: React.FC<ParagraphTextProps> = ({ id, style, className, children, ty
   );
 };
 
-const Icon: React.FC<ParagraphIconProps> = ({ id, style, className, name, typography }) => {
-  const context = useContext(ParagraphContext);
+const Icon: React.FC<ParagraphIconProps> = ({ id, style, className, name }) => {
 
   const iconStyle: CSSProperties = {
     display: 'inline-flex',
@@ -97,7 +96,7 @@ const Badge: React.FC<ParagraphBadgeProps> = ({ id, className, htmlStyle, childr
   );
 };
 
-const Link: React.FC<ParagraphLinkProps> = ({ as: Component = 'a', href, type = 'clear', typography, fontWeight, color, children, className, style }) => {
+const Link: React.FC<ParagraphLinkProps> = ({ as: Component = 'a', href, type = 'clear', fontWeight, color, children, className, style }) => {
   const context = useContext(ParagraphContext);
 
   const linkStyle: CSSProperties = {

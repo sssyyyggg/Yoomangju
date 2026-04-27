@@ -63,11 +63,11 @@ export interface Recipe {
 // 추후 백엔드 query parameter와 1:1 매핑됩니다.
 // ─────────────────────────────────────────────
 export interface RecipeFilters {
-  season: string;          // GET /api/recipes?season=봄
-  category_type: string;   // GET /api/recipes?category_type=발효주
-  category_grain: string;  // GET /api/recipes?category_grain=순곡주
-  category_mash: string;   // GET /api/recipes?category_mash=이양주
-  source_name: string;     // GET /api/recipes?source_name=가정일용보감
+  season: string[];          // ['봄', '여름']
+  category_type: string[];   // ['발효주', '증류주']
+  category_grain: string[];  // ['순곡주']
+  category_mash: string[];   // ['이양주']
+  source_name: string;       // 단일 선택 유지
 }
 
 export const FILTER_ALL = '전체';

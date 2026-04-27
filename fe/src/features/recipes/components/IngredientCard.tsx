@@ -42,7 +42,6 @@ const IngredientCard: React.FC<IngredientCardProps> = ({ process }) => {
   const baseIngredients = useMemo(() => aggregateIngredients(process), [process]);
 
   // 비례 계산기 상태 — 첫 번째 재료의 양을 기준값으로 사용
-  const baseRef = baseIngredients[0]?.amount ?? 1;
   const [inputValues, setInputValues] = useState<Record<string, string>>(() => {
     const init: Record<string, string> = {};
     for (const ing of baseIngredients) {

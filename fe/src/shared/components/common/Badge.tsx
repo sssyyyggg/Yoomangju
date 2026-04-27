@@ -1,52 +1,60 @@
-import type { BadgeSize, BadgeColor, BadgeVariant, BadgeProps } from './types';
+import React from 'react';
+import type { BadgeSize, BadgeColor, BadgeProps } from './types';
 
-const sizeStyles: Record<BadgeSize, string> = {
-  xsmall: 'text-[0.6rem] px-[0.4em] py-[0.1em] font-bold',
-  small: 'text-[0.75rem] px-[0.5em] py-[0.15em] font-semibold',
-  medium: 'text-[0.875rem] px-[0.6em] py-[0.2em] font-medium',
-  large: 'text-[1rem] px-[0.7em] py-[0.25em] font-medium',
+const colorMap: Record<BadgeColor, { bg: string; text: string }> = {
+  blue: { bg: '#eef2ff', text: '#4338ca' },
+  red: { bg: '#fef2f2', text: '#b91c1c' },
+  grey: { bg: '#f3f4f6', text: '#4b5563' },
+  green: { bg: '#f0fdf4', text: '#15803d' },
 };
 
-const colorStyles: Record<BadgeColor, Record<BadgeVariant, string>> = {
-  blue: {
-    fill: 'bg-blue-100 text-blue-600',
-    outline: 'border-[0.08em] border-blue-600 text-blue-600 bg-transparent',
-  },
-  red: {
-    fill: 'bg-red-100 text-red-600',
-    outline: 'border-[0.08em] border-red-600 text-red-600 bg-transparent',
-  },
-  grey: {
-    fill: 'bg-gray-100 text-gray-600',
-    outline: 'border-[0.08em] border-gray-400 text-gray-600 bg-transparent',
-  },
-  green: {
-    fill: 'bg-green-100 text-green-600',
-    outline: 'border-[0.08em] border-green-600 text-green-600 bg-transparent',
-  },
+const sizeMap: Record<BadgeSize, { fontSize: string; padding: string }> = {
+  xsmall: { fontSize: '10px', padding: '2px 8px' },
+  small: { fontSize: '12px', padding: '4px 12px' },
+  medium: { fontSize: '13px', padding: '5px 14px' },
+  large: { fontSize: '14px', padding: '6px 16px' },
 };
 
-export const Badge = ({
+export const Badge: React.FC<BadgeProps> = ({
   size = 'medium',
   color = 'blue',
   variant = 'fill',
   children,
   className = '',
   fullWidth = false,
-  maxLength = 5,
-}: BadgeProps) => {
-  const baseStyles = 'inline-flex items-center justify-center rounded-[0.3em] transition-all whitespace-nowrap';
-  const widthStyle = fullWidth ? 'w-full' : 'w-fit';
-  const selectedSize = sizeStyles[size];
-  const selectedColor = colorStyles[color][variant];
+  maxLength = 10,
+}) => {
+  const styles = colorMap[color];
+  const sizeStyles = sizeMap[size];
+
   const displayChildren =
     typeof children === 'string' && children.length > maxLength
       ? `${children.substring(0, maxLength)}...`
       : children;
 
   return (
-    <span className={`${baseStyles} ${selectedSize} ${selectedColor} ${widthStyle} ${className}`}>
+    <span
+      className={className}
+      style={{
+        display: 'inline-flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        borderRadius: '6px',
+        fontWeight: 600,
+        whiteSpace: 'nowrap',
+        transition: 'all 0.2s ease',
+        width: fullWidth ? '100%' : 'fit-content',
+        fontSize: sizeStyles.fontSize,
+        padding: sizeStyles.padding,
+        backgroundColor: variant === 'fill' ? styles.bg : 'transparent',
+        color: styles.text,
+        border: variant === 'outline' ? `1px solid ${styles.bg}` : 'none',
+        letterSpacing: '-0.02em',
+      }}
+    >
       {displayChildren}
     </span>
   );
 };
+
+export default Badge;

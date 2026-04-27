@@ -1,8 +1,8 @@
-import React, { ElementType, ButtonHTMLAttributes, AnchorHTMLAttributes } from 'react';
+import React, { type ElementType, type CSSProperties } from 'react';
 import { adaptive, colors } from '@/shared/styles/colors';
-import type { BaseButtonProps, ButtonProps } from './types';
+import type { ButtonProps } from './types';
 
-const sizeStyles: Record<string, React.CSSProperties> = {
+const sizeStyles: Record<string, CSSProperties> = {
   small: { padding: '0 12px', height: '32px', fontSize: '14px', borderRadius: '6px' },
   medium: { padding: '0 16px', height: '40px', fontSize: '15px', borderRadius: '8px' },
   large: { padding: '0 20px', height: '48px', fontSize: '16px', borderRadius: '12px' },

@@ -33,8 +33,6 @@ export const Input: React.FC<InputProps> = ({
       placeholder={placeholder}
       value={value}
       onChange={(e) => onChange(e.target.value)}
-      onFocus={onFocus}
-      onBlur={onBlur}
       onKeyDown={(e) => {
         if (e.key === 'Enter') {
           onEnter?.();
