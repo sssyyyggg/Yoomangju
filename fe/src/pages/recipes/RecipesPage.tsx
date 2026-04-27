@@ -42,7 +42,7 @@ const RecipesPage: React.FC = () => {
     setCurrentPage(1);
   }, []);
 
-  const handleFilterChange = useCallback((key: keyof RecipeFilters, value: string) => {
+  const handleFilterChange = useCallback((key: keyof RecipeFilters, value: any) => {
     setFilters((prev) => ({ ...prev, [key]: value }));
     setCurrentPage(1);
   }, []);
@@ -63,7 +63,9 @@ const RecipesPage: React.FC = () => {
   // 현재 필터가 하나라도 활성화되어 있는지 체크
   const hasActiveFilters =
     searchQuery.trim() ||
-    Object.values(filters).some((v) => v !== FILTER_ALL);
+    Object.values(filters).some((v) =>
+      Array.isArray(v) ? !v.includes(FILTER_ALL) : v !== FILTER_ALL
+    );
 
   return (
     <div

@@ -29,21 +29,29 @@ export function filterRecipes(
     }
 
     // ── 계절 필터
-    if (filters.season !== FILTER_ALL && recipe.season !== filters.season) return false;
-
+    if (!filters.season.includes(FILTER_ALL) && (!recipe.season || !filters.season.includes(recipe.season))) {
+      return false;
+    }
+    
     // ── 주종 필터
-    if (filters.category_type !== FILTER_ALL &&
-      recipe.search_meta.facets.category_type !== filters.category_type) return false;
-
+    if (!filters.category_type.includes(FILTER_ALL) && 
+      !filters.category_type.includes(recipe.search_meta.facets.category_type)) {
+      return false;
+    }
+    
     // ── 제조 방식 필터
-    if (filters.category_grain !== FILTER_ALL &&
-      recipe.search_meta.facets.category_grain !== filters.category_grain) return false;
-
+    if (!filters.category_grain.includes(FILTER_ALL) && 
+      !filters.category_grain.includes(recipe.search_meta.facets.category_grain)) {
+      return false;
+    }
+    
     // ── 담금 방식 필터
-    if (filters.category_mash !== FILTER_ALL &&
-      recipe.search_meta.facets.category_mash !== filters.category_mash) return false;
-
-    // ── 문헌 출처 필터 (추후: source_name query param으로 교체)
+    if (!filters.category_mash.includes(FILTER_ALL) && 
+      !filters.category_mash.includes(recipe.search_meta.facets.category_mash)) {
+      return false;
+    }
+    
+    // ── 문헌 출처 필터 (단일 선택)
     if (filters.source_name !== FILTER_ALL &&
       recipe.source_name !== filters.source_name) return false;
 

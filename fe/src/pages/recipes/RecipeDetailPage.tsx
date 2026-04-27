@@ -148,8 +148,8 @@ const RecipeDetailPage: React.FC = () => {
           }}
         >
           <Paragraph
-            size="medium"
-            htmlStyle={{
+            typography="st13"
+            style={{
               margin: 0,
               color: '#3a2010',
               lineHeight: 1.85,

@@ -1,4 +1,4 @@
-import React, { ReactNode, CSSProperties, ElementType, ButtonHTMLAttributes, AnchorHTMLAttributes } from 'react';
+import React, { type ReactNode, type CSSProperties, type ElementType, type ButtonHTMLAttributes, type AnchorHTMLAttributes } from 'react';
 
 export type IconSize = 'small' | 'medium' | 'large';
 
@@ -252,6 +252,8 @@ export interface SelectProps {
 }
 
 export interface InputProps {
+  id?: string;
+  label?: string;
   placeholder?: string;
   value?: string;
   onChange: (value: string) => void;
@@ -261,7 +263,9 @@ export interface InputProps {
   onEnter?: () => void;
   type?: string;
   error?: string | boolean;
+  errorMessage?: string;
   icon?: ReactNode;
+  autoComplete?: string;
 }
 
 export interface FormFieldProps {

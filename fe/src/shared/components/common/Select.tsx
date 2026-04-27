@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect, useId } from 'react';
 import { adaptive, colors } from '@/shared/styles/colors';
-import type { SelectOption, SelectSize, SelectProps } from './types';
+import type { SelectSize, SelectProps } from './types';
 
 const SIZE_STYLES: Record<SelectSize, React.CSSProperties> = {
   small:  { height: '2em',   fontSize: '0.875em', padding: '0 0.75em' },

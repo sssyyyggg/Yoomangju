@@ -1,6 +1,8 @@
 import React from 'react';
 import type { Recipe } from '../types';
 import { Badge } from '@/shared/components/common/Badge';
+import { Box } from '@/shared/components/common/Box';
+import { Paragraph } from '@/shared/components/common/Paragraph';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // RecipeHeader — 레시피 상단 헤더 (제목, 카테고리 뱃지, 출처 카드)
@@ -18,10 +20,9 @@ const TYPE_BADGE_COLOR: Record<string, 'blue' | 'red' | 'grey' | 'green'> = {
 };
 
 const RecipeHeader: React.FC<RecipeHeaderProps> = ({ recipe }) => {
-  const { facets } = recipe.search_meta;
 
   return (
-    <div>
+    <Box direction="column">
       {/* 제목 */}
       <h1
         style={{
@@ -34,6 +35,7 @@ const RecipeHeader: React.FC<RecipeHeaderProps> = ({ recipe }) => {
           borderBottom: '3px solid #C4956A',
           display: 'inline-block',
           paddingBottom: '4px',
+          width: 'fit-content',
         }}
       >
         {recipe.title}
@@ -41,13 +43,17 @@ const RecipeHeader: React.FC<RecipeHeaderProps> = ({ recipe }) => {
 
       {/* 원제명 (한자 등) */}
       {recipe.detail_meta.original_title !== recipe.title && (
-        <p style={{ margin: '4px 0 0', fontSize: '13px', color: '#9a7a55' }}>
+        <Paragraph
+          typography="st11"
+          color="#9a7a55"
+          style={{ margin: '4px 0 0' }}
+        >
           ({recipe.detail_meta.original_title})
-        </p>
+        </Paragraph>
       )}
 
       {/* 카테고리 뱃지 */}
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '20px' }}>
+      <Box direction="row" wrap gap="small" htmlStyle={{ marginTop: '20px' }}>
         {recipe.search_meta.categories.map((cat) => {
           const color = TYPE_BADGE_COLOR[cat] ?? 'grey';
           return (
@@ -56,57 +62,57 @@ const RecipeHeader: React.FC<RecipeHeaderProps> = ({ recipe }) => {
             </Badge>
           );
         })}
-      </div>
+      </Box>
 
       {/* 출처 문헌 카드 */}
-      <div
-        style={{
+      <Box
+        direction="row"
+        alignItems="center"
+        gap="medium"
+        background="white"
+        radius="large"
+        htmlStyle={{
           marginTop: '24px',
-          display: 'inline-flex',
-          alignItems: 'center',
-          gap: '12px',
-          background: '#fff',
-          border: '1px solid #e8ddd0',
-          borderRadius: '12px',
-          padding: '12px 18px',
-          boxShadow: '0 2px 8px rgba(139,115,85,0.06)',
-          minWidth: '200px',
+          padding: '14px 20px',
+          boxShadow: '0 4px 15px rgba(139,115,85,0.08)',
+          minWidth: '220px',
+          width: 'fit-content',
         }}
       >
         {/* 문헌 아이콘 */}
-        <div
-          style={{
+        <Box
+          alignItems="center"
+          justifyContent="center"
+          radius="small"
+          htmlStyle={{
             width: '36px',
             height: '36px',
-            borderRadius: '8px',
             background: 'linear-gradient(135deg, #fdf0e0, #f5e0c4)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
             fontSize: '18px',
             flexShrink: 0,
           }}
         >
           📜
-        </div>
-        <div>
-          <p style={{ margin: 0, fontSize: '11px', color: '#bba88a', fontWeight: 500 }}>
+        </Box>
+        <Box direction="column">
+          <Paragraph
+            typography="st13"
+            fontWeight="medium"
+            color="#bba88a"
+          >
             기록된 문헌
-          </p>
-          <p
-            style={{
-              margin: '2px 0 0',
-              fontSize: '15px',
-              fontWeight: 700,
-              color: '#C4956A',
-              letterSpacing: '-0.02em',
-            }}
+          </Paragraph>
+          <Paragraph
+            typography="st6"
+            fontWeight="bold"
+            color="#C4956A"
+            style={{ marginTop: '2px', letterSpacing: '-0.02em' }}
           >
             {recipe.source_name}
-          </p>
-        </div>
-      </div>
-    </div>
+          </Paragraph>
+        </Box>
+      </Box>
+    </Box>
   );
 };
 

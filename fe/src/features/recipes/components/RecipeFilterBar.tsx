@@ -9,7 +9,7 @@ import SourceSearchDropdown from './SourceSearchDropdown';
 
 interface RecipeFilterBarProps {
   filters: RecipeFilters;
-  onFilterChange: (key: keyof RecipeFilters, value: string) => void;
+  onFilterChange: (key: keyof RecipeFilters, value: any) => void;
   isOpen: boolean;
   onToggle: () => void;
 }
@@ -71,12 +71,27 @@ const RecipeFilterBar: React.FC<RecipeFilterBarProps> = ({
               {/* 필터 옵션 버튼들 */}
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
                 {FILTER_OPTIONS[key].map((option) => {
-                  const isActive = filters[key] === option;
+                  const currentValues = filters[key] as string[];
+                  const isActive = currentValues.includes(option);
                   return (
                     <button
                       key={option}
                       type="button"
-                      onClick={() => onFilterChange(key, option)}
+                      onClick={() => {
+                        let nextValue: string[];
+                        if (option === FILTER_ALL) {
+                          nextValue = [FILTER_ALL];
+                        } else {
+                          const filtered = currentValues.filter(v => v !== FILTER_ALL);
+                          if (isActive) {
+                            nextValue = filtered.filter(v => v !== option);
+                            if (nextValue.length === 0) nextValue = [FILTER_ALL];
+                          } else {
+                            nextValue = [...filtered, option];
+                          }
+                        }
+                        onFilterChange(key, nextValue);
+                      }}
                       style={{
                         border: 'none',
                         cursor: 'pointer',
@@ -172,10 +187,10 @@ const RecipeFilterBar: React.FC<RecipeFilterBarProps> = ({
 
 // 필터 초기값 헬퍼
 export const createDefaultFilters = (): RecipeFilters => ({
-  season: FILTER_ALL,
-  category_type: FILTER_ALL,
-  category_grain: FILTER_ALL,
-  category_mash: FILTER_ALL,
+  season: [FILTER_ALL],
+  category_type: [FILTER_ALL],
+  category_grain: [FILTER_ALL],
+  category_mash: [FILTER_ALL],
   source_name: FILTER_ALL,  // 문헌 출처 초기값
 });
 
