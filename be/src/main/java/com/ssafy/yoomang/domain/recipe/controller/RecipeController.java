@@ -33,7 +33,7 @@ public class RecipeController {
 
     // 🌟 신규: 다중 필터 검색 API 추가 (GET /api/recipes/search)
     @GetMapping("/search")
-    @Operation(summary = "레시피 다중 필터 검색", description = "검색어 및 카테고리 필터를 적용하여 레시피를 페이징 조회합니다.")
+    @Operation(summary = "레시피 다중 필터 검색", description = "검색어 및 카테고리 필터를 적용하여 레시피를 페이징 조회합니다. 계절 다중선택 데이터 예시 ex) ['봄', '가을']")
     public ApiResponse<RecipePageResponseDto> searchRecipes(
             @Valid @ModelAttribute RecipeSearchCondition condition,
             @PageableDefault(page = 0, size = 10) Pageable pageable) {
