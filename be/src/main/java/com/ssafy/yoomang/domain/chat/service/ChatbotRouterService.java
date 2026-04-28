@@ -18,10 +18,10 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.client.RestTemplate;
 
 import java.time.LocalDateTime;
-import java.util.List;
-import java.util.UUID;
+import java.util.*;
 import java.util.regex.Matcher;
 
 @Slf4j
@@ -34,7 +34,7 @@ public class ChatbotRouterService {
     private final UserRepository userRepository;
     private final RecipeRepository recipeRepository;
     private final RecipeIngredientRepository recipeIngredientRepository;
-    private final SourceRepository sourceRepository; // 🌟 추가
+    private final SourceRepository sourceRepository;
 
     @Transactional
     public ChatbotResponseDto routeAndRespond(ChatbotRequestDto request, Long userId) {
@@ -50,6 +50,7 @@ public class ChatbotRouterService {
 
         RuleIntent intent = RuleIntent.classify(prompt);
         ChatbotResponseDto responseDto;
+        String generateStatus = "RULE_BASED";
 
         switch (intent) {
             case RATIO_CALC:
@@ -58,15 +59,14 @@ public class ChatbotRouterService {
             case INGREDIENT_INQUIRY:
                 responseDto = handleIngredientInquiry(sessionId, prompt);
                 break;
+            case UNKNOWN:
             default:
-                responseDto = ChatbotResponseDto.builder()
-                        .sessionId(sessionId)
-                        .answer("AI 서버가 아직 준비되지 않았습니다.")
-                        .build();
+                responseDto = callAiSemanticRouter(sessionId, prompt);
+                generateStatus = "AI_GENERATED";
                 break;
         }
 
-        chatHistory.addMessage(createMessage("assistant", responseDto.getAnswer(), "RULE_BASED"));
+        chatHistory.addMessage(createMessage("assistant", responseDto.getAnswer(), generateStatus));
         chatHistoryRepository.save(chatHistory);
 
         chatSession.updateSessionSummary(responseDto.getAnswer());
@@ -74,6 +74,44 @@ public class ChatbotRouterService {
 
         return responseDto;
     }
+
+    // 🌟 AI 서버 통신 (Docker 환경 맞춤 URL)
+    private ChatbotResponseDto callAiSemanticRouter(String sessionId, String prompt) {
+        try {
+            RestTemplate restTemplate = new RestTemplate();
+
+            // 🚨 주의: Docker Compose로 실행 중이면 yoomang-fastapi,
+            // 인텔리제이(로컬)에서 따로 실행 중이면 localhost를 써야 합니다!
+            // 일단 Docker 환경에 맞춰 설정했습니다. (로컬 테스트 시 localhost로 변경)
+            String aiServerUrl = "http://yoomang-fastapi:8000/api/ai/route";
+
+            Map<String, String> requestBody = new HashMap<>();
+            requestBody.put("prompt", prompt);
+
+            Map<String, Object> aiResponse = restTemplate.postForObject(aiServerUrl, requestBody, Map.class);
+
+            String aiAnswer = (String) aiResponse.get("ai_answer");
+            String intent = (String) aiResponse.get("intent");
+
+            log.info("AI Router Result: Intent={}, Score={}", intent, aiResponse.get("confidence"));
+
+            return ChatbotResponseDto.builder()
+                    .sessionId(sessionId)
+                    .answer(aiAnswer)
+                    .build();
+
+        } catch (Exception e) {
+            log.error("AI 서버 통신 실패: ", e);
+            return ChatbotResponseDto.builder()
+                    .sessionId(sessionId)
+                    .answer("죄송합니다. 현재 복잡한 질문을 처리하는 AI 서버가 응답하지 않고 있습니다. 잠시 후 다시 시도해 주세요.")
+                    .build();
+        }
+    }
+
+    // --------------------------------------------------------
+    // 아래는 모두 복구된 룰베이스 로직들입니다! (절대 지우지 마세요)
+    // --------------------------------------------------------
 
     private ChatbotResponseDto handleRatioCalculation(String sessionId, String prompt) {
         Matcher matcher = RuleIntent.RATIO_CALC.getPattern().matcher(prompt);
@@ -90,7 +128,7 @@ public class ChatbotRouterService {
 
         List<Recipe> recipes = recipeRepository.findByTitleContaining(recipeName);
         if (recipes.isEmpty()) return buildSimpleResponse(sessionId, "해당 레시피 정보를 찾을 수 없습니다.");
-        if (recipes.size() > 1) return handleMultipleRecipes(sessionId, recipeName, recipes); // 재료 비율 테스트 하려면 이 줄 주석 처리하기
+        if (recipes.size() > 1) return handleMultipleRecipes(sessionId, recipeName, recipes);
 
         Recipe recipe = recipes.get(0);
         List<RecipeIngredient> ingredients = recipeIngredientRepository.findByRecipeWithIngredient(recipe);
@@ -142,7 +180,7 @@ public class ChatbotRouterService {
                 .map(r -> ChatbotResponseDto.RecipeOption.builder()
                         .recipeId(r.getId())
                         .title(r.getTitle())
-                        .literature(getLiteratureTitle(r)) // 🌟 문헌 제목 가져오기
+                        .literature(getLiteratureTitle(r))
                         .build())
                 .toList();
 
@@ -153,10 +191,9 @@ public class ChatbotRouterService {
                 .build();
     }
 
-    // 🌟 Recipe ID로 Source와 Literature 제목을 가져오는 핵심 헬퍼
     private String getLiteratureTitle(Recipe recipe) {
         return sourceRepository.findByRecipeWithLiterature(recipe)
-                .map(source -> source.getLiterature().getTitle()) // Literature 엔티티의 title 필드 사용
+                .map(source -> source.getLiterature().getTitle())
                 .orElse("문헌 미상");
     }
 

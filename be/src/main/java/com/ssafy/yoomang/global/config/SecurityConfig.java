@@ -12,13 +12,17 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.CorsConfigurationSource;
+import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
+
+import java.util.List;
 
 @Configuration
 @EnableWebSecurity
 @RequiredArgsConstructor
 public class SecurityConfig {
 
-    // 1. 필터(Filter) 대신 프로바이더(Provider)만 주입받습니다. (순환 참조 원천 봉쇄)
     private final JwtProvider jwtProvider;
 
     @Bean
@@ -29,22 +33,24 @@ public class SecurityConfig {
                 .formLogin(form -> form.disable())
                 .httpBasic(basic -> basic.disable())
 
-                // 2. JWT 사용 시 세션은 반드시 STATELESS!
+                // 1. 쿠키 기반 통신을 위한 CORS 설정 연결
+                .cors(cors -> cors.configurationSource(corsConfigurationSource()))
+
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 
+                // 2. 기존 권한 설정 유지
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(
                                 "/api/auth/signup",
                                 "/api/auth/login",
                                 "/swagger-ui/**",
                                 "/v3/api-docs/**",
-                                "/api/v1/test/**" // 아까 만든 테스트용 API가 있다면 허용
+                                "/api/v1/test/**"
                         ).permitAll()
-                        .requestMatchers("/api/recipes/chatbot").permitAll() // 🌟 이 경로를 인증 없이 허용
+                        .requestMatchers("/api/recipes/chatbot").permitAll()
                         .anyRequest().authenticated()
                 )
-                // 3. 필터를 여기서 직접 생성해서 넣어줍니다.
-                // 이렇게 하면 순환 참조가 발생하지 않습니다.
+
                 .addFilterBefore(new JwtAuthenticationFilter(jwtProvider), UsernamePasswordAuthenticationFilter.class);
 
         return http.build();
@@ -55,5 +61,22 @@ public class SecurityConfig {
         return new BCryptPasswordEncoder();
     }
 
-    // ⚠️ 하단에 있던 @Bean JwtAuthenticationFilter 메서드는 완전히 삭제하세요!
+    // 3. 쿠키 전송을 허용하기 위한 CORS 상세 설정
+    // SecurityConfig.java 내부의 일부
+    @Bean
+    public CorsConfigurationSource corsConfigurationSource() {
+        CorsConfiguration config = new CorsConfiguration();
+
+        // CorsConfig에 있던 주소와 동일하게 맞춤
+        config.setAllowedOrigins(List.of("http://localhost:5173", "http://localhost:3000"));
+        config.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"));
+        config.setAllowedHeaders(List.of("*"));
+
+        // axios의 withCredentials: true를 허용하기 위한 핵심 설정
+        config.setAllowCredentials(true);
+
+        UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
+        source.registerCorsConfiguration("/**", config);
+        return source;
+    }
 }
