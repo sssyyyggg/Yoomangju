@@ -2,10 +2,7 @@ package com.ssafy.yoomang.domain.recipe.repository;
 
 import com.ssafy.yoomang.domain.recipe.dto.request.RecipeSearchCondition;
 import com.ssafy.yoomang.domain.recipe.entity.*;
-import jakarta.persistence.criteria.Join;
-import jakarta.persistence.criteria.Predicate;
-import jakarta.persistence.criteria.Root;
-import jakarta.persistence.criteria.Subquery;
+import jakarta.persistence.criteria.*;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.util.StringUtils;
 
@@ -74,6 +71,7 @@ public class RecipeSpecification {
                 // -> (season LIKE '%봄%' OR season LIKE '%가을%')
                 predicates.add(builder.or(seasonPredicates.toArray(new Predicate[0])));
             }
+
 
             return builder.and(predicates.toArray(new Predicate[0]));
         };

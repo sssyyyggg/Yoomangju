@@ -1,6 +1,7 @@
 package com.ssafy.yoomang.domain.recipe.service;
 
 import com.ssafy.yoomang.domain.recipe.dto.request.RecipeSearchCondition;
+import com.ssafy.yoomang.domain.recipe.dto.response.RecipeDetailResponseDto;
 import com.ssafy.yoomang.domain.recipe.dto.response.RecipePageResponseDto;
 import com.ssafy.yoomang.domain.recipe.dto.response.RecipeResponseDto;
 import com.ssafy.yoomang.domain.recipe.entity.Recipe;
@@ -14,6 +15,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -41,20 +43,30 @@ public class RecipeService {
                 .collect(Collectors.toList());
     }
 
-    // 🌟 2. 신규 추가: 다중 필터 검색 및 페이징 로직
+    // RecipeService.java
     public RecipePageResponseDto searchRecipes(RecipeSearchCondition condition, Pageable pageable) {
         Page<Recipe> recipePage = recipeRepository.findAll(RecipeSpecification.searchWith(condition), pageable);
 
         List<RecipeResponseDto> data = recipePage.getContent().stream()
-                .map(recipe -> RecipeResponseDto.builder()
-                        .recipeId(recipe.getId())
-                        .mappingKey(recipe.getMappingKey())
-                        .title(recipe.getTitle())
-                        .categoryType(recipe.getCategoryType())
-                        .categoryGrain(recipe.getCategoryGrain())
-                        .categoryMash(recipe.getCategoryMash())
-                        .season(recipe.getSeason())
-                        .build())
+                .map(recipe -> {
+                    // 🌟 Null 안전하게 문헌 이름 리스트 추출 (sources가 아예 없을 경우 빈 리스트 반환)
+                    List<String> literatures = recipe.getSources() != null ?
+                            recipe.getSources().stream()
+                                    .map(source -> source.getLiterature().getTitle())
+                                    .collect(Collectors.toList())
+                            : new ArrayList<>();
+
+                    return RecipeResponseDto.builder()
+                            .recipeId(recipe.getId())
+                            .mappingKey(recipe.getMappingKey())
+                            .title(recipe.getTitle())
+                            .categoryType(recipe.getCategoryType())
+                            .categoryGrain(recipe.getCategoryGrain())
+                            .categoryMash(recipe.getCategoryMash())
+                            .season(recipe.getSeason())
+                            .literatureTitles(literatures) // 추출한 리스트 담기
+                            .build();
+                })
                 .collect(Collectors.toList());
 
         RecipePageResponseDto.PageMeta meta = new RecipePageResponseDto.PageMeta(
@@ -67,12 +79,35 @@ public class RecipeService {
         return new RecipePageResponseDto(data, meta);
     }
 
-    // 🌟 3. 기존 유지: 레시피 상세 조회
-    public RecipeResponseDto getRecipeDetail(Long recipeId) {
+    // RecipeService.java
+
+    public RecipeDetailResponseDto getRecipeDetail(Long recipeId) {
+        // 1. RDB(MySQL)에서 레시피 기본 정보 및 연관 엔티티 조회
         Recipe recipe = recipeRepository.findById(recipeId)
                 .orElseThrow(() -> new CustomException(ErrorCode.RECIPE_NOT_FOUND));
 
-        return RecipeResponseDto.builder()
+        // 2. 몽고DB에서 mappingKey로 번역문 및 속도 정보 조회
+        // MongoRecipeRepository는 영관님이 만드실(혹은 있는) 몽고용 레포지토리입니다.
+//        MongoRecipe mongoRecipe = mongoRecipeRepository.findByMappingKey(recipe.getMappingKey())
+//                .orElse(null); // 데이터가 없을 경우를 대비해 null 처리
+
+        // 3. 문헌 리스트 조립
+        List<String> literatureTitles = recipe.getSources().stream()
+                .map(source -> source.getLiterature().getTitle())
+                .collect(Collectors.toList());
+
+        // 4. 재료 리스트 조립
+        List<RecipeDetailResponseDto.IngredientInfo> ingredients = recipe.getRecipeIngredients().stream()
+                .map(ri -> RecipeDetailResponseDto.IngredientInfo.builder()
+                        .name(ri.getIngredient().getName())
+                        .amount(ri.getAmount())
+                        .unit(ri.getUnit())
+                        .note(ri.getNote())
+                        .build())
+                .collect(Collectors.toList());
+
+        // 5. 최종 DTO 조립 (RDB 데이터 + 몽고DB 데이터)
+        return RecipeDetailResponseDto.builder()
                 .recipeId(recipe.getId())
                 .mappingKey(recipe.getMappingKey())
                 .title(recipe.getTitle())
@@ -80,6 +115,14 @@ public class RecipeService {
                 .categoryGrain(recipe.getCategoryGrain())
                 .categoryMash(recipe.getCategoryMash())
                 .season(recipe.getSeason())
+                .era(recipe.getEra())
+                .country(recipe.getCountry())
+                .region(recipe.getRegion())
+                .literatureTitles(literatureTitles)
+                .ingredients(ingredients)
+                // 🌟 몽고DB 데이터 매핑
+//                .trsText(mongoRecipe != null ? mongoRecipe.getTrsText() : "내용 준비 중입니다.")
+//                .speed(mongoRecipe != null ? mongoRecipe.getSpeed() : "정보 없음")
                 .build();
     }
 }
