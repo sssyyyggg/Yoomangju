@@ -2,6 +2,7 @@ package com.ssafy.yoomang.domain.recipe.controller;
 
 import com.ssafy.yoomang.domain.recipe.dto.request.RecipeSearchCondition;
 import com.ssafy.yoomang.domain.recipe.dto.response.LiteratureResponseDto;
+import com.ssafy.yoomang.domain.recipe.dto.response.RecipeDetailResponseDto;
 import com.ssafy.yoomang.domain.recipe.dto.response.RecipePageResponseDto;
 import com.ssafy.yoomang.domain.recipe.dto.response.RecipeResponseDto;
 import com.ssafy.yoomang.domain.recipe.service.LiteratureService;
@@ -45,11 +46,12 @@ public class RecipeController {
         return ApiResponse.success(response);
     }
 
-    // 🌟 유지: 상세 조회
+    // 상세 조회 API (에러 해결 지점: 반환 타입을 RecipeDetailResponseDto로 변경)
     @GetMapping("/{recipeId}")
     @Operation(summary = "레시피 상세 조회", description = "특정 레시피의 상세 정보와 제조 과정을 반환합니다.")
-    public ApiResponse<RecipeResponseDto> getRecipeDetail(@PathVariable Long recipeId) {
-        RecipeResponseDto response = recipeService.getRecipeDetail(recipeId);
+    public ApiResponse<RecipeDetailResponseDto> getRecipeDetail(@PathVariable Long recipeId) {
+        // 서비스에서 RecipeDetailResponseDto를 반환하도록 이미 수정했으므로 변수 타입도 일치시켜줍니다.
+        RecipeDetailResponseDto response = recipeService.getRecipeDetail(recipeId);
         return ApiResponse.success(response);
     }
 
