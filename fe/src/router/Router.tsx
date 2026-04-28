@@ -10,6 +10,7 @@ const SignupPage = lazy(() => import("@/pages/auth/SignupPage"));
 const BrewingJournalPage = lazy(() => import("@/pages/brewing-journal/BrewingJournalPage"));
 const RecipesPage = lazy(() => import("@/pages/recipes/RecipesPage"));
 const RecipeDetailPage = lazy(() => import("@/pages/recipes/RecipeDetailPage"));
+const AiChatPage = lazy(() => import("@/pages/ai-chat/AiChatPage"));
 
 // 페이지 로딩 시 띄워줄 fallback UI
 const LoadingFallback = () => null;
@@ -56,15 +57,15 @@ export const router = createBrowserRouter([
       </Suspense>
     ),
   },
-  // 🚧 미구현 페이지 - 백엔드 연동 후 실제 페이지로 교체 예정
   {
     path: "/chatbot",
     element: (
-      <div style={{ padding: "80px", textAlign: "center", color: "#6b5a47", fontSize: "18px" }}>
-        🤖 챗봇 서비스 페이지 (준비 중)
-      </div>
+      <Suspense fallback={<LoadingFallback />}>
+        <AiChatPage />
+      </Suspense>
     ),
   },
+  // 🚧 미구현 페이지 - 백엔드 연동 후 실제 페이지로 교체 예정
   {
     path: "/recipes",
     element: (
