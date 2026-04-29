@@ -1,0 +1,13 @@
+# docker-compose.override.yml (원본과 같은 폴더에 생성)
+services:
+  yoomang-mysql:
+    ports:
+      - "127.0.0.1:3306:3306"
+
+  yoomang-redis:
+    ports:
+      - "127.0.0.1:6379:6379"
+
+  yoomang-mongodb:
+    ports:
+      - "127.0.0.1:27017:27017" # 🌟 에러가 났던 몽고DB 포트를 열어줍니다.
