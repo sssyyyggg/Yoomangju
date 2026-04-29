@@ -41,7 +41,7 @@ out/
 *.war
 *.ear
 
-!gradle/wrapper/gradle-wrapper.jar
+!be/gradle/wrapper/gradle-wrapper.jar
 !**/src/main/**/build/
 !**/src/test/**/build/
 
