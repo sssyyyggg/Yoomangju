@@ -1,4 +1,4 @@
-import { splitMarkdownChunks, wait } from "@/features/ai-chat/lib/streamMarkdown";
+import { splitMarkdownChunks, wait } from "@/shared/lib/streamMarkdown";
 import {
   createEmptyRoom,
   createRoomId,
@@ -74,7 +74,7 @@ export const useAiChatStore = create<ChatState>((set, get) => ({
                 },
               ],
             }
-          : room,
+          : room
       ),
     }));
 
@@ -97,10 +97,10 @@ export const useAiChatStore = create<ChatState>((set, get) => ({
                         content: built,
                         isStreaming: true,
                       }
-                    : message,
+                    : message
                 ),
               }
-            : room,
+            : room
         ),
       }));
     }
@@ -118,10 +118,10 @@ export const useAiChatStore = create<ChatState>((set, get) => ({
                       content: answer,
                       isStreaming: false,
                     }
-                  : message,
+                  : message
               ),
             }
-          : room,
+          : room
       ),
     }));
   },

@@ -94,7 +94,7 @@ function AiChatSidebar({
 
       <div className="shrink-0 border-t border-[#e9dfd5] bg-white px-7 py-5">
         <div className="flex items-center gap-3">
-          <div className="grid size-12 place-items-center rounded-full border border-[#e7ddd0] bg-[radial-gradient(circle_at_30%_30%,_#fff,_#efe6db)] text-um-lilacAsh">
+          <div className="grid size-12 place-items-center rounded-full border border-[#e7ddd0] bg-[radial-gradient(circle_at_30%_30%,#fff,#efe6db)] text-um-lilacAsh">
             <span className="footnote3">USER</span>
           </div>
 
