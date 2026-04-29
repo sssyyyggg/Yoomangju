@@ -30,8 +30,8 @@
 
 /* 1. Reset */
 * {
-  margin: 0;
-  padding: 0;
+  /* margin: 0;
+  padding: 0; */
   box-sizing: border-box;
 }
 
@@ -73,6 +73,10 @@ input,
 textarea {
   border: none;
   outline: none;
+}
+
+textarea {
+  field-sizing: content;
 }
 
 /* font setting */
@@ -130,5 +134,63 @@ textarea {
   }
   .footnote5 {
     @apply text-[8px] leading-2.5 font-normal;
+  }
+}
+
+@layer components {
+  .chat-markdown h1,
+  .chat-markdown h2,
+  .chat-markdown h3 {
+    color: var(--color-um-txtblack);
+    margin-bottom: 0.875rem;
+    font-weight: 700;
+    line-height: 1.25;
+  }
+
+  .chat-markdown h1,
+  .chat-markdown h2 {
+    font-size: 2rem;
+  }
+
+  .chat-markdown h3 {
+    font-size: 1.35rem;
+  }
+
+  .chat-markdown p {
+    margin: 0.75rem 0;
+    color: var(--color-um-txtblack);
+    font-size: 1rem;
+    line-height: 1.7;
+  }
+
+  .chat-markdown ul,
+  .chat-markdown ol {
+    margin: 0.75rem 0;
+    padding-left: 1.25rem;
+    list-style: revert;
+  }
+
+  .chat-markdown li {
+    margin: 0.35rem 0;
+  }
+
+  .chat-markdown strong {
+    color: var(--color-um-chocoBrown);
+  }
+
+  .chat-markdown blockquote {
+    margin: 1rem 0;
+    border-left: 4px solid var(--color-um-lightyellow);
+    background: rgba(250, 248, 244, 0.92);
+    padding: 0.75rem 1rem;
+    color: var(--color-um-lilacAsh);
+    border-radius: 0 1rem 1rem 0;
+  }
+
+  .chat-markdown code {
+    border-radius: 0.5rem;
+    background: rgba(245, 235, 224, 0.85);
+    padding: 0.125rem 0.4rem;
+    font-size: 0.9em;
   }
 }
