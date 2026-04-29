@@ -76,6 +76,8 @@ services:
       - yoomang-mongodb
     networks:
       - yoomang-net
+    env_file:
+      - .env
     profiles: ["dev"]
 
   yoomang-fastapi:
