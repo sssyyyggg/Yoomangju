@@ -23,8 +23,6 @@ public class ChatMessage {
 
     private LocalDateTime timestamp; // 메시지 전송 시간
 
-    private String generateStatus; // "RULE_BASED" 또는 "AI_GENERATED"
-
     private List<String> relatedRecipeIds; // 관련 레시피 ID들 (선택적)
 
     // AI 메타데이터 (몽고DB는 Object 타입으로 유연하게 저장 가능)
