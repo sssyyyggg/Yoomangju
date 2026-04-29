@@ -8,16 +8,13 @@ export const QUERY_KEYS = {
     INFO: () => [...QUERY_KEYS.USER.ALL, "info"] as const,
   },
   RECIPES: {
-    ALL: () => ["recipes"] as const,
-    // lists: () => ["recipes", "list"] as const,
-    // list: (params: RecipeListParams) => ["recipes", "list", params] as const,
-    // detail: (recipeId: number) => ["recipes", "detail", recipeId] as const,
-    // related: (recipeId: number) => ["recipes", "related", recipeId] as const,
-    // recommended: (payload: {
-    //   ingredientIds?: number[];
-    //   season?: string;
-    //   preference?: string;
-    // }) => ["recipes", "recommended", payload] as const,
+    ALL: ["recipes"] as const,
+    LIST: () => [...QUERY_KEYS.RECIPES.ALL, "list"] as const,
+    SEARCH: (condition: object, pageable: object) =>
+      [...QUERY_KEYS.RECIPES.ALL, "search", { ...condition, ...pageable }] as const,
+    DETAIL: (recipeId: number) =>
+      [...QUERY_KEYS.RECIPES.ALL, "detail", recipeId] as const,
+    LITERATURES: () => [...QUERY_KEYS.RECIPES.ALL, "literatures"] as const,
   },
 
   ingredients: {
@@ -40,10 +37,10 @@ export const QUERY_KEYS = {
     LISTS: () => ["brewing-journal", "list"] as const,
     // list: (params: BrewingJournalListParams) =>
     //   ["brewing-journal", "list", params] as const,
-    // detail: (journalId: number) =>
-    //   ["brewing-journal", "detail", journalId] as const,
-    // calendar: (year: number, month: number) =>
-    //   ["brewing-journal", "calendar", year, month] as const,
+    detail: (logId: number) =>
+      [...QUERY_KEYS.brewingJournal.ALL(), "detail", logId] as const,
+    calendar: (year: number, month: number) =>
+      [...QUERY_KEYS.brewingJournal.ALL(), "calendar", year, month] as const,
   },
 
   FERMERTAION: {

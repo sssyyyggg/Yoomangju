@@ -126,7 +126,8 @@ export interface RecipeListItem {
   categoryType: string;
   categoryGrain: string;
   categoryMash: string;
-  season: string | null;
+  season: string;
+  literatureTitles: string[];
 }
 
 export interface RecipeListResponse {
@@ -141,9 +142,10 @@ export interface RecipeListResponse {
 
 export interface RecipeSearchCondition {
   keyword?: string;
-  categoryType?: string;
-  categoryGrain?: string;
-  categoryMash?: string;
+  categoryType?: string | string[];
+  categoryGrain?: string | string[];
+  categoryMash?: string | string[];
+  season?: string | string[]; // 계절 필터 추가
   era?: string;
   country?: string;
   region?: string;
@@ -169,8 +171,54 @@ export interface RecipeSearchResponse {
   };
 }
 
+/** 레시피 상세 정보 */
+export interface RecipeDetail {
+  recipeId: number;
+  mappingKey: string;
+  title: string;
+  categoryType: string;
+  categoryGrain: string;
+  categoryMash: string;
+  season: string;
+  era: string;
+  country: string;
+  region: string;
+  literatureTitles: string[];
+  trsText: string; // 번역 텍스트
+  speed: string;   // 속도/기간 정보
+  ingredients: Ingredient[];
+  processes: ProcessStep[];
+}
+
+export interface Ingredient {
+  name: string;
+  amount: number;
+  unit: string;
+  note: string;
+}
+
+export interface ProcessStep {
+  step: number;
+  content: string;
+  imageUrl: string | null;
+}
+
+/** 레시피 상세 조회 응답 */
 export interface RecipeDetailResponse {
   status: number;
   message: string;
-  data: RecipeListItem; // 스웨거 예시 기준으로는 목록 아이템과 동일한 구조입니다.
+  data: RecipeDetail;
+}
+
+/** 문헌 정보 */
+export interface Literature {
+  id: number;
+  title: string;
+}
+
+/** 전체 문헌 목록 조회 응답 */
+export interface LiteratureListResponse {
+  status: number;
+  message: string;
+  data: Literature[];
 }

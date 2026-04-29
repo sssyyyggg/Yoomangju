@@ -41,7 +41,13 @@ out/
 *.war
 *.ear
 
-!gradle/wrapper/gradle-wrapper.jar
+# ✅ Gradle Wrapper
+!be/gradlew
+!be/gradlew.bat
+!be/gradle/wrapper/gradle-wrapper.jar
+!be/gradle/wrapper/gradle-wrapper.properties
+
+# ❗ src 내부 build는 허용 (예외)
 !**/src/main/**/build/
 !**/src/test/**/build/
 
@@ -158,3 +164,5 @@ Thumbs.db
 Desktop.ini
 
 final_DB.json
+!fe/src/shared/lib
+!be/scripts

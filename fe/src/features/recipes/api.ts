@@ -1,5 +1,5 @@
 import { api } from "@/shared/lib/axios";
-import type { RecipeListResponse, RecipeSearchCondition, Pageable, RecipeSearchResponse, RecipeDetailResponse } from "./types";
+import type { RecipeListResponse, RecipeSearchCondition, Pageable, RecipeSearchResponse, RecipeDetailResponse, LiteratureListResponse } from "./types";
 
 export const recipesApi = {
   /**
@@ -31,6 +31,15 @@ export const recipesApi = {
    */
   getRecipeDetail: async (recipeId: number) => {
     const response = await api.get<RecipeDetailResponse>(`/api/recipes/${recipeId}`);
+    return response.data;
+  },
+
+  /**
+   * 필터링에 사용할 전체 문헌 목록 조회
+   * GET /api/recipes/literatures
+   */
+  getLiteratures: async () => {
+    const response = await api.get<LiteratureListResponse>("/api/recipes/literatures");
     return response.data;
   },
 };
