@@ -1,11 +1,13 @@
 import React from 'react';
-import type { Recipe } from '../types';
-import { Badge } from '@/shared/components/common/Badge';// ─────────────────────────────────────────────────────────────────────────────
+import type { RecipeDetail } from '../types';
+import { Badge } from '@/shared/components/common/Badge';
+
+// ─────────────────────────────────────────────────────────────────────────────
 // RecipeHeader — 레시피 상단 헤더 (제목, 카테고리 뱃지, 출처 카드)
 // ─────────────────────────────────────────────────────────────────────────────
 
 interface RecipeHeaderProps {
-  recipe: Recipe;
+  recipe: RecipeDetail;
 }
 
 const TYPE_BADGE_COLOR: Record<string, 'blue' | 'red' | 'grey' | 'green'> = {
@@ -23,23 +25,18 @@ const RecipeHeader: React.FC<RecipeHeaderProps> = ({ recipe }) => {
         {recipe.title}
       </h1>
 
-      {/* 원제명 (한자 등) */}
-      {recipe?.detail_meta?.original_title && recipe?.detail_meta?.original_title !== recipe.title && (
-        <p className="mt-1 mb-0 text-[14px] text-[#9a7a55]">
-          ({recipe.detail_meta.original_title})
-        </p>
-      )}
-
       {/* 카테고리 뱃지 */}
       <div className="flex flex-row flex-wrap gap-2 mt-5">
-        {(recipe?.search_meta?.categories?.filter(cat => cat !== 'None') || [recipe.categoryType, recipe.categoryGrain, recipe.categoryMash].filter(cat => cat && cat !== 'None')).map((cat) => {
-          const color = TYPE_BADGE_COLOR[cat as string] ?? 'grey';
-          return (
-            <Badge key={cat as string} size="small" color={color} variant="fill">
-              {cat}
-            </Badge>
-          );
-        })}
+        {[recipe.categoryType, recipe.categoryGrain, recipe.categoryMash]
+          .filter((cat) => cat && cat !== 'None')
+          .map((cat) => {
+            const color = TYPE_BADGE_COLOR[cat] ?? 'grey';
+            return (
+              <Badge key={cat} size="small" color={color} variant="fill">
+                {cat}
+              </Badge>
+            );
+          })}
       </div>
 
       {/* 출처 문헌 카드 */}

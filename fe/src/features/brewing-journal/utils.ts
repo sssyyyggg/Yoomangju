@@ -52,6 +52,9 @@ export function mapApiToRecord(apiData: BrewingLogDetailResponse): BrewingRecord
     startDate: startDate,
     expectedEndDate: expectedEndDate,
     memo: apiData.memo,
+    progress: 0,
+    volume: "0L",
+    stages: [],
     logs: [
       {
         id: `init-${apiData.logId}`,

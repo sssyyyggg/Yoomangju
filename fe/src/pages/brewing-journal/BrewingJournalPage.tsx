@@ -1,8 +1,6 @@
 import React, { useState, useMemo } from 'react';
-import type { BrewingRecord, BrewingFormData, BrewingLogEntry } from '@/features/brewing-journal/types';
-import type { BrewingStage } from '@/features/brewing-journal/types';
+import type { BrewingFormData, BrewingLogEntry } from '@/features/brewing-journal/types';
 import type { ShelfFilter } from '@/features/brewing-journal/components/BrewingShelf';
-import { MOCK_BREWING_RECORDS } from '@/features/brewing-journal/mockData';
 import BrewingShelf from '@/features/brewing-journal/components/BrewingShelf';
 import BrewingDetailPanel from '@/features/brewing-journal/components/BrewingDetailPanel';
 import BrewingCreateModal from '@/features/brewing-journal/components/BrewingCreateModal';

@@ -68,12 +68,6 @@ const RecipesPage: React.FC = () => {
     setInputValue(value);
   }, []);
 
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter') {
-      setSearchQuery(inputValue);
-    }
-  };
-
   const handleFilterChange = useCallback((key: keyof RecipeFilters, value: string) => {
     setFilters((prev) => {
       const current = prev[key];

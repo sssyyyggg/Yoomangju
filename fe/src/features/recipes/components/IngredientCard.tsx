@@ -1,10 +1,9 @@
-import React, { useState, useCallback, useMemo } from 'react';
+import React from 'react';
 import type { Ingredient } from '../types';
 import { Card } from '@/shared/components/common/Card';
-import { Box } from '@/shared/components/common/Box';
 
 // ─────────────────────────────────────────────────────────────────────────────
-// IngredientCard — 재료 목록 + 비례 계산기
+// IngredientCard — 재료 목록
 // ─────────────────────────────────────────────────────────────────────────────
 
 interface IngredientCardProps {
@@ -22,8 +21,6 @@ function formatAmount(amount: number, unit: string): string {
 }
 
 const IngredientCard: React.FC<IngredientCardProps> = ({ ingredients = [] }) => {
-  const baseIngredients = ingredients;
-
   return (
     <Card
       elevation="none"
@@ -49,7 +46,7 @@ const IngredientCard: React.FC<IngredientCardProps> = ({ ingredients = [] }) => 
       </h2>
 
       <ul style={{ margin: '0 0 24px', padding: 0, listStyle: 'none' }}>
-        {baseIngredients.map((ing) => (
+        {ingredients.map((ing) => (
           <li
             key={`${ing.name}::${ing.unit}`}
             style={{
@@ -65,7 +62,7 @@ const IngredientCard: React.FC<IngredientCardProps> = ({ ingredients = [] }) => 
             <span style={{ color: '#C4956A', fontWeight: 700, fontSize: '16px' }}>·</span>
             <span style={{ fontWeight: 600 }}>{ing.name}</span>
             <span style={{ color: '#7a6050' }}>{formatAmount(ing.amount, ing.unit)}</span>
-            {ing.form && (
+            {ing.note && (
               <span
                 style={{
                   fontSize: '12px',
@@ -76,7 +73,7 @@ const IngredientCard: React.FC<IngredientCardProps> = ({ ingredients = [] }) => 
                   border: '1px solid #f0e0c4',
                 }}
               >
-                {ing.form}
+                {ing.note}
               </span>
             )}
           </li>

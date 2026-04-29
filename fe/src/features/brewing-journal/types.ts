@@ -19,6 +19,13 @@ export type BrewingLogEntry = {
   author?: string;
 };
 
+export type BrewingStage = {
+  id: string;
+  label: string;
+  current: boolean;
+  completed: boolean;
+};
+
 export type BrewingRecord = {
   id: string;
   name: string;           // 술 이름
@@ -29,6 +36,9 @@ export type BrewingRecord = {
   startDate: string;       // YYYY-MM-DD
   expectedEndDate: string; // YYYY-MM-DD
   memo?: string;
+  progress: number;
+  volume: string;
+  stages: BrewingStage[];
   logs: BrewingLogEntry[];
   createdAt: string;
 };
@@ -44,6 +54,7 @@ export type BrewingFormData = {
   startDate: string;
   expectedEndDate: string;
   status: BrewingStatus;
+  volume: string;
   memo: string;
 };
 

@@ -29,6 +29,7 @@ const DEFAULT_FORM: BrewingFormData = {
   startDate: TODAY,
   expectedEndDate: '',
   status: 'preparing',
+  volume: '0L',
   memo: '',
 };
 

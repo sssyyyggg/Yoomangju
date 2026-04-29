@@ -1,10 +1,9 @@
 import React, { useState } from 'react';
-import type { BrewingRecord, BrewingStage, BrewingLogEntry } from '../types';
+import type { BrewingRecord, BrewingLogEntry } from '../types';
 import { STATUS_LABEL } from '../mockData';
 import { Badge, Button } from '@/shared/components/common';
 import BrewingLogFormModal from './BrewingLogFormModal';
 import BrewingLogTimeline from './BrewingLogTimeline';
-import StageStepper from './StageStepper';
 import IconButton from './IconButton';
 import SimilarLiquorMindMap, { type SimilarLiquor } from './SimilarLiquorMindMap';
 import { calcElapsedDays, calcRemainDays, formatDate } from '../utils';
