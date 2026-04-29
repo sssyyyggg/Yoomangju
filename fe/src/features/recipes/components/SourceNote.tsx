@@ -1,5 +1,5 @@
 import React from 'react';
-import type { Recipe } from '../types';
+import type { RecipeDetail } from '../types';
 import { Box } from '@/shared/components/common/Box';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -7,12 +7,13 @@ import { Box } from '@/shared/components/common/Box';
 // ─────────────────────────────────────────────────────────────────────────────
 
 interface SourceNoteProps {
-  recipe: Recipe;
+  recipe: RecipeDetail;
 }
 
 const SourceNote: React.FC<SourceNoteProps> = ({ recipe }) => {
-  const sourceName = recipe.detail_meta.original_source || recipe.source_name;
-  const indexText = recipe.raw_text.index_text;
+  const sourceName = recipe?.literatureTitles?.length > 0
+    ? recipe.literatureTitles.join(', ')
+    : '알 수 없음';
 
   return (
     <Box
@@ -45,19 +46,6 @@ const SourceNote: React.FC<SourceNoteProps> = ({ recipe }) => {
       >
         이 술은 『{sourceName}』에 기록된 전통 양조법입니다.
       </p>
-      {indexText && (
-        <p
-          style={{
-            margin: '6px 0 0',
-            fontSize: '13px',
-            color: '#8a6a4a',
-            lineHeight: 1.6,
-            whiteSpace: 'pre-line',
-          }}
-        >
-          {indexText}
-        </p>
-      )}
     </Box>
   );
 };

@@ -1,10 +1,9 @@
 import React, { useState } from 'react';
-import type { BrewingRecord, BrewingStage, BrewingLogEntry } from '../types';
+import type { BrewingRecord, BrewingLogEntry } from '../types';
 import { STATUS_LABEL } from '../mockData';
 import { Badge, Button } from '@/shared/components/common';
 import BrewingLogFormModal from './BrewingLogFormModal';
 import BrewingLogTimeline from './BrewingLogTimeline';
-import StageStepper from './StageStepper';
 import IconButton from './IconButton';
 import SimilarLiquorMindMap, { type SimilarLiquor } from './SimilarLiquorMindMap';
 import { calcElapsedDays, calcRemainDays, formatDate } from '../utils';
@@ -50,8 +49,8 @@ interface BrewingDetailPanelProps {
   onLogsChange?: (recordId: string, logs: BrewingLogEntry[]) => void;
   /** 양조 상세 정보 자체를 수정할 때 호출 */
   onEditRecord?: (record: BrewingRecord) => void;
-  /** 양조 단계가 변경될 때 호출 — 추후 PATCH /api/brewing-records/:id/stages 로 교체 */
-  onStagesChange?: (recordId: string, stages: BrewingStage[], progress: number) => void;
+  /** 양조 일지 삭제 시 호출 */
+  onDeleteRecord?: (recordId: string) => void;
   /** 해당 양조를 '완성'으로 표시할 때 호출 — 추후 PATCH /api/brewing-records/:id { status: 'completed' } 로 교체 */
   onComplete?: (recordId: string) => void;
 }
@@ -65,7 +64,7 @@ type ModalState =
 // BrewingDetailPanel — 오른쪽 상세 정보 패널 (메인)
 // ────────────────────────────────────────────────────────────────
 const BrewingDetailPanel: React.FC<BrewingDetailPanelProps> = ({
-  record, onLogsChange, onEditRecord, onStagesChange, onComplete,
+  record, onLogsChange, onEditRecord, onDeleteRecord, onComplete,
 }) => {
   const [logs, setLogs] = useState<BrewingLogEntry[]>(record?.logs ?? []);
   const [modal, setModal] = useState<ModalState>({ open: false });
@@ -107,31 +106,25 @@ const BrewingDetailPanel: React.FC<BrewingDetailPanelProps> = ({
     setDeleteConfirmId(null);
   };
 
-  // ── 양조 단계 클릭 핸들러 ─────────────────────────────────────
-  const handleStageClick = (clickedIdx: number) => {
-    const newStages = record.stages.map((s, idx) => ({
-      ...s,
-      completed: idx < clickedIdx,
-      current: idx === clickedIdx,
-    }));
-    const newProgress = Math.round(
-      ((clickedIdx + (clickedIdx === record.stages.length - 1 ? 1 : 0.5)) / record.stages.length) * 100
-    );
-    onStagesChange?.(record.id, newStages, newProgress);
-  };
-
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', height: '100%', overflowY: 'auto', paddingRight: '2px' }}>
 
-      {/* ── 상단: 이름 + 상태 배지 + 진행률 ── */}
+      {/* ── 상단: 이름 + 상태 배지 ── */}
       <div style={{ background: 'linear-gradient(135deg, #fff8f0 0%, #fef3e2 100%)', borderRadius: '16px', padding: '20px 22px', border: '1px solid #f0dfc8', boxShadow: '0 2px 12px rgba(180,130,70,0.08)' }}>
-        <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: '14px' }}>
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+          <div style={{ flex: 1 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
               <h1 style={{ margin: 0, fontSize: '22px', fontWeight: 800, color: '#2a1505', letterSpacing: '-0.04em', lineHeight: 1.2 }}>
                 {record.name}
               </h1>
-              <IconButton title="정보 수정" icon="✏️" onClick={() => onEditRecord?.(record)} />
+              <div style={{ display: 'flex', gap: '4px' }}>
+                <IconButton title="정보 수정" icon="✏️" onClick={() => onEditRecord?.(record)} />
+                <IconButton title="일지 삭제" icon="🗑️" danger onClick={() => {
+                  if (window.confirm('이 양조 일지를 정말 삭제하시겠습니까?')) {
+                    onDeleteRecord?.(record.id);
+                  }
+                }} />
+              </div>
             </div>
             <p style={{ margin: '4px 0 0', fontSize: '12px', color: '#9a7a55' }}>
               {record.recipeSource ?? record.recipe}
@@ -141,23 +134,11 @@ const BrewingDetailPanel: React.FC<BrewingDetailPanelProps> = ({
             {STATUS_LABEL[record.status] ?? '알 수 없음'}
           </Badge>
         </div>
-
-        {/* 진행률 바 */}
-        <div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '6px' }}>
-            <span style={{ fontSize: '12px', color: '#7a5a30', fontWeight: 600 }}>양조 진행률</span>
-            <span style={{ fontSize: '13px', fontWeight: 800, color: '#C4956A' }}>{record.progress}%</span>
-          </div>
-          <div style={{ height: '8px', borderRadius: '99px', background: '#f0e0c8', overflow: 'hidden' }}>
-            <div style={{ height: '100%', width: `${record.progress}%`, borderRadius: '99px', background: 'linear-gradient(90deg, #C4956A, #e0a870)', transition: 'width 0.6s ease', boxShadow: '0 1px 4px rgba(196,149,106,0.5)' }} />
-          </div>
-        </div>
       </div>
 
       {/* ── 핵심 정보 그리드 ── */}
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
         <InfoCard icon="📖" label="레시피"      value={record.recipe} />
-        <InfoCard icon="🫙" label="양조 용량"   value={record.volume} />
         <InfoCard icon="📅" label="시작일"      value={formatDate(record.startDate)} />
         <InfoCard icon="🎯" label="완성 예정일" value={formatDate(record.expectedEndDate)} />
         <InfoCard icon="⏱️" label="경과 일수"  value={`${elapsedDays}일`} highlight />
@@ -168,9 +149,6 @@ const BrewingDetailPanel: React.FC<BrewingDetailPanelProps> = ({
           highlight={remainDays < 0}
         />
       </div>
-
-      {/* ── 양조 단계 ── */}
-      <StageStepper stages={record.stages} onStageClick={handleStageClick} />
 
       {/* ── 메모 ── */}
       {record.memo && (
