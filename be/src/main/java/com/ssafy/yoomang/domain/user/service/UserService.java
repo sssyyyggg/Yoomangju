@@ -1,6 +1,7 @@
 package com.ssafy.yoomang.domain.user.service;
 
-import com.ssafy.yoomang.domain.user.dto.response.UserResponseDto;
+import com.ssafy.yoomang.domain.user.dto.UserResponseDto;
+import com.ssafy.yoomang.domain.user.dto.request.UserUpdateRequestDto;
 import com.ssafy.yoomang.domain.user.entity.User;
 import com.ssafy.yoomang.domain.user.entity.UserLevel;
 import com.ssafy.yoomang.domain.user.repository.UserLevelRepository;
@@ -18,7 +19,6 @@ public class UserService {
     private final UserRepository userRepository;
     private final UserLevelRepository userLevelRepository;
 
-    // --- [내 정보 상세 조회] ---
     @Transactional(readOnly = true)
     public UserResponseDto getMyInfo(Long userId) {
         User user = userRepository.findById(userId)
@@ -26,14 +26,19 @@ public class UserService {
         return UserResponseDto.from(user);
     }
 
-    // --- [기존 경험치 로직 (유지)] ---
+    @Transactional // 🌟 닉네임 수정 기능 부활
+    public UserResponseDto updateMyInfo(Long userId, UserUpdateRequestDto requestDto) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new RuntimeException("사용자를 찾을 수 없습니다."));
+
+        user.updateNickname(requestDto.getNickname());
+        return UserResponseDto.from(user);
+    }
+
     @Transactional
     public void gainBrewingExp(Long userId) {
         User user = userRepository.findById(userId).orElseThrow();
-
         user.addExp(10);
-        log.info("User {} gained 10 EXP. Current EXP: {}", userId, user.getCurrentExp());
-
         UserLevel appropriateLevel = userLevelRepository
                 .findFirstByRequiredExpLessThanEqualOrderByRequiredExpDesc(user.getCurrentExp())
                 .orElseThrow();
