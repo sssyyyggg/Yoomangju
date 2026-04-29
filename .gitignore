@@ -41,7 +41,13 @@ out/
 *.war
 *.ear
 
+# ✅ Gradle Wrapper
+!be/gradlew
+!be/gradlew.bat
 !be/gradle/wrapper/gradle-wrapper.jar
+!be/gradle/wrapper/gradle-wrapper.properties
+
+# ❗ src 내부 build는 허용 (예외)
 !**/src/main/**/build/
 !**/src/test/**/build/
 
