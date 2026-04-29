@@ -120,17 +120,17 @@ services:
 #    networks:
 #      - yoomang-net
 
-#  nginx:
-#    build: fe
-#    container_name: yoomang_nginx
-#    ports:
-#      - "80:80"
-#    depends_on:
-##      - yoomang-frontend
-#      - yoomang-backend
-#      - yoomang-fastapi
-#    networks:
-#      - yoomang-net
+  nginx:
+    build: fe
+    container_name: yoomang_nginx
+    ports:
+      - "80:80"
+    depends_on:
+#      - yoomang-frontend
+      - yoomang-backend
+      - yoomang-fastapi
+    networks:
+      - yoomang-net
 
 volumes:
   yoomang-mysql-data:
