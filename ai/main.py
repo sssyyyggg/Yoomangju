@@ -9,7 +9,7 @@ load_dotenv(".env")
 
 from app.api import router_endpoints # 백엔드에서 수정
 from app.api.router_endpoints import router as ai_router # 백엔드에서 수정
-app = FastAPI() # 백엔드에서 수정
+app = FastAPI(root_path="/ai") # 백엔드에서 수정
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
