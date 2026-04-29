@@ -16,3 +16,5 @@ faiss-cpu
 sentence-transformers
 transformers
 torch
+sentence-transformers
+numpy

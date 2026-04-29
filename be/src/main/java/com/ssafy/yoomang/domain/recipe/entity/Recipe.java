@@ -1,7 +1,12 @@
 package com.ssafy.yoomang.domain.recipe.entity;
 
 import jakarta.persistence.*;
-import lombok.*;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+
+import java.util.ArrayList;
+import java.util.List;
 
 @Entity
 @Table(name = "recipes")
@@ -40,4 +45,10 @@ public class Recipe {
 
     @Column(name = "region")
     private String region;
+
+    @OneToMany(mappedBy = "recipe", fetch = FetchType.LAZY)
+    private List<Source> sources = new ArrayList<>();
+
+    @OneToMany(mappedBy = "recipe", fetch = FetchType.LAZY)
+    private List<RecipeIngredient> recipeIngredients = new ArrayList<>();
 }
