@@ -1,4 +1,4 @@
-package com.ssafy.yoomang.domain.user.dto.response;
+package com.ssafy.yoomang.domain.user.dto;
 
 import com.ssafy.yoomang.domain.user.entity.User;
 import lombok.Builder;
@@ -9,8 +9,7 @@ import lombok.Getter;
 public class UserResponseDto {
     private Long userId;
     private String email;
-
-    // 영관님의 레벨업 시스템 데이터
+    private String nickname;
     private String levelName;
     private Integer currentExp;
     private Long lastLogId;
@@ -19,6 +18,7 @@ public class UserResponseDto {
         return UserResponseDto.builder()
                 .userId(user.getId())
                 .email(user.getEmail())
+                .nickname(user.getNickname())
                 .levelName(user.getUserLevel().getLevelName())
                 .currentExp(user.getCurrentExp())
                 .lastLogId(user.getLastLogId())

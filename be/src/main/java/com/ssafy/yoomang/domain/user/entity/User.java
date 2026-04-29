@@ -7,7 +7,7 @@ import lombok.*;
 @Entity
 @Table(name = "users")
 @Getter
-@NoArgsConstructor(access = AccessLevel.PROTECTED) // 기본 생성자 접근 제어 (JPA 표준)
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 @AllArgsConstructor
 @Builder
 public class User extends BaseTimeEntity {
@@ -24,9 +24,8 @@ public class User extends BaseTimeEntity {
     private String password;
 
     @Column(nullable = false, length = 50)
-    private String nickname;
+    private String nickname; // 🌟 다시 추가
 
-    // 레벨 테이블 연관관계 (N:1) - 반드시 지연 로딩(LAZY) 설정!
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "level_id", nullable = false)
     private UserLevel userLevel;
@@ -34,22 +33,19 @@ public class User extends BaseTimeEntity {
     @Column(name = "current_exp")
     private Integer currentExp = 0;
 
-    // 역정규화 컬럼: 가장 최근 작성한 양조 일지 ID (조회 성능 최적화용)
-    // 순환 참조(Circular Reference) 방지를 위해 객체(BrewingLog) 대신 Long ID 값만 들고 있게 합니다.
     @Column(name = "log_id")
     private Long lastLogId;
 
-    // 경험치 획득 비즈니스 메서드
+    // --- 비즈니스 메서드 ---
     public void addExp(int exp) {
         this.currentExp += exp;
     }
 
-    // 레벨업 비즈니스 메서드
     public void levelUp(UserLevel newLevel) {
         this.userLevel = newLevel;
     }
 
-    public void updateLastLogId(Long logId) {
-        this.lastLogId = logId;
+    public void updateNickname(String nickname) { // 닉네임 수정용
+        this.nickname = nickname;
     }
 }
