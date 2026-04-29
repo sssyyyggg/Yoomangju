@@ -20,7 +20,7 @@ function AiChatMessage({ message }: AiChatMessageProps) {
 
   return (
     <div className="flex gap-5">
-      <div className="grid size-[4.5rem] shrink-0 place-items-center overflow-hidden rounded-full border border-[#d7b27c] bg-white shadow-sm">
+      <div className="grid size-18 shrink-0 place-items-center overflow-hidden rounded-full border border-[#d7b27c] bg-white shadow-sm">
         <img src={nurukImage} alt="누루" className="size-full object-cover" />
       </div>
 
