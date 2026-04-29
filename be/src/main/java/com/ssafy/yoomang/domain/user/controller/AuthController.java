@@ -1,9 +1,9 @@
 package com.ssafy.yoomang.domain.user.controller;
 
-import com.ssafy.yoomang.domain.user.dto.LoginRequestDto;
-import com.ssafy.yoomang.domain.user.dto.LoginResponseDto;
-import com.ssafy.yoomang.domain.user.dto.SignupRequestDto;
-import com.ssafy.yoomang.domain.user.dto.SignupResponseDto;
+import com.ssafy.yoomang.domain.user.dto.request.LoginRequestDto;
+import com.ssafy.yoomang.domain.user.dto.response.LoginResponseDto;
+import com.ssafy.yoomang.domain.user.dto.request.SignupRequestDto;
+import com.ssafy.yoomang.domain.user.dto.response.SignupResponseDto;
 import com.ssafy.yoomang.domain.user.service.AuthService;
 import com.ssafy.yoomang.global.util.ApiResponse;
 import io.swagger.v3.oas.annotations.Operation;

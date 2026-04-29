@@ -1,4 +1,4 @@
-package com.ssafy.yoomang.domain.user.dto;
+package com.ssafy.yoomang.domain.user.dto.response;
 
 import lombok.AllArgsConstructor;
 import lombok.Builder;
