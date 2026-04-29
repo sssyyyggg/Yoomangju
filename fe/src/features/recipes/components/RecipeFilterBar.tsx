@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import type { RecipeFilters } from '../types';
-import { FILTER_OPTIONS, FILTER_LABELS, FILTER_ALL, SOURCE_NAMES } from '../types';
+import { FILTER_OPTIONS, FILTER_LABELS, FILTER_ALL } from '../types';
 import SourceSearchDropdown from './SourceSearchDropdown';
+import { useLiteratures } from '../hooks';
 
 // ─────────────────────────────────────────────
 // RecipeFilterBar — 카테고리 필터 행
@@ -25,51 +26,34 @@ const RecipeFilterBar: React.FC<RecipeFilterBarProps> = ({
   isOpen,
   onToggle,
 }) => {
+  const { data: literatureRes } = useLiteratures();
+  
+  const literatureOptions = useMemo(() => {
+    if (!literatureRes?.data) return [];
+    return literatureRes.data.map((lit) => lit.title);
+  }, [literatureRes]);
+
   return (
     <div
-      style={{
-        background: '#fff',
-        borderRadius: '16px',
-        border: '1px solid #eee8df',
-        boxShadow: '0 2px 12px rgba(139,115,85,0.06)',
-        overflow: isOpen ? 'visible' : 'hidden', // isOpen일 때 visible로 변경하여 드롭다운이 보이도록 함
-        transition: 'border-radius 0.3s',
-      }}
+      className={`bg-white rounded-2xl border border-[#eee8df] shadow-[0_2px_12px_rgba(139,115,85,0.06)] transition-[border-radius] duration-300 ${isOpen ? 'overflow-visible' : 'overflow-hidden'}`}
     >
       {/* 필터 행들 (접힘/펼침) */}
       <div
-        style={{
-          maxHeight: isOpen ? '800px' : '0', // 충분한 높이 확보
-          overflow: isOpen ? 'visible' : 'hidden', // 내부도 visible로 변경
-          transition: 'max-height 0.35s cubic-bezier(0.4, 0, 0.2, 1)',
-        }}
+        className={`transition-[max-height] duration-[350ms] ease-[cubic-bezier(0.4,0,0.2,1)] ${isOpen ? 'max-h-[800px] overflow-visible' : 'max-h-0 overflow-hidden'}`}
       >
-        <div style={{ padding: '20px 24px 8px' }}>
+        <div className="pt-5 px-6 pb-2">
           {FILTER_KEYS.map((key) => (
             <div
               key={key}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '12px',
-                marginBottom: '12px',
-              }}
+              className="flex items-center gap-3 mb-3"
             >
               {/* 필터 레이블 */}
-              <span
-                style={{
-                  fontSize: '13px',
-                  fontWeight: 700,
-                  color: '#7a5a30',
-                  minWidth: '64px',
-                  flexShrink: 0,
-                }}
-              >
+              <span className="text-[13px] font-bold text-[#7a5a30] min-w-[64px] shrink-0">
                 {FILTER_LABELS[key]}
               </span>
 
               {/* 필터 옵션 버튼들 */}
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+              <div className="flex flex-wrap gap-[6px]">
                 {FILTER_OPTIONS[key].map((option) => {
                   const currentValues = filters[key] as string[];
                   const isActive = currentValues.includes(option);
@@ -77,36 +61,12 @@ const RecipeFilterBar: React.FC<RecipeFilterBarProps> = ({
                     <button
                       key={option}
                       type="button"
-                      onClick={() => {
-                        let nextValue: string[];
-                        if (option === FILTER_ALL) {
-                          nextValue = [FILTER_ALL];
-                        } else {
-                          const filtered = currentValues.filter(v => v !== FILTER_ALL);
-                          if (isActive) {
-                            nextValue = filtered.filter(v => v !== option);
-                            if (nextValue.length === 0) nextValue = [FILTER_ALL];
-                          } else {
-                            nextValue = [...filtered, option];
-                          }
-                        }
-                        onFilterChange(key, nextValue);
-                      }}
-                      style={{
-                        border: 'none',
-                        cursor: 'pointer',
-                        padding: '5px 14px',
-                        borderRadius: '99px',
-                        fontSize: '13px',
-                        fontWeight: isActive ? 700 : 500,
-                        transition: 'all 0.18s ease',
-                        background: isActive
-                          ? 'linear-gradient(135deg, #C4956A, #a07040)'
-                          : 'transparent',
-                        color: isActive ? '#fff' : '#7a6050',
-                        boxShadow: isActive ? '0 2px 8px rgba(196,149,106,0.35)' : 'none',
-                        letterSpacing: '-0.01em',
-                      }}
+                      onClick={() => onFilterChange(key, option)}
+                      className={`cursor-pointer px-[14px] py-[5px] rounded-full text-[13px] transition-all duration-200 ease-in-out tracking-tight ${
+                        isActive
+                          ? 'font-bold !bg-[#C4956A] !text-white shadow-md shadow-[#C4956A]/40'
+                          : 'font-medium bg-transparent text-[#7a6050] hover:bg-[#8B7355]/10'
+                      }`}
                     >
                       {option}
                     </button>
@@ -116,27 +76,12 @@ const RecipeFilterBar: React.FC<RecipeFilterBarProps> = ({
             </div>
           ))}
           {/* 문헌 출처 행 — SourceSearchDropdown */}
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '12px',
-              marginBottom: '12px',
-            }}
-          >
-            <span
-              style={{
-                fontSize: '13px',
-                fontWeight: 700,
-                color: '#7a5a30',
-                minWidth: '64px',
-                flexShrink: 0,
-              }}
-            >
+          <div className="flex items-center gap-3 mb-3">
+            <span className="text-[13px] font-bold text-[#7a5a30] min-w-[64px] shrink-0">
               {FILTER_LABELS['source_name']}
             </span>
             <SourceSearchDropdown
-              options={SOURCE_NAMES}
+              options={literatureOptions}
               value={filters.source_name}
               onChange={(val) => onFilterChange('source_name', val)}
             />
@@ -144,40 +89,17 @@ const RecipeFilterBar: React.FC<RecipeFilterBarProps> = ({
         </div>
 
         {/* 구분선 */}
-        <div style={{ height: '1px', background: '#f0ece4', margin: '0 24px' }} />
+        <div className="h-[1px] bg-[#f0ece4] mx-6" />
       </div>
 
       {/* 토글 버튼 */}
       <button
         type="button"
         onClick={onToggle}
-        style={{
-          width: '100%',
-          background: 'none',
-          border: 'none',
-          cursor: 'pointer',
-          padding: '12px 0',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          gap: '6px',
-          fontSize: '13px',
-          fontWeight: 600,
-          color: '#7a6050',
-          transition: 'background 0.15s',
-        }}
-        onMouseEnter={(e) => (e.currentTarget.style.background = 'rgba(196,149,106,0.05)')}
-        onMouseLeave={(e) => (e.currentTarget.style.background = 'none')}
+        className="w-full bg-transparent cursor-pointer py-3 flex items-center justify-center gap-[6px] text-[13px] font-semibold text-[#7a6050] transition-colors duration-150 hover:bg-[rgba(196,149,106,0.05)]"
       >
         {isOpen ? '카테고리 닫기' : '카테고리 열기'}
-        <span
-          style={{
-            display: 'inline-block',
-            transition: 'transform 0.3s ease',
-            transform: isOpen ? 'rotate(180deg)' : 'rotate(0deg)',
-            fontSize: '12px',
-          }}
-        >
+        <span className={`inline-block transition-transform duration-300 text-[12px] ${isOpen ? 'rotate-180' : 'rotate-0'}`}>
           ∧
         </span>
       </button>

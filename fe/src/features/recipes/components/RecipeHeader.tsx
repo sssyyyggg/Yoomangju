@@ -1,10 +1,6 @@
 import React from 'react';
 import type { Recipe } from '../types';
-import { Badge } from '@/shared/components/common/Badge';
-import { Box } from '@/shared/components/common/Box';
-import { Paragraph } from '@/shared/components/common/Paragraph';
-
-// ─────────────────────────────────────────────────────────────────────────────
+import { Badge } from '@/shared/components/common/Badge';// ─────────────────────────────────────────────────────────────────────────────
 // RecipeHeader — 레시피 상단 헤더 (제목, 카테고리 뱃지, 출처 카드)
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -20,99 +16,50 @@ const TYPE_BADGE_COLOR: Record<string, 'blue' | 'red' | 'grey' | 'green'> = {
 };
 
 const RecipeHeader: React.FC<RecipeHeaderProps> = ({ recipe }) => {
-
   return (
-    <Box direction="column">
+    <div className="flex flex-col">
       {/* 제목 */}
-      <h1
-        style={{
-          margin: '0 0 4px',
-          fontSize: 'clamp(26px, 4vw, 34px)',
-          fontWeight: 800,
-          color: '#1a0c00',
-          letterSpacing: '-0.04em',
-          lineHeight: 1.2,
-          borderBottom: '3px solid #C4956A',
-          display: 'inline-block',
-          paddingBottom: '4px',
-          width: 'fit-content',
-        }}
-      >
+      <h1 className="m-0 mb-1 text-[clamp(26px,4vw,34px)] font-extrabold text-[#1a0c00] tracking-[-0.04em] leading-[1.2] border-b-[3px] border-[#C4956A] inline-block pb-1 w-fit">
         {recipe.title}
       </h1>
 
       {/* 원제명 (한자 등) */}
-      {recipe.detail_meta.original_title !== recipe.title && (
-        <Paragraph
-          typography="st11"
-          color="#9a7a55"
-          style={{ margin: '4px 0 0' }}
-        >
+      {recipe?.detail_meta?.original_title && recipe?.detail_meta?.original_title !== recipe.title && (
+        <p className="mt-1 mb-0 text-[14px] text-[#9a7a55]">
           ({recipe.detail_meta.original_title})
-        </Paragraph>
+        </p>
       )}
 
       {/* 카테고리 뱃지 */}
-      <Box direction="row" wrap gap="small" htmlStyle={{ marginTop: '20px' }}>
-        {recipe.search_meta.categories.map((cat) => {
-          const color = TYPE_BADGE_COLOR[cat] ?? 'grey';
+      <div className="flex flex-row flex-wrap gap-2 mt-5">
+        {(recipe?.search_meta?.categories?.filter(cat => cat !== 'None') || [recipe.categoryType, recipe.categoryGrain, recipe.categoryMash].filter(cat => cat && cat !== 'None')).map((cat) => {
+          const color = TYPE_BADGE_COLOR[cat as string] ?? 'grey';
           return (
-            <Badge key={cat} size="small" color={color} variant="fill">
+            <Badge key={cat as string} size="small" color={color} variant="fill">
               {cat}
             </Badge>
           );
         })}
-      </Box>
+      </div>
 
       {/* 출처 문헌 카드 */}
-      <Box
-        direction="row"
-        alignItems="center"
-        gap="medium"
-        background="white"
-        radius="large"
-        htmlStyle={{
-          marginTop: '24px',
-          padding: '14px 20px',
-          boxShadow: '0 4px 15px rgba(139,115,85,0.08)',
-          minWidth: '220px',
-          width: 'fit-content',
-        }}
-      >
+      <div className="flex flex-row items-center gap-4 bg-white rounded-2xl mt-6 px-5 py-[14px] shadow-[0_4px_15px_rgba(139,115,85,0.08)] min-w-[220px] w-fit">
         {/* 문헌 아이콘 */}
-        <Box
-          alignItems="center"
-          justifyContent="center"
-          radius="small"
-          htmlStyle={{
-            width: '36px',
-            height: '36px',
-            background: 'linear-gradient(135deg, #fdf0e0, #f5e0c4)',
-            fontSize: '18px',
-            flexShrink: 0,
-          }}
-        >
+        <div className="flex items-center justify-center rounded-lg w-9 h-9 bg-gradient-to-br from-[#fdf0e0] to-[#f5e0c4] text-[18px] shrink-0">
           📜
-        </Box>
-        <Box direction="column">
-          <Paragraph
-            typography="st13"
-            fontWeight="medium"
-            color="#bba88a"
-          >
+        </div>
+        <div className="flex flex-col">
+          <p className="text-[13px] font-medium text-[#bba88a] m-0">
             기록된 문헌
-          </Paragraph>
-          <Paragraph
-            typography="st6"
-            fontWeight="bold"
-            color="#C4956A"
-            style={{ marginTop: '2px', letterSpacing: '-0.02em' }}
-          >
-            {recipe.source_name}
-          </Paragraph>
-        </Box>
-      </Box>
-    </Box>
+          </p>
+          <p className="mt-[2px] mb-0 text-[16px] font-bold text-[#C4956A] tracking-[-0.02em]">
+            {recipe?.literatureTitles && recipe.literatureTitles.length > 0 
+              ? recipe.literatureTitles.join(', ') 
+              : '출처 정보 없음'}
+          </p>
+        </div>
+      </div>
+    </div>
   );
 };
 

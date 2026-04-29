@@ -19,26 +19,42 @@ import AppHeader from '@/shared/components/layout/AppHeader';
 //   - shelfFilter → GET /api/brewing-records?status=active|completed 쿼리 파라미터로 연동
 // ────────────────────────────────────────────────────────────────
 
+import { useBrewingLogList, useRegisterBrewingLog, useUpdateBrewingLog, useDeleteBrewingLog } from '@/features/brewing-journal/hooks';
+import { mapApiToRecord } from '@/features/brewing-journal/utils';
+
 const BrewingJournalPage: React.FC = () => {
-  // ── 전체 양조 기록 (로컬 → 추후 서버 상태로 교체) ──
-  const [records, setRecords] = useState<BrewingRecord[]>(MOCK_BREWING_RECORDS);
+  // ── 서버 데이터 가져오기 ──
+  const { data: apiResponse, isLoading } = useBrewingLogList();
+  
+  // API 응답 데이터(배열)를 프론트엔드용 레코드 형식으로 변환
+  const records = useMemo(() => {
+    return (apiResponse || []).map(mapApiToRecord);
+  }, [apiResponse]);
 
   // ── 선반 필터: 'active'(미완성) | 'completed'(완성) ──
-  // 추후 백엔드 연동 시 이 값으로 쿼리 파라미터를 전달합니다.
   const [shelfFilter, setShelfFilter] = useState<ShelfFilter>('active');
 
   // ── 선택된 항아리 ID ──
-  const [selectedId, setSelectedId] = useState<string | null>(
-    // 초기 선택: 미완성 첫 번째 항아리
-    MOCK_BREWING_RECORDS.find((r) => r.status !== 'completed')?.id ?? null,
-  );
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+
+  // 데이터가 로드된 후 초기 선택값 설정
+  React.useEffect(() => {
+    if (!selectedId && records.length > 0) {
+      const firstActive = records.find((r) => r.status !== 'completed');
+      if (firstActive) setSelectedId(firstActive.id);
+    }
+  }, [records, selectedId]);
 
   // ── 모달 제어 ──
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [modalMode, setModalMode] = useState<'create' | 'edit'>('create');
 
-  // ── 필터링된 선반 목록 (useMemo로 최적화) ──
-  // 추후 백엔드 연동 시 이 목록을 API 응답으로 교체합니다.
+  // ── API 뮤테이션 훅 ──
+  const { mutate: registerLog } = useRegisterBrewingLog();
+  const { mutate: updateLog } = useUpdateBrewingLog();
+  const { mutate: deleteLog } = useDeleteBrewingLog();
+
+  // ── 필터링된 선반 목록 ──
   const filteredRecords = useMemo(() => {
     return shelfFilter === 'completed'
       ? records.filter((r) => r.status === 'completed')
@@ -52,12 +68,13 @@ const BrewingJournalPage: React.FC = () => {
   }), [records]);
 
   // ── 선택된 레코드 ──
-  const selectedRecord = records.find((r) => r.id === selectedId) ?? null;
+  const selectedRecord = useMemo(() => 
+    records.find((r) => r.id === selectedId) ?? null
+  , [records, selectedId]);
 
   // ── 필터 변경 시 선택 ID 자동 조정 ──
   const handleFilterChange = (filter: ShelfFilter) => {
     setShelfFilter(filter);
-    // 현재 선택된 항아리가 변경된 필터 목록에 없으면 첫 번째 항목으로 재선택
     const nextList = filter === 'completed'
       ? records.filter((r) => r.status === 'completed')
       : records.filter((r) => r.status !== 'completed');
@@ -72,91 +89,71 @@ const BrewingJournalPage: React.FC = () => {
 
   // ── 새 양조 일지 생성 ──
   const handleCreate = (formData: BrewingFormData) => {
-    const newRecord: BrewingRecord = {
-      id: `brew-${Date.now()}`,
-      name: formData.name,
-      status: formData.status,
-      progress: getInitialProgress(formData.status),
-      recipe: formData.recipe,
-      recipeSource: formData.recipeSource || undefined,
+    registerLog({
+      recipeId: formData.recipeId || 1, 
+      title: formData.name,
       startDate: formData.startDate,
       expectedEndDate: formData.expectedEndDate,
-      volume: formData.volume,
-      memo: formData.memo || undefined,
-      stages: buildDefaultStages(formData.status),
-      logs: [
-        {
-          id: `log-${Date.now()}`,
-          date: formData.startDate,
-          title: '양조 시작',
-          content: formData.memo
-            ? `${formData.memo}`
-            : `${formData.volume} 규모로 양조를 시작했습니다.`,
-          author: '나',
-        },
-      ],
-      createdAt: new Date().toISOString(),
-    };
-
-    setRecords((prev) => [...prev, newRecord]);
-    // 생성 후 해당 필터로 이동하고 선택
-    const newFilter: ShelfFilter = newRecord.status === 'completed' ? 'completed' : 'active';
-    setShelfFilter(newFilter);
-    setSelectedId(newRecord.id);
-    setIsModalOpen(false);
+      status: 'IN_PROGRESS',
+      memo: formData.memo,
+    }, {
+      onSuccess: () => {
+        setIsModalOpen(false);
+      }
+    });
   };
 
   // ── 양조 정보 수정 ──
-  // 추후 PATCH /api/brewing-records/:id 로 교체
   const handleUpdate = (formData: BrewingFormData) => {
     if (!selectedId) return;
-    setRecords((prev) =>
-      prev.map((r) => (r.id === selectedId ? { ...r, ...formData } : r))
-    );
-    setIsModalOpen(false);
+    updateLog({
+      logId: Number(selectedId),
+      data: {
+        recipeId: formData.recipeId || 1,
+        title: formData.name,
+        startDate: formData.startDate,
+        expectedEndDate: formData.expectedEndDate,
+        status: formData.status === 'completed' ? 'COMPLETED' : 'IN_PROGRESS',
+        memo: formData.memo,
+      }
+    }, {
+      onSuccess: () => {
+        setIsModalOpen(false);
+      }
+    });
   };
 
   // ── 완성으로 표시 ──
-  // 추후 PATCH /api/brewing-records/:id { status: 'completed', progress: 100 } 로 교체
   const handleComplete = (recordId: string) => {
-    setRecords((prev) =>
-      prev.map((r) =>
-        r.id === recordId
-          ? {
-              ...r,
-              status: 'completed' as const,
-              progress: 100,
-              stages: r.stages.map((s) => ({ ...s, completed: true, current: false })),
-            }
-          : r
-      )
-    );
-    // 미완성 필터 상태면 완성 처리 후 해당 항아리가 목록에서 사라지므로 선택 해제
-    if (shelfFilter === 'active') {
-      const nextActive = records
-        .filter((r) => r.status !== 'completed' && r.id !== recordId);
-      setSelectedId(nextActive[0]?.id ?? null);
-    }
+    const record = records.find(r => r.id === recordId);
+    if (!record) return;
+
+    updateLog({
+      logId: Number(recordId),
+      data: {
+        recipeId: 1, // 임시
+        title: record.name,
+        startDate: record.startDate,
+        expectedEndDate: record.expectedEndDate,
+        status: 'COMPLETED',
+        memo: record.memo || '',
+      }
+    });
+  };
+
+  // ── 양조 일지 삭제 ──
+  const handleDelete = (recordId: string) => {
+    deleteLog(Number(recordId), {
+      onSuccess: () => {
+        setSelectedId(null);
+      }
+    });
   };
 
   // ── 양조 기록(로그) 변경 동기화 ──
-  // 추후 PATCH /api/brewing-records/:id/logs 로 교체
+  // TODO: 백엔드 타임라인 API 구현 시 연결
   const handleLogsChange = (recordId: string, logs: BrewingLogEntry[]) => {
-    setRecords((prev) =>
-      prev.map((r) => (r.id === recordId ? { ...r, logs } : r))
-    );
-  };
-
-  // ── 양조 단계 변경 동기화 ──
-  // 추후 PATCH /api/brewing-records/:id/stages 로 교체
-  const handleStagesChange = (
-    recordId: string,
-    stages: BrewingStage[],
-    progress: number
-  ) => {
-    setRecords((prev) =>
-      prev.map((r) => (r.id === recordId ? { ...r, stages, progress } : r))
-    );
+    console.log('로그 변경 요청 (미구현):', recordId, logs);
   };
 
   return (
@@ -310,13 +307,20 @@ const BrewingJournalPage: React.FC = () => {
           <BrewingDetailPanel
             record={selectedRecord}
             onLogsChange={handleLogsChange}
-            onStagesChange={handleStagesChange}
             onComplete={handleComplete}
+            onDeleteRecord={handleDelete}
             onEditRecord={() => {
               setModalMode('edit');
               setIsModalOpen(true);
             }}
           />
+          
+          {/* 로딩 오버레이 */}
+          {isLoading && (
+            <div className="absolute inset-0 bg-white/50 backdrop-blur-[2px] flex items-center justify-center z-50 rounded-[20px]">
+              <div className="text-[#C4956A] font-bold">데이터를 불러오는 중...</div>
+            </div>
+          )}
         </section>
       </main>
 
@@ -341,48 +345,5 @@ const BrewingJournalPage: React.FC = () => {
     </div>
   );
 };
-
-// ────────────────────────────────────────────────────────────────
-// 유틸: 상태에 따른 초기 진행률 계산
-// ────────────────────────────────────────────────────────────────
-function getInitialProgress(status: string): number {
-  switch (status) {
-    case 'preparing':  return 5;
-    case 'fermenting': return 40;
-    case 'aging':      return 75;
-    case 'completed':  return 100;
-    default:           return 0;
-  }
-}
-
-// ────────────────────────────────────────────────────────────────
-// 유틸: 기본 양조 단계 생성
-// ────────────────────────────────────────────────────────────────
-function buildDefaultStages(status: string) {
-  const allStages = [
-    { id: 's1', label: '재료 준비' },
-    { id: 's2', label: '밑술 담기' },
-    { id: 's3', label: '덧술 담기' },
-    { id: 's4', label: '1차 발효' },
-    { id: 's5', label: '2차 발효' },
-    { id: 's6', label: '숙성' },
-    { id: 's7', label: '여과 · 완성' },
-  ];
-
-  const completedCount: Record<string, number> = {
-    preparing: 0,
-    fermenting: 3,
-    aging: 5,
-    completed: 7,
-    failed: 0,
-  };
-  const done = completedCount[status] ?? 0;
-
-  return allStages.map((s, idx) => ({
-    ...s,
-    completed: idx < done,
-    current: idx === done && status !== 'completed',
-  }));
-}
 
 export default BrewingJournalPage;

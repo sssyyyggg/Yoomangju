@@ -10,12 +10,6 @@ export type BrewingStatus =
   | 'completed'   // 완성
   | 'failed';     // 실패
 
-export type BrewingStage = {
-  id: string;
-  label: string;
-  completed: boolean;
-  current: boolean;
-};
 
 export type BrewingLogEntry = {
   id: string;
@@ -29,14 +23,12 @@ export type BrewingRecord = {
   id: string;
   name: string;           // 술 이름
   status: BrewingStatus;
-  progress: number;        // 0 ~ 100 (%)
+  recipeId?: number;       // 선택된 레시피 ID
   recipe: string;          // 레시피 이름
   recipeSource?: string;   // 레시피 출처
   startDate: string;       // YYYY-MM-DD
   expectedEndDate: string; // YYYY-MM-DD
-  volume: string;          // 예: "5L"
   memo?: string;
-  stages: BrewingStage[];
   logs: BrewingLogEntry[];
   createdAt: string;
 };
@@ -46,22 +38,69 @@ export type BrewingRecord = {
 // ────────────────────────────────────────────────────────────────
 export type BrewingFormData = {
   name: string;
+  recipeId?: number;
   recipe: string;
   recipeSource: string;
   startDate: string;
   expectedEndDate: string;
   status: BrewingStatus;
-  volume: string;
   memo: string;
 };
 
 // ────────────────────────────────────────────────────────────────
-// API 연동 시 사용할 서비스 인터페이스 (미래 확장용)
+// 백엔드 API 연동 타입 (Swagger 기반)
 // ────────────────────────────────────────────────────────────────
-// export interface BrewingJournalService {
-//   getAll(): Promise<BrewingRecord[]>;
-//   getById(id: string): Promise<BrewingRecord>;
-//   create(data: BrewingFormData): Promise<BrewingRecord>;
-//   update(id: string, data: Partial<BrewingFormData>): Promise<BrewingRecord>;
-//   delete(id: string): Promise<void>;
-// }
+
+/** 양조 일지 등록 요청 (POST /api/log/regist) */
+export interface BrewingLogRegistRequest {
+  recipeId: number;
+  title: string;
+  startDate: string;         // YYYY-MM-DD
+  expectedEndDate: string;   // YYYY-MM-DD
+  status: string;            // 예: "IN_PROGRESS"
+  memo: string;
+}
+
+/** 양조 일지 수정 요청 (PATCH /api/log/{logId}) */
+export interface BrewingLogUpdateRequest {
+  recipeId: number;
+  title: string;
+  startDate: string;
+  expectedEndDate: string;
+  status: string;
+  memo: string;
+}
+
+/** 양조 일지 등록 응답 (200 OK) */
+export interface BrewingLogRegistResponse {
+  logId: number;
+  recipeId: number;
+  recipeTitle: string;
+  title: string;
+  startDate: string;
+  expectedEndDate: string;
+  status: string;
+  memo: string;
+}
+
+/** 양조 일지 상세 조회 응답 (200 OK) */
+export interface BrewingLogDetailResponse {
+  logId: number;
+  recipeId: number;
+  recipeTitle: string;
+  title: string;
+  startDate: string;
+  expectedEndDate: string;
+  status: string;
+  memo: string;
+}
+
+/** 양조 일지 목록 조회 응답 (200 OK) */
+export type BrewingLogListResponse = BrewingLogDetailResponse[];
+
+/** 공통 API 응답 구조 */
+export interface BrewingApiResponse<T> {
+  status: number;
+  message: string;
+  data: T;
+}

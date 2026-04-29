@@ -1,225 +1,238 @@
-import React, { useState, useMemo, useCallback } from 'react';
+import React, { useState, useMemo, useCallback, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import AppHeader from '@/shared/components/layout/AppHeader';
 import type { RecipeFilters } from '@/features/recipes/types';
 import { FILTER_ALL } from '@/features/recipes/types';
-import { MOCK_RECIPES } from '@/features/recipes/mockData';
-import { filterRecipes, paginateRecipes, getTotalPages } from '@/features/recipes/utils';
 import RecipeCard from '@/features/recipes/components/RecipeCard';
 import RecipeFilterBar, { createDefaultFilters } from '@/features/recipes/components/RecipeFilterBar';
-import RecipePagination from '@/features/recipes/components/RecipePagination';
 import Input from '@/shared/components/common/Input';
-import Button from '@/shared/components/common/Button';
+import { useInfiniteSearchRecipes } from '@/features/recipes/hooks';
 
-const PAGE_SIZE = 9; // 한 페이지당 카드 수
+const PAGE_SIZE = 9;
 
-// ─────────────────────────────────────────────────────────────────────────────
-// RecipesPage — 전통주 레시피 검색/목록 페이지
-// 추후: 모든 mock 데이터를 API 응답으로 교체하고 필터를 query params로 전달
-// ─────────────────────────────────────────────────────────────────────────────
 const RecipesPage: React.FC = () => {
-  // ── 상태 ──────────────────────────────────────────────────────
-  const [searchQuery, setSearchQuery] = useState('');
+  const [inputValue, setInputValue] = useState(''); // 입력 중인 텍스트 (타이핑 시)
+  const [searchQuery, setSearchQuery] = useState(''); // 실제 검색에 사용될 텍스트 (엔터 시)
   const [filters, setFilters] = useState<RecipeFilters>(createDefaultFilters);
   const [isFilterOpen, setIsFilterOpen] = useState(true);
-  const [currentPage, setCurrentPage] = useState(1);
 
-  // ── 필터링 + 페이지네이션 ─────────────────────────────────────
-  const filteredRecipes = useMemo(
-    () => filterRecipes(MOCK_RECIPES, searchQuery, filters),
-    [searchQuery, filters]
-  );
+  // 무한 스크롤 감지용 ref
+  const observerTarget = useRef<HTMLDivElement>(null);
 
-  const totalPages = getTotalPages(filteredRecipes.length, PAGE_SIZE);
-  const pagedRecipes = useMemo(
-    () => paginateRecipes(filteredRecipes, currentPage, PAGE_SIZE),
-    [filteredRecipes, currentPage]
-  );
+  const condition = useMemo(() => ({
+    keyword: searchQuery.trim() || undefined,
+    categoryType: filters.category_type.includes(FILTER_ALL) ? undefined : filters.category_type.join(','),
+    categoryGrain: filters.category_grain.includes(FILTER_ALL) ? undefined : filters.category_grain.join(','),
+    categoryMash: filters.category_mash.includes(FILTER_ALL) ? undefined : filters.category_mash.join(','),
+    season: filters.season.includes(FILTER_ALL) ? undefined : filters.season.join(','),
+  }), [searchQuery, filters]);
+
+  // 무한 스크롤 훅 적용
+  const { 
+    data, 
+    isLoading, 
+    isError, 
+    fetchNextPage, 
+    hasNextPage, 
+    isFetchingNextPage 
+  } = useInfiniteSearchRecipes(condition, PAGE_SIZE);
+
+  // 모든 페이지의 데이터를 하나의 배열로 합치기
+  const recipes = useMemo(() => {
+    return data?.pages.flatMap((page) => page.data.data) || [];
+  }, [data]);
+
+  // 전체 개수는 첫 번째 페이지의 메타 정보에서 가져옴
+  const totalElements = data?.pages[0]?.data.meta.totalElements || 0;
+
+  // ── Intersection Observer 세팅 ──
+  useEffect(() => {
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0].isIntersecting && hasNextPage && !isFetchingNextPage) {
+          fetchNextPage();
+        }
+      },
+      { threshold: 0.5 }
+    );
+
+    if (observerTarget.current) {
+      observer.observe(observerTarget.current);
+    }
+
+    return () => observer.disconnect();
+  }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
 
   // ── 핸들러 ───────────────────────────────────────────────────
-  const handleSearchChange = useCallback((value: string) => {
-    setSearchQuery(value);
-    setCurrentPage(1);
+  const handleInputChange = useCallback((value: string) => {
+    setInputValue(value);
   }, []);
 
-  const handleFilterChange = useCallback((key: keyof RecipeFilters, value: any) => {
-    setFilters((prev) => ({ ...prev, [key]: value }));
-    setCurrentPage(1);
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter') {
+      setSearchQuery(inputValue);
+    }
+  };
+
+  const handleFilterChange = useCallback((key: keyof RecipeFilters, value: string) => {
+    setFilters((prev) => {
+      const current = prev[key];
+      if (key === 'season') {
+        if (value === FILTER_ALL) return { ...prev, [key]: [FILTER_ALL] };
+        const next = Array.isArray(current)
+          ? current.includes(value) ? current.filter((v) => v !== value) : [...current.filter((v) => v !== FILTER_ALL), value]
+          : [value];
+        return { ...prev, [key]: next.length === 0 ? [FILTER_ALL] : next };
+      }
+      const isAlreadySelected = Array.isArray(current) ? current.includes(value) : current === value;
+      const nextValue = isAlreadySelected || value === FILTER_ALL ? [FILTER_ALL] : [value];
+      return { ...prev, [key]: nextValue };
+    });
   }, []);
 
   const handleResetFilters = useCallback(() => {
     setFilters(createDefaultFilters());
+    setInputValue('');
     setSearchQuery('');
-    setCurrentPage(1);
   }, []);
 
   const navigate = useNavigate();
+  const [isNavigatingToDetail, setIsNavigatingToDetail] = useState(false);
 
   const handleRecipeClick = useCallback((recipeId: string) => {
-    // 추후: 백엔드 API의 실제 recipe_id로 연동
+    if (isNavigatingToDetail) return;
+    
+    setIsNavigatingToDetail(true);
     navigate(`/recipes/${recipeId}`);
-  }, [navigate]);
+    
+    setTimeout(() => setIsNavigatingToDetail(false), 500);
+  }, [navigate, isNavigatingToDetail]);
 
-  // 현재 필터가 하나라도 활성화되어 있는지 체크
-  const hasActiveFilters =
-    searchQuery.trim() ||
-    Object.values(filters).some((v) =>
-      Array.isArray(v) ? !v.includes(FILTER_ALL) : v !== FILTER_ALL
-    );
+  const hasActiveFilters = searchQuery.trim() || Object.values(filters).some((v) => 
+    Array.isArray(v) ? !v.includes(FILTER_ALL) : v !== FILTER_ALL
+  );
+
+  // ── 상단 이동 버튼 로직 ──
+  const [showScrollTop, setShowScrollTop] = useState(false);
+
+  useEffect(() => {
+    const handleScroll = () => {
+      setShowScrollTop(window.scrollY > 400);
+    };
+    window.addEventListener('scroll', handleScroll);
+    return () => window.removeEventListener('scroll', handleScroll);
+  }, []);
+
+  const scrollToTop = () => {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
 
   return (
-    <div
-      style={{
-        minHeight: '100vh',
-        background: 'linear-gradient(160deg, #fffdf9 0%, #fdf5e6 60%, #f9edd8 100%)',
-        backgroundAttachment: 'fixed',
-        fontFamily:
-          "'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, 'Noto Sans KR', sans-serif",
-      }}
-    >
+    <div style={{ minHeight: '100vh', background: 'linear-gradient(160deg, #fffdf9 0%, #fdf5e6 60%, #f9edd8 100%)' }}>
       <AppHeader />
-
-      <main style={{ maxWidth: '1100px', margin: '0 auto', padding: '48px 28px 80px' }}>
-
-        {/* ── 페이지 타이틀 ── */}
-        <div style={{ textAlign: 'center', marginBottom: '40px' }}>
-          <h1
-            style={{
-              margin: '0 0 8px',
-              fontSize: 'clamp(24px, 4vw, 36px)',
-              fontWeight: 800,
-              color: '#2a1505',
-              letterSpacing: '-0.04em',
-              lineHeight: 1.25,
-            }}
-          >
-            전통주 레시피를 만나보세요
-          </h1>
-          <p style={{ margin: 0, fontSize: '14px', color: '#9a7a55', fontWeight: 500 }}>
-            {MOCK_RECIPES.length}개의 전통주 레시피가 준비되어 있습니다
-          </p>
+      <main style={{ maxWidth: '1100px', margin: '0 auto', padding: '40px 24px 60px' }}>
+        
+        <div style={{ textAlign: 'center', marginBottom: '32px' }}>
+          <h1 style={{ margin: '0 0 8px', fontSize: '28px', fontWeight: 800, color: '#2a1505' }}>전통주 레시피</h1>
+          <p style={{ margin: 0, fontSize: '14px', color: '#9a7a55' }}>{totalElements}개의 전통주 레시피가 있습니다</p>
         </div>
 
-        {/* ── 검색 인풋 ── */}
-        <div style={{ maxWidth: '520px', margin: '0 auto 32px' }}>
-          <Input
-            value={searchQuery}
-            onChange={handleSearchChange}
-            placeholder="재료, 술, 누룩 종류 등..."
-            icon="🔍"
+        <div style={{ maxWidth: '500px', margin: '0 auto 28px' }}>
+          <Input 
+            value={inputValue} 
+            onChange={handleInputChange} 
+            onEnter={() => setSearchQuery(inputValue)}
+            placeholder="검색어 입력 후 엔터를 눌러주세요" 
+            icon="🔍" 
           />
         </div>
 
-        {/* ── 필터 바 ── */}
-        <div style={{ marginBottom: '24px' }}>
-          <RecipeFilterBar
-            filters={filters}
-            onFilterChange={handleFilterChange}
-            isOpen={isFilterOpen}
-            onToggle={() => setIsFilterOpen((v) => !v)}
-          />
+        <div style={{ marginBottom: '20px' }}>
+          <RecipeFilterBar filters={filters} onFilterChange={handleFilterChange} isOpen={isFilterOpen} onToggle={() => setIsFilterOpen(!isFilterOpen)} />
         </div>
 
-        {/* ── 결과 요약 + 초기화 버튼 ── */}
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            marginBottom: '20px',
-          }}
-        >
-          <p style={{ margin: 0, fontSize: '14px', color: '#9a7a55', fontWeight: 500 }}>
-            <span style={{ fontWeight: 700, color: '#5c3d1e' }}>{filteredRecipes.length}</span>개의 레시피
-            {hasActiveFilters && ' (필터 적용 중)'}
-          </p>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
+          <p style={{ margin: 0, fontSize: '13px', color: '#9a7a55', fontWeight: 600 }}>총 {totalElements}건</p>
           {hasActiveFilters && (
-            <Button
-              color="dark"
-              variant="weak"
-              size="small"
-              onClick={handleResetFilters}
-              htmlStyle={{ borderRadius: '99px', fontWeight: 600, fontSize: '12px' }}
-            >
+            <button onClick={handleResetFilters} style={{ background: 'none', border: 'none', color: '#5c3d1e', fontSize: '12px', fontWeight: 700, cursor: 'pointer', padding: '4px 8px' }}>
               ✕ 필터 초기화
-            </Button>
+            </button>
           )}
         </div>
 
-        {/* ── 레시피 카드 그리드 ── */}
-        {pagedRecipes.length === 0 ? (
-          <EmptyState onReset={handleResetFilters} hasFilters={!!hasActiveFilters} />
-        ) : (
-          <>
-            <style>{`
-              .recipe-grid {
-                display: grid;
-                grid-template-columns: repeat(3, 1fr);
-                gap: 14px;
-              }
-              @media (max-width: 900px) {
-                .recipe-grid { grid-template-columns: repeat(2, 1fr); }
-              }
-              @media (max-width: 540px) {
-                .recipe-grid { grid-template-columns: 1fr; }
-              }
-            `}</style>
-            <div className="recipe-grid">
-              {pagedRecipes.map((recipe) => (
-                <RecipeCard
-                  key={recipe.recipe_id}
-                  recipe={recipe}
-                  onClick={handleRecipeClick}
-                />
-              ))}
-            </div>
-          </>
-        )}
+        {/* 그리드 영역 */}
+        <div style={{ minHeight: '400px', position: 'relative', marginBottom: '40px' }}>
+          {isLoading ? (
+            <div style={{ textAlign: 'center', padding: '80px 0', color: '#8B7355' }}>데이터 로딩 중...</div>
+          ) : isError ? (
+            <div style={{ textAlign: 'center', padding: '80px 0', color: '#d32f2f' }}>데이터를 불러올 수 없습니다.</div>
+          ) : recipes.length === 0 ? (
+            <div style={{ textAlign: 'center', padding: '80px 0', color: '#9a7a55' }}>검색 결과가 없습니다.</div>
+          ) : (
+            <>
+              <div style={{ 
+                display: 'grid', 
+                gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', 
+                gap: '16px',
+                pointerEvents: isNavigatingToDetail ? 'none' : 'auto'
+              }}>
+                {recipes.map((recipe: any) => (
+                  <RecipeCard key={recipe.recipeId} recipe={recipe} onClick={handleRecipeClick} />
+                ))}
+              </div>
 
-        {/* ── 페이지네이션 ── */}
-        <RecipePagination
-          currentPage={currentPage}
-          totalPages={totalPages}
-          onPageChange={setCurrentPage}
-        />
+              <div ref={observerTarget} style={{ padding: '40px 0', textAlign: 'center' }}>
+                {isFetchingNextPage ? (
+                  <p style={{ color: '#8B7355', fontSize: '14px' }}>더 불러오는 중...</p>
+                ) : hasNextPage ? (
+                  <p style={{ color: '#d5c8ba', fontSize: '14px' }}>스크롤을 내리면 더 많은 레시피가 나타납니다.</p>
+                ) : (
+                  recipes.length > 0 && <p style={{ color: '#d5c8ba', fontSize: '14px' }}>모든 레시피를 다 불러왔습니다.</p>
+                )}
+              </div>
+            </>
+          )}
+        </div>
+
+        {/* 상단 이동 버튼 */}
+        <button
+          onClick={scrollToTop}
+          style={{
+            position: 'fixed',
+            bottom: '40px',
+            right: '40px',
+            width: '56px',
+            height: '56px',
+            borderRadius: '50%',
+            background: 'linear-gradient(135deg, #C4956A, #a07040)',
+            color: 'white',
+            border: 'none',
+            cursor: 'pointer',
+            boxShadow: '0 4px 16px rgba(139, 115, 85, 0.3)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            fontSize: '24px',
+            transition: 'all 0.3s ease',
+            opacity: showScrollTop ? 1 : 0,
+            visibility: showScrollTop ? 'visible' : 'hidden',
+            transform: showScrollTop ? 'translateY(0)' : 'translateY(20px)',
+            zIndex: 1000
+          }}
+          onMouseEnter={(e) => {
+            e.currentTarget.style.transform = 'translateY(-5px)';
+            e.currentTarget.style.boxShadow = '0 6px 20px rgba(139, 115, 85, 0.4)';
+          }}
+          onMouseLeave={(e) => {
+            e.currentTarget.style.transform = 'translateY(0)';
+            e.currentTarget.style.boxShadow = '0 4px 16px rgba(139, 115, 85, 0.3)';
+          }}
+        >
+          ↑
+        </button>
       </main>
     </div>
   );
 };
-
-// ── 빈 상태 컴포넌트 ─────────────────────────────
-const EmptyState: React.FC<{ onReset: () => void; hasFilters: boolean }> = ({
-  onReset,
-  hasFilters,
-}) => (
-  <div
-    style={{
-      textAlign: 'center',
-      padding: '64px 20px',
-      color: '#c0a880',
-    }}
-  >
-    <span style={{ fontSize: '52px', display: 'block', marginBottom: '16px', opacity: 0.6 }}>
-      🍶
-    </span>
-    <p style={{ margin: '0 0 6px', fontSize: '16px', fontWeight: 700, color: '#9a7a55' }}>
-      해당하는 레시피가 없습니다
-    </p>
-    <p style={{ margin: '0 0 20px', fontSize: '13px', color: '#bba88a' }}>
-      {hasFilters ? '다른 검색어나 필터를 시도해보세요.' : '레시피 데이터를 불러오는 중입니다.'}
-    </p>
-    {hasFilters && (
-      <Button
-        color="primary"
-        variant="fill"
-        size="medium"
-        onClick={onReset}
-        htmlStyle={{ borderRadius: '99px', marginTop: '16px', boxShadow: '0 3px 10px rgba(196,149,106,0.35)' }}
-      >
-        필터 초기화
-      </Button>
-    )}
-  </div>
-);
 
 export default RecipesPage;

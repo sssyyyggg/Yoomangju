@@ -12,29 +12,16 @@ import IngredientCard from '@/features/recipes/components/IngredientCard';
 import ProcessSteps from '@/features/recipes/components/ProcessSteps';
 import SourceNote from '@/features/recipes/components/SourceNote';
 
-// ─────────────────────────────────────────────────────────────────────────────
-// RecipeDetailPage — 전통주 레시피 상세 페이지
-// 추후: useParams의 recipeId로 GET /api/recipes/:recipeId 를 호출하여 교체
-// ─────────────────────────────────────────────────────────────────────────────
+import { useRecipeDetail } from '@/features/recipes/hooks';
 
 const RecipeDetailPage: React.FC = () => {
   const { recipeId } = useParams<{ recipeId: string }>();
   const navigate = useNavigate();
-
-  // 추후: useState + useEffect 내부를 API 호출로 교체
-  const [recipe, setRecipe] = useState<Recipe | null>(null);
-  const [notFound, setNotFound] = useState(false);
   const [showScrollTop, setShowScrollTop] = useState(false);
 
-  // Mock 데이터에서 recipeId로 조회 (추후 API 교체)
-  useEffect(() => {
-    const found = MOCK_RECIPES.find((r) => r.recipe_id === recipeId);
-    if (found) {
-      setRecipe(found);
-    } else {
-      setNotFound(true);
-    }
-  }, [recipeId]);
+  // ── API 훅 연결 ───────────────────────────────────────────────
+  const { data: response, isLoading, isError } = useRecipeDetail(Number(recipeId));
+  const recipe = response?.data;
 
   // 스크롤 위치 감지 → 스크롤 상단 버튼 표시 여부
   useEffect(() => {
@@ -44,12 +31,23 @@ const RecipeDetailPage: React.FC = () => {
   }, []);
 
   const handleScrollTop = useCallback(() => {
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo({ top: 0 });
   }, []);
 
 
-  // ── 로딩 / 없는 레시피 처리 ─────────────────────────────────────
-  if (notFound) {
+  // ── 로딩 / 에러 / 없는 레시피 처리 ─────────────────────────────────────
+  if (isLoading) {
+    return (
+      <div style={{ minHeight: '100vh', background: '#fffdf9' }}>
+        <AppHeader />
+        <div style={{ textAlign: 'center', padding: '120px 20px', color: '#bba88a' }}>
+          <p style={{ fontSize: '16px' }}>레시피 정보를 가져오는 중입니다...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (isError || !recipe) {
     return (
       <div style={{ minHeight: '100vh', background: '#fffdf9' }}>
         <AppHeader />
@@ -77,8 +75,6 @@ const RecipeDetailPage: React.FC = () => {
       </div>
     );
   }
-
-  if (!recipe) return null; // 로딩 중 (추후 Skeleton 컴포넌트로 교체)
 
   return (
     <div
@@ -135,34 +131,11 @@ const RecipeDetailPage: React.FC = () => {
           </Box>
         </Box>
 
-        {/* ── 설명 텍스트 박스 ── */}
-        <Box
-          background="white"
-          radius="large"
-          htmlStyle={{
-            padding: '28px 32px',
-            marginBottom: '60px',
-            background: 'rgba(255,255,255,0.75)',
-            border: '1px solid #eee8df',
-            boxShadow: '0 2px 12px rgba(139,115,85,0.04)',
-          }}
-        >
-          <Paragraph
-            typography="st13"
-            style={{
-              margin: 0,
-              color: '#3a2010',
-              lineHeight: 1.85,
-              whiteSpace: 'pre-line',
-            }}
-          >
-            {recipe.raw_text.trs_text}
-          </Paragraph>
-        </Box>
+
 
         {/* ── 재료 + 비례 계산기 ── */}
         <Box htmlStyle={{ marginBottom: '80px' }}>
-          <IngredientCard process={recipe.process} />
+          <IngredientCard ingredients={recipe?.ingredients || []} />
         </Box>
 
         {/* ── 만드는 법 ── */}

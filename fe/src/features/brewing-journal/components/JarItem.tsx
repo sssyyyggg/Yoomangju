@@ -16,72 +16,25 @@ const JarItem: React.FC<JarItemProps> = ({ record, isSelected, onClick }) => {
   return (
     <div
       onClick={onClick}
-      style={{
-        position: 'relative',
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        cursor: 'pointer',
-        transition: 'transform 0.2s ease',
-        transform: isSelected ? 'translateY(-8px) scale(1.06)' : 'translateY(0) scale(1)',
-        filter: isSelected
-          ? 'drop-shadow(0 8px 16px rgba(139, 90, 43, 0.4))'
-          : 'drop-shadow(0 2px 4px rgba(0,0,0,0.15))',
-      }}
+      className={`relative flex flex-col items-center cursor-pointer transition-transform duration-200 ease-out ${isSelected ? '-translate-y-2 scale-105 drop-shadow-[0_8px_16px_rgba(139,90,43,0.4)]' : 'translate-y-0 scale-100 drop-shadow-[0_2px_4px_rgba(0,0,0,0.15)]'}`}
       title={record.name}
     >
       {/* 항아리 이미지 */}
-      <div style={{ position: 'relative', width: '64px', height: '78px' }}>
+      <div className="relative w-16 h-[78px]">
         <img
           src={jarImg}
           alt={record.name}
-          style={{
-            width: '100%',
-            height: '100%',
-            objectFit: 'contain',
-            imageRendering: 'auto',
-          }}
+          className="w-full h-full object-contain [image-rendering:auto]"
         />
         {/* 선택 표시 링 */}
         {isSelected && (
-          <div
-            style={{
-              position: 'absolute',
-              inset: '-4px',
-              borderRadius: '50% 50% 40% 40%',
-              border: '2px solid #C4956A',
-              pointerEvents: 'none',
-            }}
-          />
+          <div className="absolute -inset-1 rounded-[50%_50%_40%_40%] border-2 border-[#C4956A] pointer-events-none" />
         )}
-
       </div>
 
       {/* 항아리 라벨 */}
       <div
-        style={{
-          position: 'absolute',
-          top: '80%',
-          marginTop: '0px',
-          zIndex: 10,
-          background: isSelected
-            ? 'linear-gradient(135deg, #C4956A, #a07040)'
-            : 'rgba(255,250,240,0.92)',
-          border: isSelected ? '1px solid #C4956A' : '1px solid #e8d5b8',
-          borderRadius: '4px',
-          padding: '2px 6px',
-          fontSize: '10px',
-          fontWeight: 600,
-          color: isSelected ? '#fff' : '#5c3d1e',
-          maxWidth: '72px',
-          textAlign: 'center',
-          whiteSpace: 'nowrap',
-          overflow: 'hidden',
-          textOverflow: 'ellipsis',
-          boxShadow: '0 1px 3px rgba(0,0,0,0.1)',
-          letterSpacing: '-0.02em',
-          transition: 'all 0.2s ease',
-        }}
+        className={`absolute top-[80%] mt-0 z-10 rounded px-1.5 py-0.5 text-[10px] font-semibold max-w-[72px] text-center whitespace-nowrap overflow-hidden text-ellipsis shadow-[0_1px_3px_rgba(0,0,0,0.1)] tracking-[-0.02em] transition-all duration-200 ease-out ${isSelected ? 'bg-gradient-to-br from-[#C4956A] to-[#a07040] border border-[#C4956A] text-white' : 'bg-[rgba(255,250,240,0.92)] border border-[#e8d5b8] text-[#5c3d1e]'}`}
       >
         {record.name}
       </div>
@@ -98,22 +51,10 @@ interface AddJarButtonProps {
 }
 
 export const AddJarButton: React.FC<AddJarButtonProps> = ({ onClick }) => {
-  const [hovered, setHovered] = React.useState(false);
-
   return (
     <div
       onClick={onClick}
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
-      style={{
-        position: 'relative',
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        cursor: 'pointer',
-        transition: 'transform 0.2s ease',
-        transform: hovered ? 'translateY(-4px)' : 'translateY(0)',
-      }}
+      className="relative flex flex-col items-center cursor-pointer transition-transform duration-200 ease-out hover:-translate-y-1 group"
       title="새 양조 일지 추가"
     >
       {/* 점선 항아리 SVG */}
@@ -123,21 +64,20 @@ export const AddJarButton: React.FC<AddJarButtonProps> = ({ onClick }) => {
         viewBox="0 0 64 78"
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
-        style={{ transition: 'all 0.2s ease' }}
+        className="transition-all duration-200 ease-out"
       >
         {/* 항아리 몸체 (점선) - 전통 항아리 형태 */}
         <path
           d="M18 14 C14 14 10 16 9 22 C7 32 6 42 6 50 C6 62 14 74 32 74 C50 74 58 62 58 50 C58 42 57 32 55 22 C54 16 50 14 46 14 Z"
-          stroke={hovered ? '#C4956A' : '#b89a78'}
+          className="stroke-[#b89a78] group-hover:stroke-[#C4956A] fill-[rgba(184,154,120,0.05)] group-hover:fill-[rgba(196,149,106,0.08)]"
           strokeWidth="1.5"
           strokeDasharray="5 3"
-          fill={hovered ? 'rgba(196,149,106,0.08)' : 'rgba(184,154,120,0.05)'}
           strokeLinejoin="round"
         />
         {/* 항아리 목 */}
         <path
           d="M20 14 C20 10 22 6 26 5 L38 5 C42 6 44 10 44 14"
-          stroke={hovered ? '#C4956A' : '#b89a78'}
+          className="stroke-[#b89a78] group-hover:stroke-[#C4956A]"
           strokeWidth="1.5"
           strokeDasharray="5 3"
           fill="none"
@@ -148,7 +88,7 @@ export const AddJarButton: React.FC<AddJarButtonProps> = ({ onClick }) => {
           cy="5"
           rx="8"
           ry="2"
-          stroke={hovered ? '#C4956A' : '#b89a78'}
+          className="stroke-[#b89a78] group-hover:stroke-[#C4956A]"
           strokeWidth="1.5"
           strokeDasharray="4 2"
           fill="none"
@@ -159,7 +99,7 @@ export const AddJarButton: React.FC<AddJarButtonProps> = ({ onClick }) => {
           y1="36"
           x2="32"
           y2="52"
-          stroke={hovered ? '#C4956A' : '#b89a78'}
+          className="stroke-[#b89a78] group-hover:stroke-[#C4956A]"
           strokeWidth="1.8"
           strokeLinecap="round"
         />
@@ -168,24 +108,13 @@ export const AddJarButton: React.FC<AddJarButtonProps> = ({ onClick }) => {
           y1="44"
           x2="40"
           y2="44"
-          stroke={hovered ? '#C4956A' : '#b89a78'}
+          className="stroke-[#b89a78] group-hover:stroke-[#C4956A]"
           strokeWidth="1.8"
           strokeLinecap="round"
         />
       </svg>
 
-      <div
-        style={{
-          position: 'absolute',
-          top: '100%',
-          marginTop: '6px',
-          fontSize: '10px',
-          fontWeight: 600,
-          color: hovered ? '#C4956A' : '#b89a78',
-          transition: 'color 0.2s ease',
-          letterSpacing: '-0.01em',
-        }}
-      >
+      <div className="absolute top-full mt-1.5 text-[10px] font-semibold text-[#b89a78] group-hover:text-[#C4956A] transition-colors duration-200 ease-out tracking-[-0.01em]">
         새 양조 추가
       </div>
     </div>

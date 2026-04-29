@@ -1,17 +1,22 @@
-// ────────────────────────────────────────────────────────────────
-// 양조 일지 유틸 함수
-// ────────────────────────────────────────────────────────────────
+import type { BrewingLogDetailResponse, BrewingRecord, BrewingStatus } from './types';
 
 /** 시작일로부터 경과한 일수를 계산합니다. */
 export function calcElapsedDays(startDate: string): number {
   const start = new Date(startDate);
-  return Math.floor((Date.now() - start.getTime()) / 86400000);
+  const now = new Date();
+  // 시간 정보를 제거하고 날짜만 비교
+  start.setHours(0, 0, 0, 0);
+  now.setHours(0, 0, 0, 0);
+  return Math.max(0, Math.floor((now.getTime() - start.getTime()) / 86400000));
 }
 
 /** 완성 예정일까지 남은 일수를 계산합니다. (음수면 초과) */
 export function calcRemainDays(endDate: string): number {
   const end = new Date(endDate);
-  return Math.floor((end.getTime() - Date.now()) / 86400000);
+  const now = new Date();
+  end.setHours(0, 0, 0, 0);
+  now.setHours(0, 0, 0, 0);
+  return Math.floor((end.getTime() - now.getTime()) / 86400000);
 }
 
 /** 날짜 문자열을 'YYYY.MM.DD' 형식으로 포맷합니다. */
@@ -20,3 +25,43 @@ export function formatDate(dateStr: string): string {
   if (isNaN(d.getTime())) return dateStr;
   return `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`;
 }
+
+/** 백엔드 상태값을 프론트엔드 상태값으로 변환 */
+export function mapApiStatus(apiStatus: string): BrewingStatus {
+  switch (apiStatus) {
+    case 'IN_PROGRESS': return 'fermenting';
+    case 'COMPLETED': return 'completed';
+    case 'PREPARING': return 'preparing';
+    default: return 'fermenting';
+  }
+}
+
+/** 백엔드 데이터를 프론트엔드 레코드로 변환 */
+export function mapApiToRecord(apiData: BrewingLogDetailResponse): BrewingRecord {
+  const status = mapApiStatus(apiData.status);
+  const startDate = apiData.startDate;
+  const expectedEndDate = apiData.expectedEndDate;
+  
+
+  return {
+    id: String(apiData.logId),
+    name: apiData.title,
+    status: status,
+    recipeId: apiData.recipeId,
+    recipe: apiData.recipeTitle,
+    startDate: startDate,
+    expectedEndDate: expectedEndDate,
+    memo: apiData.memo,
+    logs: [
+      {
+        id: `init-${apiData.logId}`,
+        date: startDate,
+        title: '양조 시작',
+        content: apiData.memo || '전통주 양조를 시작했습니다.',
+        author: '나',
+      }
+    ],
+    createdAt: startDate, // 임시
+  };
+}
+

@@ -29,9 +29,11 @@ const DEFAULT_FORM: BrewingFormData = {
   startDate: TODAY,
   expectedEndDate: '',
   status: 'preparing',
-  volume: '',
   memo: '',
 };
+
+import { recipesApi } from '@/features/recipes/api';
+import type { RecipeListItem, Literature } from '@/features/recipes/types';
 
 const BrewingCreateModal: React.FC<BrewingCreateModalProps> = ({
   mode = 'create',
@@ -41,25 +43,87 @@ const BrewingCreateModal: React.FC<BrewingCreateModalProps> = ({
 }) => {
   const [form, setForm] = useState<BrewingFormData>(initialData || DEFAULT_FORM);
   const [recipeQuery, setRecipeQuery] = useState('');
-  const [recipeSuggestions] = useState([
-    '전통 소곡주 100일 레시피',
-    '평양 감홍로 전통 레시피',
-    '수수·조 문배주 전통법',
-    '경주 법주 정통 레시피',
-    '안동소주 증류식 레시피',
-    '막걸리 쉬운 홈브루잉',
-    '복분자주 여름 레시피',
-  ]);
+  const [suggestions, setSuggestions] = useState<RecipeListItem[]>([]);
+  const [literatures, setLiteratures] = useState<Literature[]>([]);
+  const [isLoadingSuggestions, setIsLoadingSuggestions] = useState(false);
   const [showSuggestions, setShowSuggestions] = useState(false);
+  const [showSourceSuggestions, setShowSourceSuggestions] = useState(false);
   const [errors, setErrors] = useState<Partial<Record<keyof BrewingFormData, string>>>({});
 
-  const filteredSuggestions = recipeQuery
-    ? recipeSuggestions.filter((r) => r.includes(recipeQuery))
-    : recipeSuggestions;
+  // ── 전체 문헌 목록 가져오기 ──
+  React.useEffect(() => {
+    const fetchLiteratures = async () => {
+      try {
+        const result = await recipesApi.getLiteratures();
+        setLiteratures(result.data || []);
+      } catch (err) {
+        console.error('문헌 목록 로드 실패:', err);
+      }
+    };
+    fetchLiteratures();
+  }, []);
 
-  const handleChange = (field: keyof BrewingFormData, value: string) => {
+  // ── 레시피 검색 API 연동 (디바운스 적용) ──
+  React.useEffect(() => {
+    const fetchRecipes = async () => {
+      setIsLoadingSuggestions(true);
+      try {
+        if (!recipeQuery.trim()) {
+          const result = await recipesApi.getRecipes();
+          setSuggestions(result.data || []);
+        } else if (recipeQuery !== form.recipe) {
+          const result = await recipesApi.searchRecipes(
+            { keyword: recipeQuery },
+            { page: 0, size: 40 }
+          );
+          setSuggestions(result.data.data || []);
+        }
+      } catch (err) {
+        console.error('레시피 로드 실패:', err);
+      } finally {
+        setIsLoadingSuggestions(false);
+      }
+    };
+
+    const timer = setTimeout(fetchRecipes, 200);
+    return () => clearTimeout(timer);
+  }, [recipeQuery, form.recipe]);
+
+  // ── 레시피 실시간 로컬 필터링 (우선순위 정렬) ──
+  const filteredSuggestions = React.useMemo(() => {
+    const trimmedQuery = recipeQuery.trim();
+    if (!trimmedQuery) return suggestions;
+    
+    const query = trimmedQuery.toLowerCase();
+    return suggestions
+      .filter(s => s.title.toLowerCase().includes(query))
+      .sort((a, b) => {
+        const aTitle = a.title.toLowerCase();
+        const bTitle = b.title.toLowerCase();
+        if (aTitle === query) return -1;
+        if (bTitle === query) return 1;
+        const aStarts = aTitle.startsWith(query);
+        const bStarts = bTitle.startsWith(query);
+        if (aStarts && !bStarts) return -1;
+        if (!aStarts && bStarts) return 1;
+        return aTitle.localeCompare(bTitle);
+      });
+  }, [suggestions, recipeQuery]);
+
+  // ── 레시피 출처(문헌) 실시간 로컬 필터링 ──
+  const filteredSourceSuggestions = React.useMemo(() => {
+    const trimmedSource = form.recipeSource.trim();
+    if (!trimmedSource) return [];
+    
+    const query = trimmedSource.toLowerCase();
+    return literatures
+      .filter(l => l.title.toLowerCase().includes(query))
+      .slice(0, 10);
+  }, [literatures, form.recipeSource]);
+
+  const handleChange = (field: keyof BrewingFormData, value: any) => {
     setForm((prev) => ({ ...prev, [field]: value }));
-    if (errors[field]) setErrors((prev) => ({ ...prev, [field]: undefined }));
+    if (errors[field as keyof BrewingFormData]) setErrors((prev) => ({ ...prev, [field]: undefined }));
   };
 
   const validate = (): boolean => {
@@ -68,7 +132,6 @@ const BrewingCreateModal: React.FC<BrewingCreateModalProps> = ({
     if (!form.recipe.trim()) newErrors.recipe = '레시피를 선택하거나 입력해주세요.';
     if (!form.startDate) newErrors.startDate = '시작일을 입력해주세요.';
     if (!form.expectedEndDate) newErrors.expectedEndDate = '완성 예정일을 입력해주세요.';
-    if (!form.volume.trim()) newErrors.volume = '양조 용량을 입력해주세요.';
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
@@ -191,7 +254,7 @@ const BrewingCreateModal: React.FC<BrewingCreateModalProps> = ({
                   error={!!errors.recipe}
                   icon="🔍"
                 />
-                {showSuggestions && filteredSuggestions.length > 0 && (
+                {showSuggestions && (filteredSuggestions.length > 0 || isLoadingSuggestions) && (
                   <div
                     style={{
                       position: 'absolute',
@@ -203,41 +266,49 @@ const BrewingCreateModal: React.FC<BrewingCreateModalProps> = ({
                       borderRadius: '12px',
                       boxShadow: '0 8px 24px rgba(100,60,10,0.15)',
                       zIndex: 10,
-                      overflow: 'hidden',
+                      maxHeight: '220px',
+                      overflowY: 'auto',
                     }}
                   >
-                    {filteredSuggestions.map((s) => (
-                      <button
-                        key={s}
-                        type="button"
-                        onClick={() => {
-                          handleChange('recipe', s);
-                          setRecipeQuery('');
-                          setShowSuggestions(false);
-                        }}
-                        style={{
-                          display: 'block',
-                          width: '100%',
-                          padding: '10px 14px',
-                          textAlign: 'left',
-                          border: 'none',
-                          background: 'transparent',
-                          cursor: 'pointer',
-                          fontSize: '13px',
-                          color: '#5c3d1e',
-                          borderBottom: '1px solid #faf0e8',
-                          transition: 'background 0.1s',
-                        }}
-                        onMouseEnter={(e) => {
-                          (e.currentTarget as HTMLButtonElement).style.background = '#fdf5e8';
-                        }}
-                        onMouseLeave={(e) => {
-                          (e.currentTarget as HTMLButtonElement).style.background = 'transparent';
-                        }}
-                      >
-                        🍶 {s}
-                      </button>
-                    ))}
+                    {isLoadingSuggestions && filteredSuggestions.length === 0 ? (
+                      <div style={{ padding: '12px', fontSize: '12px', color: '#9a7a55', textAlign: 'center' }}>
+                        검색 중...
+                      </div>
+                    ) : (
+                      filteredSuggestions.map((s) => (
+                        <button
+                          key={s.recipeId}
+                          type="button"
+                          onClick={() => {
+                            handleChange('recipe', s.title);
+                            handleChange('recipeId', s.recipeId);
+                            setRecipeQuery(s.title);
+                            setShowSuggestions(false);
+                          }}
+                          style={{
+                            display: 'block',
+                            width: '100%',
+                            padding: '10px 14px',
+                            textAlign: 'left',
+                            border: 'none',
+                            background: 'transparent',
+                            cursor: 'pointer',
+                            fontSize: '13px',
+                            color: '#5c3d1e',
+                            borderBottom: '1px solid #faf0e8',
+                            transition: 'background 0.1s',
+                          }}
+                          onMouseEnter={(e) => {
+                            (e.currentTarget as HTMLButtonElement).style.background = '#fdf5e8';
+                          }}
+                          onMouseLeave={(e) => {
+                            (e.currentTarget as HTMLButtonElement).style.background = 'transparent';
+                          }}
+                        >
+                          🍶 {s.title}
+                        </button>
+                      ))
+                    )}
                   </div>
                 )}
               </div>
@@ -270,11 +341,64 @@ const BrewingCreateModal: React.FC<BrewingCreateModalProps> = ({
 
             {/* 레시피 출처 */}
             <FormField label="레시피 출처">
-              <Input
-                placeholder="예) 한국전통주연구소, 조선왕조실록 ..."
-                value={form.recipeSource}
-                onChange={(v) => handleChange('recipeSource', v)}
-              />
+              <div style={{ position: 'relative' }}>
+                <Input
+                  placeholder="예) 한국전통주연구소, 조선왕조실록 ..."
+                  value={form.recipeSource}
+                  onChange={(v) => handleChange('recipeSource', v)}
+                  onFocus={() => setShowSourceSuggestions(true)}
+                  onBlur={() => setTimeout(() => setShowSourceSuggestions(false), 200)}
+                  icon="📚"
+                />
+                {showSourceSuggestions && filteredSourceSuggestions.length > 0 && (
+                  <div
+                    style={{
+                      position: 'absolute',
+                      top: 'calc(100% + 4px)',
+                      left: 0,
+                      right: 0,
+                      background: '#fff',
+                      border: '1px solid #f0dfc8',
+                      borderRadius: '12px',
+                      boxShadow: '0 8px 24px rgba(100,60,10,0.15)',
+                      zIndex: 10,
+                      maxHeight: '180px',
+                      overflowY: 'auto',
+                    }}
+                  >
+                    {filteredSourceSuggestions.map((l) => (
+                      <button
+                        key={l.id}
+                        type="button"
+                        onClick={() => {
+                          handleChange('recipeSource', l.title);
+                          setShowSourceSuggestions(false);
+                        }}
+                        style={{
+                          display: 'block',
+                          width: '100%',
+                          padding: '10px 14px',
+                          textAlign: 'left',
+                          border: 'none',
+                          background: 'transparent',
+                          cursor: 'pointer',
+                          fontSize: '13px',
+                          color: '#5c3d1e',
+                          borderBottom: '1px solid #faf0e8',
+                        }}
+                        onMouseEnter={(e) => {
+                          (e.currentTarget as HTMLButtonElement).style.background = '#fdf5e8';
+                        }}
+                        onMouseLeave={(e) => {
+                          (e.currentTarget as HTMLButtonElement).style.background = 'transparent';
+                        }}
+                      >
+                        📖 {l.title}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
             </FormField>
 
             {/* 날짜 2열 */}
@@ -297,25 +421,15 @@ const BrewingCreateModal: React.FC<BrewingCreateModalProps> = ({
               </FormField>
             </div>
 
-            {/* 현재 상태 + 양조 용량 2열 */}
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-              <FormField label="현재 상태" required>
-                <Select
-                  value={form.status}
-                  onChange={(v) => handleChange('status', v as BrewingStatus)}
-                  options={STATUS_OPTIONS}
-                  fullWidth
-                />
-              </FormField>
-              <FormField label="양조 용량" required error={errors.volume}>
-                <Input
-                  placeholder="예) 5L, 10L ..."
-                  value={form.volume}
-                  onChange={(v) => handleChange('volume', v)}
-                  error={!!errors.volume}
-                />
-              </FormField>
-            </div>
+            {/* 현재 상태 */}
+            <FormField label="현재 상태" required>
+              <Select
+                value={form.status}
+                onChange={(v) => handleChange('status', v as BrewingStatus)}
+                options={STATUS_OPTIONS}
+                fullWidth
+              />
+            </FormField>
 
             {/* 메모 */}
             <FormField label="양조 메모">
