@@ -1,96 +1,63 @@
 import React from 'react';
-import type { Recipe } from '../types';
-import { Card } from '@/shared/components/common/Card';
-import { Box } from '@/shared/components/common/Box';
+import type { RecipeDetail } from '../types';
+import { Clock10 } from 'lucide-react';
 
 // ─────────────────────────────────────────────────────────────────────────────
-// RecipeMetaCards — 소요시간 / 난이도 / 계절 정보 카드 3개
+// RecipeMetaCards — 소요시간 / 제조속도 / 계절 정보 카드 3개
 // ─────────────────────────────────────────────────────────────────────────────
 
 interface RecipeMetaCardsProps {
-  recipe: Recipe;
+  recipe: RecipeDetail;
 }
 
-const SPEED_LABEL: Record<string, string> = {
-  빠름: '3~5일 소요',
-  보통: '7~14일 소요',
-  느림: '20일 이상 소요',
-};
-
-const SPEED_DIFFICULTY: Record<string, string> = {
-  빠름: '초급',
-  보통: '중급',
-  느림: '고급',
-};
-
 interface MetaCardProps {
-  icon: string;
+  icon: React.ReactNode;
   label: string;
   value: string;
 }
 
 const MetaCard: React.FC<MetaCardProps> = ({ icon, label, value }) => (
-  <Card
-    elevation="none"
-    radius="large"
-    background="white"
-    htmlStyle={{
-      flex: '1 1 0',
-      minWidth: '120px',
-      padding: '24px 16px',
-      border: '1px solid #eee8df',
-      boxShadow: '0 4px 12px rgba(139,115,85,0.06)',
-      display: 'flex',
-      flexDirection: 'column',
-      alignItems: 'center',
-      justifyContent: 'center',
-    }}
-  >
+  <div className="flex-1 basis-0 min-w-[120px] py-6 px-4 bg-white border border-[#eee8df] rounded-2xl shadow-[0_4px_12px_rgba(139,115,85,0.06)] flex flex-col items-center justify-center">
     {/* 아이콘 */}
-    <div style={{ fontSize: '26px', marginBottom: '10px' }}>{icon}</div>
-    <div
-      style={{
-        height: '1px',
-        background: '#f0e6d8',
-        margin: '10px auto',
-        width: '40px',
-      }}
-    />
-    <p
-      style={{
-        margin: '0 0 2px',
-        fontSize: '11px',
-        color: '#bba88a',
-        fontWeight: 500,
-      }}
-    >
+    <div className="text-[26px] mb-2.5 text-[#C4956A]">{icon}</div>
+    <div className="h-[1px] bg-[#f0e6d8] my-2.5 w-10 mx-auto" />
+    <p className="m-0 mb-[2px] text-[11px] text-[#bba88a] font-medium">
       {label}
     </p>
-    <p
-      style={{
-        margin: 0,
-        fontSize: '15px',
-        fontWeight: 800,
-        color: '#2a1505',
-        letterSpacing: '-0.02em',
-        whiteSpace: 'nowrap',
-      }}
-    >
+    <p className="m-0 text-[15px] font-extrabold text-[#2a1505] tracking-[-0.02em] whitespace-nowrap">
       {value}
     </p>
-    </Card>
+  </div>
 );
 
 const RecipeMetaCards: React.FC<RecipeMetaCardsProps> = ({ recipe }) => {
-  const speed = recipe.search_meta.facets.speed ?? recipe.search_meta.speed ?? '보통';
-  const season = recipe.season ?? '-';
+  const speed = recipe?.speed ?? '-';
+  const season = recipe?.season;
+  const seasonText = season && season !== '-' ? season : '구분 없음';
+
+  // 계절에 따른 아이콘 결정 로직
+  const getSeasonIcon = (s: string | undefined) => {
+    if (!s || s === '-' || s === '구분 없음') return '🍃'; // 기본 아이콘
+    if (s.includes('봄')) return '🌸';
+    if (s.includes('여름')) return '☀️';
+    if (s.includes('가을')) return '🍂';
+    if (s.includes('겨울')) return '❄️';
+    return '🍃';
+  };
 
   return (
-    <Box direction="row" wrap htmlStyle={{ gap: '20px' }}>
-      <MetaCard icon="⏱️" label="소요시간" value={SPEED_LABEL[speed] ?? `${speed}`} />
-      <MetaCard icon="🏆" label="난이도" value={SPEED_DIFFICULTY[speed] ?? '중급'} />
-      <MetaCard icon="🌸" label="계절" value={season === '-' ? '-' : `${season}`} />
-    </Box>
+    <div className="flex flex-row flex-wrap gap-5">
+      <MetaCard 
+        icon={<Clock10 size={28} strokeWidth={2.5} />} 
+        label="제조속도" 
+        value={speed} 
+      />
+      <MetaCard 
+        icon={getSeasonIcon(season)} 
+        label="계절" 
+        value={seasonText} 
+      />
+    </div>
   );
 };
 

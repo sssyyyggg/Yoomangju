@@ -98,10 +98,16 @@ interface PageBtnProps {
 const PageBtn: React.FC<PageBtnProps> = ({ label, onClick, active, disabled }) => {
   const [hovered, setHovered] = React.useState(false);
 
+  const handleClick = (e: React.MouseEvent<HTMLButtonElement>) => {
+    e.preventDefault();
+    e.stopPropagation(); // 이벤트가 위로 전파되거나 다른 요소에 영향을 주지 않도록 차단
+    onClick();
+  };
+
   return (
     <button
       type="button"
-      onClick={onClick}
+      onClick={handleClick}
       disabled={disabled}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
