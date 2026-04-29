@@ -66,4 +66,17 @@ public class JwtProvider {
         }
         return false;
     }
+
+    // 🌟 추가: 토큰의 남은 유효시간 계산 (Redis TTL용)
+    public Long getExpiration(String token) {
+        Date expirationDate = Jwts.parserBuilder()
+                .setSigningKey(key)
+                .build()
+                .parseClaimsJws(token)
+                .getBody()
+                .getExpiration();
+
+        long now = new Date().getTime();
+        return (expirationDate.getTime() - now);
+    }
 }

@@ -6,6 +6,11 @@ spring:
     mongodb:
       uri: ${MONGO_URL} # 접속 URI 및 데이터베이스 이름
 
+    redis:
+      host: yoomang-redis
+      port: 6379
+      password: ${REDIS_PASSWORD}
+
   datasource:
     url: jdbc:mysql://${MYSQL_HOST:yoomang-mysql}:${MYSQL_PORT}/${MYSQL_DATABASE}
     username: ${MYSQL_USER}
@@ -22,10 +27,6 @@ spring:
     properties:
       hibernate:
         format_sql: true
-
-  redis:
-    host: yoomang-redis
-    port: 6379
 
 server:
   port: 8080

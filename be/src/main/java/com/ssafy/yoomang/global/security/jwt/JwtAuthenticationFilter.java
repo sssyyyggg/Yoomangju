@@ -6,19 +6,25 @@ import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
+import org.springframework.util.ObjectUtils;
 import org.springframework.util.StringUtils;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
 import java.util.Collections;
 
+@Slf4j
 @RequiredArgsConstructor
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final JwtProvider jwtProvider;
+    // 🌟 추가: 블랙리스트 확인용 Redis
+    private final RedisTemplate<String, String> redisTemplate;
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
@@ -27,27 +33,36 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         // 1. 쿠키에서 JWT 토큰 추출
         String token = resolveToken(request);
 
-        // 2~5 과정은 기존과 동일
+        // 2. 토큰 유효성 검사
         if (StringUtils.hasText(token) && jwtProvider.validateToken(token)) {
-            Long userId = jwtProvider.getUserId(token);
 
-            UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(
-                    userId, null, Collections.emptyList()
-            );
+            // 🌟 3. Redis에서 해당 토큰이 블랙리스트에 있는지 확인
+            String isLogout = redisTemplate.opsForValue().get(token);
 
-            authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
-            SecurityContextHolder.getContext().setAuthentication(authentication);
+            // 블랙리스트에 없다면 (정상 요청)
+            if (ObjectUtils.isEmpty(isLogout)) {
+                Long userId = jwtProvider.getUserId(token);
+
+                UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(
+                        userId, null, Collections.emptyList()
+                );
+
+                authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
+                SecurityContextHolder.getContext().setAuthentication(authentication);
+            } else {
+                // 블랙리스트에 있다면 인증 객체를 만들지 않고 넘어감 (401 에러 유도)
+                log.warn("🚨 블랙리스트에 등록된 만료(로그아웃) 토큰으로 접근 시도!");
+            }
         }
 
         filterChain.doFilter(request, response);
     }
 
-    // [수정된 부분] 헤더 대신 쿠키에서 토큰을 추출함
     private String resolveToken(HttpServletRequest request) {
         Cookie[] cookies = request.getCookies();
         if (cookies != null) {
             for (Cookie cookie : cookies) {
-                if ("accessToken".equals(cookie.getName())) { // 쿠키 이름 설정
+                if ("accessToken".equals(cookie.getName())) {
                     return cookie.getValue();
                 }
             }

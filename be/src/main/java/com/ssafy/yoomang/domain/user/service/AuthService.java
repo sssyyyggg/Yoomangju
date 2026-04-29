@@ -1,8 +1,8 @@
 package com.ssafy.yoomang.domain.user.service;
 
 import com.ssafy.yoomang.domain.user.dto.request.LoginRequestDto;
-import com.ssafy.yoomang.domain.user.dto.response.LoginResponseDto;
 import com.ssafy.yoomang.domain.user.dto.request.SignupRequestDto;
+import com.ssafy.yoomang.domain.user.dto.response.LoginResponseDto;
 import com.ssafy.yoomang.domain.user.dto.response.SignupResponseDto;
 import com.ssafy.yoomang.domain.user.entity.User;
 import com.ssafy.yoomang.domain.user.entity.UserLevel;
@@ -12,10 +12,15 @@ import com.ssafy.yoomang.global.exception.CustomException;
 import com.ssafy.yoomang.global.exception.ErrorCode;
 import com.ssafy.yoomang.global.security.jwt.JwtProvider;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.concurrent.TimeUnit;
+
+@Slf4j
 @Service
 @RequiredArgsConstructor
 @Transactional
@@ -24,8 +29,10 @@ public class AuthService {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final UserLevelRepository userLevelRepository;
-
     private final JwtProvider jwtProvider;
+
+    // Redis 사용을 위한 템플릿
+    private final RedisTemplate<String, String> redisTemplate;
 
     public SignupResponseDto signup(SignupRequestDto requestDto) {
 
@@ -88,5 +95,22 @@ public class AuthService {
                 .userId(user.getId())
                 .nickname(user.getNickname())
                 .build();
+    }
+
+    // 🌟 추가: 완벽한 로그아웃 로직
+    public void logout(String accessToken, Long userId) {
+        // 1. Redis에서 Refresh Token 삭제
+        String rtkKey = "RT:" + userId;
+        if (Boolean.TRUE.equals(redisTemplate.hasKey(rtkKey))) {
+            redisTemplate.delete(rtkKey);
+            log.info("유저 {}의 Refresh Token 삭제 완료", userId);
+        }
+
+        // 2. Access Token 남은 시간 계산 후 블랙리스트 등록
+        Long expiration = jwtProvider.getExpiration(accessToken);
+        redisTemplate.opsForValue()
+                .set(accessToken, "logout", expiration, TimeUnit.MILLISECONDS);
+
+        log.info("Access Token 블랙리스트 등록 완료. 남은 시간: {}ms", expiration);
     }
 }
