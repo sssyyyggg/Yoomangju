@@ -164,3 +164,5 @@ Thumbs.db
 Desktop.ini
 
 final_DB.json
+!fe/src/shared/lib
+!be/scripts
