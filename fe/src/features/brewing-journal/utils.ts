@@ -50,6 +50,8 @@ export function mapApiToRecord(apiData: BrewingLogDetailResponse): BrewingRecord
     status: status,
     recipeId: apiData.recipeId,
     recipe: apiData.recipeTitle,
+    recipeSource: apiData.literatureName,
+    literatureName: apiData.literatureName,
     startDate: startDate,
     expectedEndDate: expectedEndDate,
     memo: apiData.memo,

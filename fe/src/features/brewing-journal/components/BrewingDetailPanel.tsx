@@ -139,6 +139,7 @@ const BrewingDetailPanel: React.FC<BrewingDetailPanelProps> = ({
       {/* ── 핵심 정보 그리드 ── */}
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
         <InfoCard icon="📖" label="레시피"      value={record.recipe} />
+        <InfoCard icon="📜" label="문헌명"      value={record.literatureName || record.recipeSource || '알 수 없음'} />
         <InfoCard icon="📅" label="시작일"      value={formatDate(record.startDate)} />
         <InfoCard icon="🎯" label="완성 예정일" value={formatDate(record.expectedEndDate)} />
         <InfoCard icon="⏱️" label="경과 일수"  value={`${elapsedDays}일`} highlight />
