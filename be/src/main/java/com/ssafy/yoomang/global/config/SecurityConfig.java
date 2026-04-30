@@ -43,13 +43,13 @@ public class SecurityConfig {
                 // 2. 기존 권한 설정 유지
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(
-                                "/api/auth/signup",
-                                "/api/auth/login",
-                                "/swagger-ui/**",
-                                "/v3/api-docs/**",
-                                "/api/v1/test/**"
+                                "/auth/signup",
+                                "/auth/login",
+                                "/swagger-ui/**", "/v3/api-docs/**",
+                                "/docs/**", "/health"
                         ).permitAll()
-                        .requestMatchers("/api/recipes/chatbot").permitAll()
+                        .requestMatchers("/auth/password/reset-request").permitAll()
+                        .requestMatchers("/auth/password/reset").permitAll()
                         .anyRequest().authenticated()
                 )
 
@@ -70,7 +70,11 @@ public class SecurityConfig {
         CorsConfiguration config = new CorsConfiguration();
 
         // CorsConfig에 있던 주소와 동일하게 맞춤
-        config.setAllowedOrigins(List.of("http://localhost:5173", "http://localhost:3000"));
+        config.setAllowedOrigins(List.of(
+                "http://localhost:5173",
+                "http://localhost:3000",
+                "https://yoomangju.kr"
+        ));
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"));
         config.setAllowedHeaders(List.of("*"));
 

@@ -26,13 +26,18 @@ app = FastAPI(
     title="원인터내셔널 AI 검색/챗봇 서버",
     description="순수 100% REST API 환경 (검색, 생성, 데이터 적재 통일)",
     version="1.0.0",
-    lifespan=lifespan
+    lifespan=lifespan,
+    root_path="/ai"
 )
 
 # API v1 라우터 등록
 app.include_router(api_router, prefix="/api/v1")
 
-@app.get("/health", tags=["Health Check"])
+@app.get("/health")
+def health():
+    return {"status": "ok"}
+
+@app.get("/health/ready", tags=["Health Check"])
 async def health_check():
     try:
         await redis_cache.client.ping()

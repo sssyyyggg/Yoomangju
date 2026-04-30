@@ -95,7 +95,7 @@ services:
     networks:
       - yoomang-net
     healthcheck:
-      test: [ "CMD", "curl", "-f", "http://localhost:8000/docs" ]
+      test: [ "CMD", "curl", "-f", "http://localhost:8000/health" ]
       interval: 10s
       retries: 5
 
@@ -113,6 +113,7 @@ services:
         condition: service_healthy
     networks:
       - yoomang-net
+    profiles: ["prod"]
 
 #  yoomang-frontend:
 #    build: fe
@@ -131,6 +132,7 @@ services:
       - yoomang-fastapi
     networks:
       - yoomang-net
+    profiles: ["prod"]
 
 volumes:
   yoomang-mysql-data:
