@@ -11,6 +11,7 @@ async def connect_to_redis():
     redis_cache.client = redis.Redis(
         host=settings.REDIS_HOST,
         port=settings.REDIS_PORT,
+        password=settings.REDIS_PASSWORD,
         decode_responses=True
     )
     print("Connected to Redis.")

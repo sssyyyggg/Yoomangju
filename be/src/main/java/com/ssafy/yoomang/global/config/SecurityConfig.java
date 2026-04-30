@@ -43,11 +43,10 @@ public class SecurityConfig {
                 // 2. 기존 권한 설정 유지
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(
-                                "/api/auth/signup",
-                                "/api/auth/login",
-                                "/swagger-ui/**",
-                                "/v3/api-docs/**",
-                                "/api/v1/test/**"
+                                "/auth/signup",
+                                "/auth/login",
+                                "/swagger-ui/**", "/v3/api-docs/**",
+                                "/docs/**", "/health"
                         ).permitAll()
                         .requestMatchers("/api/recipes/chatbot").permitAll()
                         .anyRequest().authenticated()
