@@ -33,6 +33,10 @@ app = FastAPI(
 # API v1 라우터 등록
 app.include_router(api_router, prefix="/api/v1")
 
+@app.get("/health")
+def health():
+    return {"status": "ok"}
+
 @app.get("/health/ready", tags=["Health Check"])
 async def health_check():
     try:
