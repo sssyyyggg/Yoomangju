@@ -34,7 +34,7 @@ const DEFAULT_FORM: BrewingFormData = {
 };
 
 import { recipesApi } from '@/features/recipes/api';
-import type { RecipeListItem } from '@/features/recipes/types';
+import type { RecipeListItem, Literature } from '@/features/recipes/types';
 
 const BrewingCreateModal: React.FC<BrewingCreateModalProps> = ({
   mode = 'create',
@@ -48,8 +48,20 @@ const BrewingCreateModal: React.FC<BrewingCreateModalProps> = ({
   const [isLoadingSuggestions, setIsLoadingSuggestions] = useState(false);
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [errors, setErrors] = useState<Partial<Record<keyof BrewingFormData, string>>>({});
+  const [literatures, setLiteratures] = useState<Literature[]>([]);
 
-
+  // ── 문헌 목록 로드 ──
+  React.useEffect(() => {
+    const fetchLits = async () => {
+      try {
+        const res = await recipesApi.getLiteratures();
+        setLiteratures(res.data);
+      } catch (err) {
+        console.error('문헌 로드 실패:', err);
+      }
+    };
+    fetchLits();
+  }, []);
   // ── 레시피 검색 API 연동 (디바운스 적용) ──
   React.useEffect(() => {
     const fetchRecipes = async () => {
@@ -112,6 +124,7 @@ const BrewingCreateModal: React.FC<BrewingCreateModalProps> = ({
     const newErrors: typeof errors = {};
     if (!form.name.trim()) newErrors.name = '술 이름을 입력해주세요.';
     if (!form.recipe.trim()) newErrors.recipe = '레시피를 선택하거나 입력해주세요.';
+    if (!form.literatureId) newErrors.literatureId = '문헌을 선택해주세요.' as any;
     if (!form.startDate) newErrors.startDate = '시작일을 입력해주세요.';
     if (!form.expectedEndDate) newErrors.expectedEndDate = '완성 예정일을 입력해주세요.';
     setErrors(newErrors);
@@ -265,10 +278,22 @@ const BrewingCreateModal: React.FC<BrewingCreateModalProps> = ({
                             handleChange('recipe', s.title);
                             handleChange('recipeId', s.recipeId);
                             // 문헌 정보는 title(일지 제목)이 아닌 recipeSource에 조용히 저장
-                            const litTitle = s.literatureTitles && s.literatureTitles.length > 0 
-                              ? (Array.isArray(s.literatureTitles) ? s.literatureTitles[0] : s.literatureTitles)
-                              : '';
+                            let litTitle = '';
+                            if (s.literatureTitles && s.literatureTitles.length > 0) {
+                              const firstLit: any = Array.isArray(s.literatureTitles) ? s.literatureTitles[0] : s.literatureTitles;
+                              litTitle = typeof firstLit === 'object' ? (firstLit.title || firstLit.name || '') : firstLit;
+                            }
                             handleChange('recipeSource', litTitle);
+                            
+                            // 문헌 목록에서 일치하는 문헌을 찾아 자동 선택
+                            const matchedLit = literatures.find(l => l.title === litTitle);
+                            if (matchedLit) {
+                              handleChange('literatureId', matchedLit.id);
+                              handleChange('literatureName', matchedLit.title);
+                            } else {
+                              handleChange('literatureId', undefined);
+                              handleChange('literatureName', '');
+                            }
                             
                             setRecipeQuery(s.title);
                             setShowSuggestions(false);
@@ -299,7 +324,12 @@ const BrewingCreateModal: React.FC<BrewingCreateModalProps> = ({
                               <span style={{ fontWeight: 600 }}>{s.title}</span>
                               {(() => {
                                 const lits = s.literatureTitles;
-                                const text = Array.isArray(lits) ? lits.join(', ') : lits;
+                                if (!lits) return null;
+                                // 배열 내 요소가 객체(예: Literature)일 경우 title을 추출, 문자열이면 그대로 사용
+                                const texts = Array.isArray(lits) 
+                                  ? lits.map((l: any) => typeof l === 'object' ? (l.title || l.name || '') : l) 
+                                  : [typeof lits === 'object' ? ((lits as any).title || (lits as any).name) : lits];
+                                const text = texts.filter(Boolean).join(', ');
                                 if (text && text !== 'None') {
                                   return <span style={{ fontSize: '11px', color: '#9a7a55', fontWeight: 400 }}>{text}</span>;
                                 }
@@ -340,6 +370,23 @@ const BrewingCreateModal: React.FC<BrewingCreateModalProps> = ({
               )}
             </FormField>
 
+            {/* 문헌 선택 */}
+            <FormField label="문헌명" required error={errors.literatureId}>
+              <Select
+                value={form.literatureId?.toString() || ''}
+                onChange={(v) => {
+                  const selectedId = Number(v);
+                  const selectedLit = literatures.find((l) => l.id === selectedId);
+                  handleChange('literatureId', selectedId);
+                  handleChange('literatureName', selectedLit?.title || '');
+                }}
+                options={[
+                  { value: '', label: '문헌을 선택해주세요' },
+                  ...literatures.map((l) => ({ value: l.id.toString(), label: l.title }))
+                ]}
+                fullWidth
+              />
+            </FormField>
 
             {/* 날짜 2열 */}
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
