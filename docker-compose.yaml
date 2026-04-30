@@ -42,6 +42,8 @@ services:
     image: redis:7
     container_name: yoomang_redis
     restart: always
+    env_file:
+      - .env
     command: ["redis-server", "--requirepass", "${REDIS_PASSWORD}"]
     volumes:
       - yoomang-redis-data:/data
@@ -76,6 +78,8 @@ services:
       - yoomang-mongodb
     networks:
       - yoomang-net
+    env_file:
+      - .env
     profiles: ["dev"]
 
   yoomang-fastapi:
@@ -116,17 +120,17 @@ services:
 #    networks:
 #      - yoomang-net
 
-#  nginx:
-#    build: fe
-#    container_name: yoomang_nginx
-#    ports:
-#      - "80:80"
-#    depends_on:
-##      - yoomang-frontend
-#      - yoomang-backend
-#      - yoomang-fastapi
-#    networks:
-#      - yoomang-net
+  nginx:
+    build: fe
+    container_name: yoomang_nginx
+    ports:
+      - "80:80"
+    depends_on:
+#      - yoomang-frontend
+      - yoomang-backend
+      - yoomang-fastapi
+    networks:
+      - yoomang-net
 
 volumes:
   yoomang-mysql-data:

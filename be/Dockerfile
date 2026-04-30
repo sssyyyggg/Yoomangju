@@ -15,4 +15,4 @@ WORKDIR /app
 COPY --from=build /app/build/libs/*.jar app.jar
 
 # JVM 메모리 최적화 옵션 추가 (16GB 서버 환경 고려)
-ENTRYPOINT ["java", "-Xmx2g", "-Xms2g", "-jar", "app.jar"]
+ENTRYPOINT ["java", "-Xms512m", "-Xmx2g", "-Xms2g", "-jar", "app.jar"]
