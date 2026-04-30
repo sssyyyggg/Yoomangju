@@ -11,6 +11,7 @@ class Settings(BaseSettings):
     # Redis
     REDIS_HOST: str = "localhost"
     REDIS_PORT: int = 6379
+    REDIS_PASSWORD: str
     
     # MongoDB
     MONGO_URL: str = "mongodb://localhost:27017"
