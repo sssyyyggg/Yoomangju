@@ -104,6 +104,7 @@ export interface BrewingLogDetailResponse {
   expectedEndDate: string;
   status: string;
   memo: string;
+  updatedAt?: string; // 최근 수정일 (서버에서 추가될 경우 대응)
 }
 
 /** 양조 일지 목록 조회 응답 (200 OK) */

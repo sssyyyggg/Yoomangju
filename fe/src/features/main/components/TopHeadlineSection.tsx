@@ -1,4 +1,5 @@
 import React from 'react';
+import backgroundTop from '@/assets/images/homeImage/backgroundTop.png';
 
 const TopHeadlineSection: React.FC = () => {
   return (
@@ -6,7 +7,10 @@ const TopHeadlineSection: React.FC = () => {
       style={{
         position: 'relative',
         width: '100%',
-        backgroundColor: '#FAF6F0',
+        backgroundImage: `linear-gradient(to bottom, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, 1) 100%), url(${backgroundTop})`,
+        backgroundSize: 'cover',
+        backgroundPosition: 'center',
+        backgroundRepeat: 'no-repeat',
         display: 'flex',
         flexDirection: 'column',
         alignItems: 'center',

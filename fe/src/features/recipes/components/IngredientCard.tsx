@@ -10,7 +10,9 @@ interface IngredientCardProps {
   ingredients: Ingredient[];
 }
 
-function formatAmount(amount: number, unit: string): string {
+function formatAmount(amount: number | null | undefined, unit: string | null | undefined): string {
+  if (amount == null) return '';
+  if (!unit) return `${amount}`;
   if (unit === 'ml') {
     return amount >= 1000 ? `${amount / 1000}L` : `${amount}ml`;
   }

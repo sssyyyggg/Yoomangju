@@ -35,7 +35,7 @@ export interface RecipeSearchMeta {
 export interface Recipe {
   recipe_id: string;
   title: string;
-  source_name: string;
+  literatureTitles: string[];
   era: string | null;
   country: string | null;
   raw_text: {
@@ -67,7 +67,8 @@ export interface RecipeFilters {
   category_type: string[];   // ['발효주', '증류주']
   category_grain: string[];  // ['순곡주']
   category_mash: string[];   // ['이양주']
-  source_name: string;       // 단일 선택 유지
+  source_name: string;       // 표시용 이름
+  literatureId?: number;     // 서버 전송용 ID
 }
 
 export const FILTER_ALL = '전체';
@@ -79,12 +80,15 @@ export const FILTER_OPTIONS = {
   category_mash: ['전체', '단양주', '이양주', '삼양주', '사양주', '오양주', '칠양주'],
 } as const;
 
+export const FILTER_KEYS = (Object.keys(FILTER_OPTIONS) as Array<keyof typeof FILTER_OPTIONS>);
+
 export const FILTER_LABELS: Record<keyof RecipeFilters, string> = {
   season: '계절',
   category_type: '주종',
   category_grain: '제조 방식',
   category_mash: '담금 방식',
   source_name: '문헌 출처',
+  literatureId: '문헌 ID',
 };
 
 // ─────────────────────────────────────────────
@@ -146,6 +150,7 @@ export interface RecipeSearchCondition {
   categoryGrain?: string | string[];
   categoryMash?: string | string[];
   season?: string | string[]; // 계절 필터 추가
+  literatureId?: number;        // 문헌 필터 추가 (ID 기반)
   era?: string;
   country?: string;
   region?: string;

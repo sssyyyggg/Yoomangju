@@ -26,7 +26,14 @@ const BrewingJournalPage: React.FC = () => {
   
   // API 응답 데이터(배열)를 프론트엔드용 레코드 형식으로 변환
   const records = useMemo(() => {
-    return (apiResponse || []).map(mapApiToRecord);
+    return (apiResponse || []).map(apiItem => {
+      const record = mapApiToRecord(apiItem);
+      const localUpdated = localStorage.getItem(`brewing_update_${record.id}`);
+      if (localUpdated) {
+        record.createdAt = localUpdated;
+      }
+      return record;
+    });
   }, [apiResponse]);
 
   // ── 선반 필터: 'active'(미완성) | 'completed'(완성) ──
@@ -116,6 +123,9 @@ const BrewingJournalPage: React.FC = () => {
       }
     }, {
       onSuccess: () => {
+        if (selectedId) {
+          localStorage.setItem(`brewing_update_${selectedId}`, new Date().toISOString());
+        }
         setIsModalOpen(false);
       }
     });
@@ -135,6 +145,10 @@ const BrewingJournalPage: React.FC = () => {
         expectedEndDate: record.expectedEndDate,
         status: 'COMPLETED',
         memo: record.memo || '',
+      }
+    }, {
+      onSuccess: () => {
+        localStorage.setItem(`brewing_update_${recordId}`, new Date().toISOString());
       }
     });
   };
@@ -297,7 +311,11 @@ const BrewingJournalPage: React.FC = () => {
                   padding: '3px 10px',
                 }}
               >
-                최근 업데이트: {new Date(selectedRecord.createdAt).toLocaleDateString('ko-KR')}
+                최근 업데이트: {(() => {
+                  const localUpdated = localStorage.getItem(`brewing_update_${selectedRecord.id}`);
+                  const displayDate = localUpdated ? new Date(localUpdated) : new Date(selectedRecord.createdAt);
+                  return displayDate.toLocaleDateString('ko-KR');
+                })()}
               </div>
             )}
           </div>
