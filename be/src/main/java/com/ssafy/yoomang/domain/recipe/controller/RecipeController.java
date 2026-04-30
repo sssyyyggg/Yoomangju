@@ -19,7 +19,7 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
 @RestController
-@RequestMapping("/recipes")
+@RequestMapping("/api/recipes")
 @RequiredArgsConstructor
 @Tag(name = "레시피 API", description = "전통주 레시피 조회 관련 API")
 public class RecipeController {

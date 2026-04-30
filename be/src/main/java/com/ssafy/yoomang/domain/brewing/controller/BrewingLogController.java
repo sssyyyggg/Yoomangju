@@ -15,7 +15,7 @@ import java.util.List;
 
 @Tag(name = "양조 일지 API")
 @RestController
-@RequestMapping("/log")
+@RequestMapping("/api/log")
 @RequiredArgsConstructor
 public class BrewingLogController {
 
