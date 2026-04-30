@@ -6,10 +6,8 @@ import { queryClient } from "@/shared/lib/queryClient";
 import { ApiError, type ApiErrorResponse } from "@/shared/types/commonApiType";
 
 const AUTH_PATHS = new Set(["/login", "/join"]);
+const SESSION_EXPIRED_STATUSES = new Set([401, 403]);
 
-/**
- * 세션 만료 alert 중복 방지
- */
 let isSessionExpiredHandling = false;
 
 export const api = axios.create({
@@ -36,18 +34,12 @@ function getSafeErrorMessage(error: AxiosError<ApiErrorResponse>): string {
       return "요청 시간이 초과되었습니다. 잠시 후 다시 시도해주세요.";
     }
 
-    return "네트워크 연결을 확인해주세요.";
+    return "네트워크 오류가 발생했습니다.";
   }
 
-  return error.response.data?.message ?? "API 요청에 실패했습니다.";
+  return error.response.data?.message ?? "API 요청 중 오류가 발생했습니다.";
 }
 
-/**
- * 세션 만료 공통 처리
- * - alert
- * - 인증 관련 캐시 제거
- * - 로그인 페이지 이동
- */
 function handleSessionExpired() {
   if (isSessionExpiredHandling) {
     return;
@@ -63,7 +55,7 @@ function handleSessionExpired() {
     const publicPaths = ["/", "/login", "/signup"];
 
     if (!publicPaths.includes(window.location.pathname)) {
-      window.alert("세션이 만료되었습니다. 다시 로그인해주세요.");
+      window.alert("로그인 세션이 만료되었습니다. 다시 로그인해주세요.");
       window.location.replace("/login");
     }
   }
@@ -81,35 +73,22 @@ api.interceptors.response.use(
     const errorCode = error.response?.data?.errorCode;
     const requestUrl = error.config?.url ?? "";
 
-    /**
-     * 네트워크 오류 / 타임아웃
-     */
     if (!error.response) {
       return Promise.reject(new ApiError(message, 0, errorCode));
     }
 
-    /**
-     * 로그인 / 회원가입 요청의 401은 세션 만료 처리하지 않음
-     */
-    if (status === 401 && isAuthPath(requestUrl)) {
-      return Promise.reject(new ApiError(message, 401, errorCode));
+    if (status && SESSION_EXPIRED_STATUSES.has(status) && isAuthPath(requestUrl)) {
+      return Promise.reject(new ApiError(message, status, errorCode));
     }
 
-    /**
-     * 일반 API 요청에서 401 발생 시
-     * 재발급 없이 세션 만료 처리 후 로그인 페이지로 이동
-     */
-    if (status === 401) {
+    if (status && SESSION_EXPIRED_STATUSES.has(status)) {
       handleSessionExpired();
 
       return Promise.reject(
-        new ApiError("세션이 만료되었습니다. 다시 로그인해주세요.", 401, errorCode)
+        new ApiError("로그인 세션이 만료되었습니다. 다시 로그인해주세요.", status, errorCode)
       );
     }
 
-    /**
-     * 그 외 에러는 서버 message 그대로 전달
-     */
     return Promise.reject(new ApiError(message, status ?? 500, errorCode));
   }
 );
