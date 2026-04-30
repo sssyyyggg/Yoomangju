@@ -15,5 +15,5 @@ public class RecipeResponseDto {
     private String categoryGrain; // 곡물 종류
     private String categoryMash;  // 덧술 횟수 등
     private String season;        // 추천 계절
-    private List<String> literatureTitles;
+    private List<LiteratureResponseDto> literatureTitles;
 }

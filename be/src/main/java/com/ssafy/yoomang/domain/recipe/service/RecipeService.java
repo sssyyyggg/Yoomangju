@@ -1,6 +1,7 @@
 package com.ssafy.yoomang.domain.recipe.service;
 
 import com.ssafy.yoomang.domain.recipe.dto.request.RecipeSearchCondition;
+import com.ssafy.yoomang.domain.recipe.dto.response.LiteratureResponseDto;
 import com.ssafy.yoomang.domain.recipe.dto.response.RecipeDetailResponseDto;
 import com.ssafy.yoomang.domain.recipe.dto.response.RecipePageResponseDto;
 import com.ssafy.yoomang.domain.recipe.dto.response.RecipeResponseDto;
@@ -54,9 +55,9 @@ public class RecipeService {
         List<RecipeResponseDto> data = recipePage.getContent().stream()
                 .map(recipe -> {
                     // 🌟 Null 안전하게 문헌 이름 리스트 추출 (sources가 아예 없을 경우 빈 리스트 반환)
-                    List<String> literatures = recipe.getSources() != null ?
+                    List<LiteratureResponseDto> literatures = recipe.getSources() != null ?
                             recipe.getSources().stream()
-                                    .map(source -> source.getLiterature().getTitle())
+                                    .map(source -> LiteratureResponseDto.from(source.getLiterature())) // 🌟 DTO 객체로 변환
                                     .collect(Collectors.toList())
                             : new ArrayList<>();
 

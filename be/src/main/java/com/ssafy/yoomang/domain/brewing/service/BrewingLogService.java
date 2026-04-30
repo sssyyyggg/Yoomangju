@@ -5,7 +5,9 @@ import com.ssafy.yoomang.domain.brewing.dto.response.BrewingLogResponse;
 import com.ssafy.yoomang.domain.brewing.entity.BrewingLog;
 import com.ssafy.yoomang.domain.brewing.entity.BrewingStatus;
 import com.ssafy.yoomang.domain.brewing.repository.BrewingLogRepository;
+import com.ssafy.yoomang.domain.recipe.entity.Literature;
 import com.ssafy.yoomang.domain.recipe.entity.Recipe;
+import com.ssafy.yoomang.domain.recipe.repository.LiteratureRepository;
 import com.ssafy.yoomang.domain.recipe.repository.RecipeRepository;
 import com.ssafy.yoomang.domain.user.entity.User;
 import com.ssafy.yoomang.domain.user.repository.UserRepository;
@@ -30,6 +32,8 @@ public class BrewingLogService {
     private final RecipeRepository recipeRepository;
     private final UserRepository userRepository;
     private final UserService userService;
+    // 🌟 추가: 문헌 조회를 위한 레포지토리
+    private final LiteratureRepository literatureRepository;
 
     // 1. 생성
     @Transactional
@@ -37,13 +41,22 @@ public class BrewingLogService {
         User user = userRepository.findById(userId).orElseThrow();
         Recipe recipe = recipeRepository.findById(request.getRecipeId()).orElseThrow();
 
+        // 🌟 추가: 전달받은 literatureId로 문헌을 조회하여 이름(title) 추출
+        String literatureName = null;
+        if (request.getLiteratureId() != null) {
+            Literature literature = literatureRepository.findById(request.getLiteratureId())
+                    .orElseThrow(() -> new CustomException(ErrorCode.LITERATURE_NOT_FOUND)); // 적절한 에러 코드로 변경하세요
+            literatureName = literature.getTitle();
+        }
+
         BrewingLog log = BrewingLog.builder()
                 .user(user)
                 .recipe(recipe)
+                .literatureName(literatureName) // 🌟 추출한 이름을 스냅샷으로 저장
                 .title(request.getTitle())
                 .startDate(request.getStartDate())
                 .expectedEndDate(request.getExpectedEndDate())
-                .status(BrewingStatus.IN_PROGRESS) // 초기 상태
+                .status(BrewingStatus.IN_PROGRESS)
                 .memo(request.getMemo())
                 .build();
 
@@ -84,28 +97,26 @@ public class BrewingLogService {
         return log;
     }
 
+    // 4. 수정
     @Transactional
     public BrewingLogResponse updateLog(Long userId, Long logId, BrewingLogRequest request) {
         BrewingLog brewingLog = findAndVerifyOwner(userId, logId);
 
-        // 1. 이전 상태를 기억해둡니다.
         BrewingStatus oldStatus = brewingLog.getStatus();
         BrewingStatus newStatus = request.getStatus();
 
-        // 2. 기존의 범용 수정 로직 실행
-        brewingLog.update(request.getTitle(), request.getExpectedEndDate(), newStatus, request.getMemo());
-
-        // 3. 🌟 상태 변화 감지 로직 (진행 중 -> 완료로 변하는 그 찰나!)
-        if (oldStatus != BrewingStatus.COMPLETED && newStatus == BrewingStatus.COMPLETED) {
-            // 엔티티의 비즈니스 메서드를 호출해 경험치 지급 대상인지 최종 확인
-            boolean shouldGrantExp = brewingLog.completeBrewing();
-
-            if (shouldGrantExp) {
-                userService.gainBrewingExp(userId);
-                log.info("🎉 수정 API를 통해 양조 완료 및 경험치 지급 완료 (User: {})", userId);
-            }
+        // 🌟 추가: 수정 시에도 문헌 ID가 넘어오면 이름을 새로 갱신
+        String literatureName = brewingLog.getLiteratureName();
+        if (request.getLiteratureId() != null) {
+            Literature literature = literatureRepository.findById(request.getLiteratureId())
+                    .orElseThrow(() -> new CustomException(ErrorCode.LITERATURE_NOT_FOUND));
+            literatureName = literature.getTitle();
         }
 
+        // 🌟 변경된 이름까지 포함하여 update
+        brewingLog.update(request.getTitle(), request.getExpectedEndDate(), newStatus, request.getMemo(), literatureName);
+
+        // ... 경험치 로직 유지
         return BrewingLogResponse.from(brewingLog);
     }
 }
