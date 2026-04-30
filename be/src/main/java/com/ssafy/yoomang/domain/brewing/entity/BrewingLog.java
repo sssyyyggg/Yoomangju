@@ -44,16 +44,21 @@ public class BrewingLog extends BaseTimeEntity { // 생성/수정일 자동화 �
     @Column(columnDefinition = "TEXT")
     private String memo;
 
+    @Column(name = "literature_name")
+    private String literatureName; // 🌟 추가: 문헌 이름 저장
+
     // 신규: 경험치 중복 지급 방지 플래그 (기본값 false)
     @Column(name = "is_exp_granted", nullable = false)
     @Builder.Default // @Builder 사용 시 기본값 설정을 위해 필요함
     private Boolean isExpGranted = false;
 
-    public void update(String title, LocalDate expectedEndDate, BrewingStatus status, String memo) {
+    // 🌟 수정: literatureName 파라미터 추가
+    public void update(String title, LocalDate expectedEndDate, BrewingStatus status, String memo, String literatureName) {
         if (title != null) this.title = title;
         if (expectedEndDate != null) this.expectedEndDate = expectedEndDate;
         if (status != null) this.status = status;
         if (memo != null) this.memo = memo;
+        if (literatureName != null) this.literatureName = literatureName; // 반영
     }
 
     // 신규: 양조 완료 비즈니스 메서드 (상태 변경 + 경험치 지급 여부 반환)
