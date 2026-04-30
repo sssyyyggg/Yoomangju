@@ -50,6 +50,8 @@ public class SecurityConfig {
                                 "/api/v1/test/**"
                         ).permitAll()
                         .requestMatchers("/api/recipes/chatbot").permitAll()
+                        .requestMatchers("/auth/password/reset-request").permitAll()
+                        .requestMatchers("/auth/password/reset").permitAll()
                         .anyRequest().authenticated()
                 )
 

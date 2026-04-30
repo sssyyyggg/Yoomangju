@@ -48,4 +48,9 @@ public class User extends BaseTimeEntity {
     public void updateNickname(String nickname) { // 닉네임 수정용
         this.nickname = nickname;
     }
+
+    // User.java (엔티티 클래스 내부에 추가)
+    public void updatePassword(String newPassword) {
+        this.password = newPassword;
+    }
 }
