@@ -1,1 +1,3 @@
-//해당 기능에서만 사용되는 상수 변수 작성
+export const SIMULATION_SEARCH_DEBOUNCE_MS = 300;
+export const SIMULATION_INGREDIENT_MIN = 0;
+export const SIMULATION_INGREDIENT_MAX = 1000;
