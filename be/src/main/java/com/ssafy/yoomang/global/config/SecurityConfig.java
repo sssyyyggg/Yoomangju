@@ -49,6 +49,8 @@ public class SecurityConfig {
                                 "/docs/**", "/health"
                         ).permitAll()
                         .requestMatchers("/api/recipes/chatbot").permitAll()
+                        .requestMatchers("/auth/password/reset-request").permitAll()
+                        .requestMatchers("/auth/password/reset").permitAll()
                         .anyRequest().authenticated()
                 )
 
