@@ -43,13 +43,13 @@ public class SecurityConfig {
                 // 2. 기존 권한 설정 유지
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(
-                                "/auth/signup",
-                                "/auth/login",
-                                "/swagger-ui/**", "/v3/api-docs/**",
+                                "/api/auth/signup",
+                                "/api/auth/login",
+                                "/api/swagger-ui/**", "/api/v3/api-docs/**",
                                 "/docs/**", "/health"
                         ).permitAll()
-                        .requestMatchers("/auth/password/reset-request").permitAll()
-                        .requestMatchers("/auth/password/reset").permitAll()
+                        .requestMatchers("/api/auth/password/reset-request").permitAll()
+                        .requestMatchers("/api/auth/password/reset").permitAll()
                         .anyRequest().authenticated()
                 )
 
