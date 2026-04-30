@@ -5,7 +5,6 @@ import type {
   LoginRequest,
   LoginResponse,
   LogoutResponse,
-  ReissueResponse,
   SignupRequest,
   SignupResponse,
   UserInfoResponse,
@@ -23,13 +22,8 @@ export const authApi = {
   },
 
   getMyInfo: async () => {
-    const response = await api.get<UserInfoResponse>("/api/auth/me");
+    const response = await api.get<UserInfoResponse>("/api/users/me");
     return response.data.data;
-  },
-
-  reissueToken: async () => {
-    const response = await api.post<ReissueResponse>("/api/auth/reissue");
-    return response.data;
   },
 
   logout: async () => {
