@@ -2,17 +2,20 @@ import type { BrewingLogDetailResponse, BrewingRecord, BrewingStatus } from './t
 
 /** 시작일로부터 경과한 일수를 계산합니다. */
 export function calcElapsedDays(startDate: string): number {
-  const start = new Date(startDate);
+  if (!startDate) return 0;
+  const start = new Date(startDate.replace(/-/g, '/')); // 시간대 오차 방지를 위한 포맷 변경
   const now = new Date();
-  // 시간 정보를 제거하고 날짜만 비교
   start.setHours(0, 0, 0, 0);
   now.setHours(0, 0, 0, 0);
+  // 시작한 당일을 1일차로 보고 싶다면 +1을 할 수 있습니다. 
+  // 현재는 '지난 시간' 기준이므로 당일은 0입니다.
   return Math.max(0, Math.floor((now.getTime() - start.getTime()) / 86400000));
 }
 
 /** 완성 예정일까지 남은 일수를 계산합니다. (음수면 초과) */
 export function calcRemainDays(endDate: string): number {
-  const end = new Date(endDate);
+  if (!endDate) return 0;
+  const end = new Date(endDate.replace(/-/g, '/'));
   const now = new Date();
   end.setHours(0, 0, 0, 0);
   now.setHours(0, 0, 0, 0);
@@ -41,8 +44,6 @@ export function mapApiToRecord(apiData: BrewingLogDetailResponse): BrewingRecord
   const status = mapApiStatus(apiData.status);
   const startDate = apiData.startDate;
   const expectedEndDate = apiData.expectedEndDate;
-  
-
   return {
     id: String(apiData.logId),
     name: apiData.title,
@@ -64,7 +65,7 @@ export function mapApiToRecord(apiData: BrewingLogDetailResponse): BrewingRecord
         author: '나',
       }
     ],
-    createdAt: startDate, // 임시
+    createdAt: apiData.updatedAt || startDate,
   };
 }
 

@@ -23,7 +23,9 @@ export function filterRecipes(
       const matchIngredients = recipe.search_meta.ingredient_names.some((ing) =>
         ing.toLowerCase().includes(q)
       );
-      const matchSource = recipe.source_name.toLowerCase().includes(q);
+      const matchSource = recipe.literatureTitles.some((lit) =>
+        lit.toLowerCase().includes(q)
+      );
       const matchText = recipe.raw_text.trs_text.toLowerCase().includes(q);
       if (!matchTitle && !matchIngredients && !matchSource && !matchText) return false;
     }
@@ -53,7 +55,7 @@ export function filterRecipes(
     
     // ── 문헌 출처 필터 (단일 선택)
     if (filters.source_name !== FILTER_ALL &&
-      recipe.source_name !== filters.source_name) return false;
+      !recipe.literatureTitles.includes(filters.source_name)) return false;
 
     return true;
   });

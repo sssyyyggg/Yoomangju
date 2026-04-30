@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import type { RecipeFilters } from '../types';
-import { FILTER_OPTIONS, FILTER_LABELS, FILTER_ALL } from '../types';
+import { FILTER_OPTIONS, FILTER_LABELS, FILTER_ALL, FILTER_KEYS } from '../types';
 import SourceSearchDropdown from './SourceSearchDropdown';
 import { useLiteratures } from '../hooks';
 
@@ -15,11 +15,6 @@ interface RecipeFilterBarProps {
   onToggle: () => void;
 }
 
-// source_name은 별도 Searchable Dropdown으로 처리하므로 여기서는 제외
-const FILTER_KEYS = (Object.keys(FILTER_OPTIONS) as Array<keyof RecipeFilters>).filter(
-  (k) => k !== 'source_name'
-);
-
 const RecipeFilterBar: React.FC<RecipeFilterBarProps> = ({
   filters,
   onFilterChange,
@@ -29,8 +24,7 @@ const RecipeFilterBar: React.FC<RecipeFilterBarProps> = ({
   const { data: literatureRes } = useLiteratures();
   
   const literatureOptions = useMemo(() => {
-    if (!literatureRes?.data) return [];
-    return literatureRes.data.map((lit) => lit.title);
+    return literatureRes?.data || [];
   }, [literatureRes]);
 
   return (
@@ -114,6 +108,7 @@ export const createDefaultFilters = (): RecipeFilters => ({
   category_grain: [FILTER_ALL],
   category_mash: [FILTER_ALL],
   source_name: FILTER_ALL,  // 문헌 출처 초기값
+  literatureId: undefined,
 });
 
 export default RecipeFilterBar;

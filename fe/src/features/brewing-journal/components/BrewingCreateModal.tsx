@@ -34,7 +34,7 @@ const DEFAULT_FORM: BrewingFormData = {
 };
 
 import { recipesApi } from '@/features/recipes/api';
-import type { RecipeListItem, Literature } from '@/features/recipes/types';
+import type { RecipeListItem } from '@/features/recipes/types';
 
 const BrewingCreateModal: React.FC<BrewingCreateModalProps> = ({
   mode = 'create',
@@ -45,42 +45,33 @@ const BrewingCreateModal: React.FC<BrewingCreateModalProps> = ({
   const [form, setForm] = useState<BrewingFormData>(initialData || DEFAULT_FORM);
   const [recipeQuery, setRecipeQuery] = useState('');
   const [suggestions, setSuggestions] = useState<RecipeListItem[]>([]);
-  const [literatures, setLiteratures] = useState<Literature[]>([]);
   const [isLoadingSuggestions, setIsLoadingSuggestions] = useState(false);
   const [showSuggestions, setShowSuggestions] = useState(false);
-  const [showSourceSuggestions, setShowSourceSuggestions] = useState(false);
   const [errors, setErrors] = useState<Partial<Record<keyof BrewingFormData, string>>>({});
 
-  // ── 전체 문헌 목록 가져오기 ──
-  React.useEffect(() => {
-    const fetchLiteratures = async () => {
-      try {
-        const result = await recipesApi.getLiteratures();
-        setLiteratures(result.data || []);
-      } catch (err) {
-        console.error('문헌 목록 로드 실패:', err);
-      }
-    };
-    fetchLiteratures();
-  }, []);
 
   // ── 레시피 검색 API 연동 (디바운스 적용) ──
   React.useEffect(() => {
     const fetchRecipes = async () => {
       setIsLoadingSuggestions(true);
       try {
+        let list: any[] = [];
         if (!recipeQuery.trim()) {
-          const result = await recipesApi.getRecipes();
-          setSuggestions(result.data || []);
+          const result = await recipesApi.searchRecipes({}, { page: 0, size: 3000 });
+          list = result.data.data;
         } else if (recipeQuery !== form.recipe) {
           const result = await recipesApi.searchRecipes(
             { keyword: recipeQuery },
-            { page: 0, size: 40 }
+            { page: 0, size: 3000 }
           );
-          setSuggestions(result.data.data || []);
+          list = result.data.data;
+        } else {
+          list = suggestions; // 그대로 유지
         }
+        setSuggestions(list || []);
       } catch (err) {
         console.error('레시피 로드 실패:', err);
+        setSuggestions([]); // 에러 발생 시 이전 데이터가 남아서 잘못된 결과(문헌명 null)를 보여주는 것 방지
       } finally {
         setIsLoadingSuggestions(false);
       }
@@ -111,16 +102,6 @@ const BrewingCreateModal: React.FC<BrewingCreateModalProps> = ({
       });
   }, [suggestions, recipeQuery]);
 
-  // ── 레시피 출처(문헌) 실시간 로컬 필터링 ──
-  const filteredSourceSuggestions = React.useMemo(() => {
-    const trimmedSource = form.recipeSource.trim();
-    if (!trimmedSource) return [];
-    
-    const query = trimmedSource.toLowerCase();
-    return literatures
-      .filter(l => l.title.toLowerCase().includes(query))
-      .slice(0, 10);
-  }, [literatures, form.recipeSource]);
 
   const handleChange = (field: keyof BrewingFormData, value: any) => {
     setForm((prev) => ({ ...prev, [field]: value }));
@@ -283,6 +264,12 @@ const BrewingCreateModal: React.FC<BrewingCreateModalProps> = ({
                           onClick={() => {
                             handleChange('recipe', s.title);
                             handleChange('recipeId', s.recipeId);
+                            // 문헌 정보는 title(일지 제목)이 아닌 recipeSource에 조용히 저장
+                            const litTitle = s.literatureTitles && s.literatureTitles.length > 0 
+                              ? (Array.isArray(s.literatureTitles) ? s.literatureTitles[0] : s.literatureTitles)
+                              : '';
+                            handleChange('recipeSource', litTitle);
+                            
                             setRecipeQuery(s.title);
                             setShowSuggestions(false);
                           }}
@@ -306,7 +293,20 @@ const BrewingCreateModal: React.FC<BrewingCreateModalProps> = ({
                             (e.currentTarget as HTMLButtonElement).style.background = 'transparent';
                           }}
                         >
-                          🍶 {s.title}
+                          <span style={{ display: 'flex', alignItems: 'center', gap: '6px', width: '100%', color: '#3a2010' }}>
+                            <span style={{ fontSize: '14px' }}>🍶</span>
+                            <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', width: '100%' }}>
+                              <span style={{ fontWeight: 600 }}>{s.title}</span>
+                              {(() => {
+                                const lits = s.literatureTitles;
+                                const text = Array.isArray(lits) ? lits.join(', ') : lits;
+                                if (text && text !== 'None') {
+                                  return <span style={{ fontSize: '11px', color: '#9a7a55', fontWeight: 400 }}>{text}</span>;
+                                }
+                                return null;
+                              })()}
+                            </span>
+                          </span>
                         </button>
                       ))
                     )}
@@ -340,67 +340,6 @@ const BrewingCreateModal: React.FC<BrewingCreateModalProps> = ({
               )}
             </FormField>
 
-            {/* 레시피 출처 */}
-            <FormField label="레시피 출처">
-              <div style={{ position: 'relative' }}>
-                <Input
-                  placeholder="예) 한국전통주연구소, 조선왕조실록 ..."
-                  value={form.recipeSource}
-                  onChange={(v) => handleChange('recipeSource', v)}
-                  onFocus={() => setShowSourceSuggestions(true)}
-                  onBlur={() => setTimeout(() => setShowSourceSuggestions(false), 200)}
-                  icon="📚"
-                />
-                {showSourceSuggestions && filteredSourceSuggestions.length > 0 && (
-                  <div
-                    style={{
-                      position: 'absolute',
-                      top: 'calc(100% + 4px)',
-                      left: 0,
-                      right: 0,
-                      background: '#fff',
-                      border: '1px solid #f0dfc8',
-                      borderRadius: '12px',
-                      boxShadow: '0 8px 24px rgba(100,60,10,0.15)',
-                      zIndex: 10,
-                      maxHeight: '180px',
-                      overflowY: 'auto',
-                    }}
-                  >
-                    {filteredSourceSuggestions.map((l) => (
-                      <button
-                        key={l.id}
-                        type="button"
-                        onClick={() => {
-                          handleChange('recipeSource', l.title);
-                          setShowSourceSuggestions(false);
-                        }}
-                        style={{
-                          display: 'block',
-                          width: '100%',
-                          padding: '10px 14px',
-                          textAlign: 'left',
-                          border: 'none',
-                          background: 'transparent',
-                          cursor: 'pointer',
-                          fontSize: '13px',
-                          color: '#5c3d1e',
-                          borderBottom: '1px solid #faf0e8',
-                        }}
-                        onMouseEnter={(e) => {
-                          (e.currentTarget as HTMLButtonElement).style.background = '#fdf5e8';
-                        }}
-                        onMouseLeave={(e) => {
-                          (e.currentTarget as HTMLButtonElement).style.background = 'transparent';
-                        }}
-                      >
-                        📖 {l.title}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </FormField>
 
             {/* 날짜 2열 */}
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>

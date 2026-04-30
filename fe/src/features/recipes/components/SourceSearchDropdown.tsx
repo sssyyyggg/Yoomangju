@@ -6,10 +6,12 @@ import React, { useState, useRef, useEffect, useCallback } from 'react';
 // 추후: options를 GET /api/recipes/sources API 응답으로 교체
 // ─────────────────────────────────────────────────────────────────────────────
 
+import type { Literature } from '../types';
+
 interface SourceSearchDropdownProps {
-  options: string[];           // 문헌 출처 목록
-  value: string;               // 현재 선택값 ('전체' = 선택 없음)
-  onChange: (value: string) => void;
+  options: Literature[];       // 문헌 출처 목록 (ID/제목 포함)
+  value: string;               // 현재 선택값 (표시용 텍스트)
+  onChange: (value: any) => void;
   placeholder?: string;
 }
 
@@ -50,12 +52,21 @@ const SourceSearchDropdown: React.FC<SourceSearchDropdownProps> = ({
 
   // 검색어로 필터링된 목록
   const filteredOptions = searchQuery.trim()
-    ? options.filter((opt) => opt.includes(searchQuery.trim()))
+    ? options.filter((opt) => opt.title.includes(searchQuery.trim()))
     : options;
 
   const handleSelect = useCallback(
-    (opt: string) => {
-      onChange(opt === value ? FILTER_ALL : opt); // 같은 항목 재클릭 시 선택 해제
+    (opt: Literature | string) => {
+      if (typeof opt === 'string') {
+        onChange(FILTER_ALL);
+      } else {
+        // 이미 선택된 항목을 다시 누르면 해제
+        if (opt.title === value) {
+          onChange(FILTER_ALL);
+        } else {
+          onChange({ id: opt.id, title: opt.title });
+        }
+      }
       setIsOpen(false);
       setSearchQuery('');
     },
@@ -255,9 +266,9 @@ const SourceSearchDropdown: React.FC<SourceSearchDropdownProps> = ({
             {filteredOptions.length > 0 ? (
               filteredOptions.map((opt) => (
                 <SourceOption
-                  key={opt}
-                  label={opt}
-                  isActive={opt === value}
+                  key={opt.id}
+                  label={opt.title}
+                  isActive={opt.title === value}
                   onClick={() => handleSelect(opt)}
                   searchQuery={searchQuery}
                 />
