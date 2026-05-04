@@ -33,26 +33,30 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         // 1. 쿠키에서 JWT 토큰 추출
         String token = resolveToken(request);
 
-        // 2. 토큰 유효성 검사
-        if (StringUtils.hasText(token) && jwtProvider.validateToken(token)) {
+        try {
+            // 2. 토큰 유효성 검사
+            if (StringUtils.hasText(token) && jwtProvider.validateToken(token)) {
 
-            // 🌟 3. Redis에서 해당 토큰이 블랙리스트에 있는지 확인
-            String isLogout = redisTemplate.opsForValue().get(token);
+                // 🌟 3. Redis에서 해당 토큰이 블랙리스트에 있는지 확인
+                String isLogout = redisTemplate.opsForValue().get(token);
 
-            // 블랙리스트에 없다면 (정상 요청)
-            if (ObjectUtils.isEmpty(isLogout)) {
-                Long userId = jwtProvider.getUserId(token);
+                // 블랙리스트에 없다면 (정상 요청)
+                if (ObjectUtils.isEmpty(isLogout)) {
+                    Long userId = jwtProvider.getUserId(token);
 
-                UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(
-                        userId, null, Collections.emptyList()
-                );
+                    UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(
+                            userId, null, Collections.emptyList()
+                    );
 
-                authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
-                SecurityContextHolder.getContext().setAuthentication(authentication);
-            } else {
-                // 블랙리스트에 있다면 인증 객체를 만들지 않고 넘어감 (401 에러 유도)
-                log.warn("🚨 블랙리스트에 등록된 만료(로그아웃) 토큰으로 접근 시도!");
+                    authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
+                    SecurityContextHolder.getContext().setAuthentication(authentication);
+                } else {
+                    // 블랙리스트에 있다면 인증 객체를 만들지 않고 넘어감 (401 에러 유도)
+                    log.warn("🚨 블랙리스트에 등록된 만료(로그아웃) 토큰으로 접근 시도!");
+                }
             }
+        } catch (Exception e) {
+            log.warn("JWT 처리 중 예외 발생: {}", e.getMessage());
         }
 
         filterChain.doFilter(request, response);
@@ -68,5 +72,17 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             }
         }
         return null;
+    }
+
+    @Override
+    protected boolean shouldNotFilter(HttpServletRequest request) {
+        String path = request.getRequestURI();
+
+        return path.startsWith("/swagger-ui")
+                || path.startsWith("/v3/api-docs")
+                || path.startsWith("/swagger-resources")
+                || path.startsWith("/webjars")
+                || path.contains("swagger")
+                || path.contains("api-docs");
     }
 }
