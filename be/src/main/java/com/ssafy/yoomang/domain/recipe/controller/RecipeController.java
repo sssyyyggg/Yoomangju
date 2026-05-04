@@ -1,10 +1,8 @@
 package com.ssafy.yoomang.domain.recipe.controller;
 
 import com.ssafy.yoomang.domain.recipe.dto.request.RecipeSearchCondition;
-import com.ssafy.yoomang.domain.recipe.dto.response.LiteratureResponseDto;
-import com.ssafy.yoomang.domain.recipe.dto.response.RecipeDetailResponseDto;
-import com.ssafy.yoomang.domain.recipe.dto.response.RecipePageResponseDto;
-import com.ssafy.yoomang.domain.recipe.dto.response.RecipeResponseDto;
+import com.ssafy.yoomang.domain.recipe.dto.response.*;
+import com.ssafy.yoomang.domain.recipe.service.ClusterService;
 import com.ssafy.yoomang.domain.recipe.service.LiteratureService;
 import com.ssafy.yoomang.domain.recipe.service.RecipeService;
 import com.ssafy.yoomang.global.util.ApiResponse;
@@ -14,6 +12,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -26,6 +25,7 @@ public class RecipeController {
 
     private final RecipeService recipeService;
     private final LiteratureService literatureService;
+    private final ClusterService clusterService;
 
     // 🌟 변경: 엔드포인트를 분리했습니다 (GET /api/recipes)
     @GetMapping
@@ -62,5 +62,13 @@ public class RecipeController {
         // 서비스에서 이미 DTO로 변환된 리스트를 가져옵니다.
         List<LiteratureResponseDto> response = literatureService.getAllLiteratureNav();
         return ApiResponse.success(response);
+    }
+
+    // 엔드포인트: GET /api/cluster/{recipe_id} (앞에 /api/recipe 등 기본 prefix가 있다면 맞춰주세요)
+    @GetMapping("/cluster/{recipe_id}")
+    @Operation(summary = "레시피 군집 조회", description = "특정 레시피의 군집을 반환합니다.")
+    public ResponseEntity<ClusterResponseDto> getCluster(@PathVariable("recipe_id") String recipeId) {
+        ClusterResponseDto response = clusterService.getRecipeCluster(recipeId);
+        return ResponseEntity.ok(response);
     }
 }

@@ -91,6 +91,7 @@ public class AuthController {
      * 🌟 1. 비밀번호 재설정 요청 (인증 코드 발송)
      * POST /auth/password/reset-request
      */
+    @Operation(summary = "비밀번호 수정 코드 요청", description = "비밀번호 수정 시 인증에 필요한 코드를 해당 이메일로 전송")
     @PostMapping("/password/reset-request")
     public ResponseEntity<?> requestPasswordReset(@RequestBody Map<String, String> request) {
         String email = request.get("email");
@@ -110,6 +111,7 @@ public class AuthController {
      * 🌟 2. 비밀번호 재설정 완료 (검증 및 DB 업데이트)
      * POST /auth/password/reset
      */
+    @Operation(summary = "비밀번호 수정", description = "발급받은 코드 인증 요청 및 비밀번호 수정 요청")
     @PostMapping("/password/reset")
     public ResponseEntity<?> resetPassword(@RequestBody Map<String, String> request) {
         String email = request.get("email");
