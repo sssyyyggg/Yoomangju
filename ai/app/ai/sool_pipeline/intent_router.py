@@ -37,15 +37,18 @@ class SoolRouter:
                 found_sources=found_sources,
             )
 
-        complex_keywords = [
-            "차이", "비교", "다른", "추천", "어떻게", "뭐가", "특징", "이유", "뭐", "무엇",
-        ]
+        complex_keywords = ["차이", "비교", "다른", "다르", "추천", "어떻게", "뭐가", "특징", "이유", "뭐", "무엇"]
         is_complex = any(k in query for k in complex_keywords)
 
-        if "비교" in query or "차이" in query or (len(actual_titles) >= 2 and is_complex):
+        compare_keywords = ["비교", "차이", "다른", "다르"]
+        has_compare_keyword = any(k in query for k in compare_keywords)
+
+        if (has_compare_keyword
+            or (len(actual_titles) >= 2 and is_complex)
+            or (len(found_sources) >= 2 and actual_titles and is_complex)):
             return RouteResult(
-                SoolIntent.COMPARE,
-                0.99,
+                intent=SoolIntent.COMPARE,
+                confidence=0.99,
                 found_titles=found_titles,
                 found_sources=found_sources,
             )

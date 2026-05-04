@@ -1,5 +1,3 @@
-"""2026-04-29 CLI 프로토타입 RAG 엔진."""
-
 import json
 import time
 import torch
@@ -31,7 +29,7 @@ class RAGEngine:
         embeddings = GmsEmbeddings()
 
         self.vectorstore = FAISS.load_local(
-            settings.faiss_index_dir,
+            settings.FAISS_INDEX_DIR,
             embeddings,
             allow_dangerous_deserialization=True,
         )
@@ -40,21 +38,19 @@ class RAGEngine:
             search_kwargs={"k": settings.FAISS_K}
         )
 
-        with open(settings.bm25_pkl_path, "rb") as f:
+        with open(settings.BM25_PKL_PATH, "rb") as f:
             self.bm25 = pickle.load(f)
 
         self.bm25.k = settings.BM25_K
         self.retriever_cache = {}
 
-        device = settings.RERANKER_DEVICE
-        if device == "auto":
-            device = "cuda" if torch.cuda.is_available() else "cpu"
+        device = "cuda" if torch.cuda.is_available() else "cpu"
         self.reranker = CrossEncoder(
-            settings.RERANKER_MODEL,
+            "BAAI/bge-reranker-v2-m3",
             device=device,
         )
 
-        with open(settings.data_path, "r", encoding="utf-8") as f:
+        with open(settings.DATA_PATH, "r", encoding="utf-8") as f:
             raw_data = json.load(f)
 
         self.recipe_map = {
@@ -72,6 +68,22 @@ class RAGEngine:
                     self.all_ingredients.add(ing)
         # 긴 재료명부터 우선 매칭되도록 길이 역순 정렬
         self.all_ingredients = sorted(list(self.all_ingredients), key=len, reverse=True)
+
+    # ── 헬퍼: recipe_map에서 source 가져오기 ──
+    def _get_source(self, doc):
+        """메타데이터에 source가 없으면 recipe_map에서 조회"""
+        recipe_id = doc.metadata.get("recipe_id")
+        if recipe_id and recipe_id in self.recipe_map:
+            return self.recipe_map[recipe_id].get("source", "출처 미상")
+        return "출처 미상"
+
+    def _get_trs_text(self, doc):
+        """recipe_map에서 trs_text 원문 가져오기"""
+        recipe_id = doc.metadata.get("recipe_id")
+        if recipe_id and recipe_id in self.recipe_map:
+            return self.recipe_map[recipe_id].get("raw_text", {}).get("trs_text", "")
+        return ""
+
     def ask(self, session: SoolChatSession, user_input: str, intent: str = "UNKNOWN", found_titles: list = None, found_sources: list = None):
         
         # 시간 확인용 t0, t1
@@ -118,7 +130,6 @@ class RAGEngine:
             print(f"[TIME] total (fallback, no LLM): {time.time() - t0:.2f}s")
 
             return final_response, refined_query
-        
         
 
         t3 = time.time()
@@ -186,15 +197,18 @@ class RAGEngine:
         if not initial_docs:
             initial_docs = []
             
-        # 강제 주입 로직  - 교집합 매칭 강화
+        # 강제 주입 로직 - title 기반 매칭 (source는 메타데이터에 없으므로 recipe_map으로 검증)
         injected = []
         try:
             if found_titles and found_sources:
-                # 둘 다 있으면 무조건 특정 출처의 특정 술을 찾는 것이므로 조합해서 검색
                 for title in found_titles:
                     for source in found_sources:
                         results = self.vectorstore.similarity_search(f"{source} {title}", k=30)
-                        matched = [d for d in results if d.metadata.get("title") == title and d.metadata.get("source") == source]
+                        matched = [
+                            d for d in results
+                            if d.metadata.get("title") == title
+                            and self._get_source(d) == source
+                        ]
                         injected.extend(matched[:3])
             elif found_titles:
                 for title in found_titles:
@@ -204,7 +218,7 @@ class RAGEngine:
             elif found_sources:
                 for source in found_sources:
                     results = self.vectorstore.similarity_search(source, k=20)
-                    matched = [d for d in results if d.metadata.get("source") == source]
+                    matched = [d for d in results if self._get_source(d) == source]
                     injected.extend(matched[:5])
 
             if injected:
@@ -231,7 +245,6 @@ class RAGEngine:
                         keyword_boosts.append(ing)
             
             if keyword_boosts:
-                # 1.  잘려나가는 것을 방지하기 위해 키워드 단독으로 BM25를 돌려 강제 주입
                 try:
                     keyword_only_docs = self.bm25.invoke(" ".join(keyword_boosts))
                     initial_docs = keyword_only_docs[:10] + initial_docs
@@ -247,7 +260,8 @@ class RAGEngine:
                 unique_initial.append(d)
                 seen_contents.add(d.page_content)
 
-        initial_docs = self.filter_by_intent(unique_initial, intent)
+        # section/chunk_type 필터 제거 — 통합 청크이므로 불필요
+        initial_docs = unique_initial
 
         candidate_limit = getattr(settings, "RERANK_CANDIDATE_K", 15)
         candidates = initial_docs[:candidate_limit]
@@ -268,7 +282,7 @@ class RAGEngine:
                 if recipe_id and recipe_id in self.recipe_map:
                     real_ingredients = self.recipe_map[recipe_id].get("search_meta", {}).get("ingredients_flat", [])
                     if any(kb in real_ingredients for kb in keyword_boosts):
-                        score += 50.0  # 가산점으로 무조건 최상위 랭크 확보
+                        score += 50.0
                         
             doc.metadata["rerank_score"] = score
 
@@ -278,38 +292,12 @@ class RAGEngine:
             reverse=True,
         )
 
-        ranked = self.dedupe_docs(ranked, intent=intent)
+        # 리랭커 점수(신뢰도)가 너무 낮은 경우 버림 
+        filtered_ranked = [doc for doc in ranked if doc.metadata.get("rerank_score", -10.0) >= 0.1]
+
+        ranked = self.dedupe_docs(filtered_ranked, intent=intent)
 
         return ranked[:self.get_final_k(intent)]
-
-    def filter_by_intent(self, docs: List, intent: str):
-        """
-        docs_embedder_v2.py에서 저장한 metadata:
-        - chunk_type: "full" or "section"
-        - section: "FULL", "밑술", "덧술", "본문" 등
-        """
-
-        if intent == "RECIPE_DETAIL":
-            section_docs = [
-                d for d in docs
-                if d.metadata.get("chunk_type") == "section"
-            ]
-            return section_docs or docs
-
-        if intent == "RECOMMEND":
-            full_docs = [
-                d for d in docs
-                if d.metadata.get("chunk_type") == "full"
-            ]
-            return full_docs or docs
-
-        if intent == "COMPARE":
-            return docs
-
-        if intent == "INGREDIENT_SEARCH":
-            return docs
-
-        return docs
 
     def dedupe_docs(self, docs: List, intent: str = "UNKNOWN"):
         result = []
@@ -325,7 +313,6 @@ class RAGEngine:
             "UNKNOWN": 1,
         }.get(intent, 1)
 
-        # 이름이 같은 술이 결과를 도배하지 않도록 
         max_per_title = {
             "RECIPE_DETAIL": 3,
             "COMPARE": 2,
@@ -339,10 +326,10 @@ class RAGEngine:
         for doc in docs:
             recipe_id = doc.metadata.get("recipe_id")
             title = doc.metadata.get("title", "")
-            section = doc.metadata.get("section")
             content_key = doc.page_content[:100]
 
-            key = (recipe_id, section, content_key)
+            # section 키 제거 → recipe_id + content_key로 중복 판별
+            key = (recipe_id, content_key)
 
             if key in seen_keys:
                 if title: dropped_count_by_title[title] = dropped_count_by_title.get(title, 0) + 1
@@ -379,6 +366,10 @@ class RAGEngine:
         return result
 
     def build_context(self, docs: List, intent: str = "UNKNOWN"):
+        """
+        LLM에 전달할 컨텍스트 구성.
+        검색은 index_text 청크로 하되, 답변용 원문은 trs_text를 recipe_map에서 가져옴.
+        """
         max_docs = {
             "RECIPE_DETAIL": 3,
             "COMPARE": 4,
@@ -405,15 +396,25 @@ class RAGEngine:
 
         context_blocks = []
         total_len = 0
+        seen_recipe_ids = set()
 
         for i, doc in enumerate(docs[:max_docs], 1):
-            content = doc.page_content.strip()[:max_chars_per_doc]
+            recipe_id = doc.metadata.get("recipe_id")
             title = doc.metadata.get("title", "알 수 없음")
+            source = self._get_source(doc)
             dropped = doc.metadata.get("dropped_duplicates", 0)
-            
-            header = f"[참고 정보 {i}]"
+
+            # trs_text 원문을 답변용으로 사용
+            trs_text = self._get_trs_text(doc)
+            if trs_text:
+                content = trs_text[:max_chars_per_doc]
+            else:
+                # trs_text가 없으면 page_content(index_text) fallback
+                content = doc.page_content.strip()[:max_chars_per_doc]
+
+            header = f"[참고 정보 {i}] {title} ({source})"
             if dropped > 0:
-                header += f" - {title} (현재 출처 외에도 {dropped}건의 문헌 기록이 더 존재함)"
+                header += f" — 현재 출처 외에도 {dropped}건의 문헌 기록이 더 존재함"
                 
             block = f"{header}\n{content}"
 
@@ -443,10 +444,15 @@ class RAGEngine:
 
         for i, doc in enumerate(docs[:4], 1):
             title = doc.metadata.get("title", "알 수 없음")
-            source = doc.metadata.get("source", "출처 미상")
+            source = self._get_source(doc)
             dropped = doc.metadata.get("dropped_duplicates", 0)
 
-            preview = doc.page_content.replace("\n", " ")
+            # 템플릿 답변에서도 trs_text 사용
+            trs_text = self._get_trs_text(doc)
+            if trs_text:
+                preview = trs_text.replace("\n", " ")
+            else:
+                preview = doc.page_content.replace("\n", " ")
             preview = preview[:170] + "..." if len(preview) > 170 else preview
 
             if dropped > 0:
@@ -471,17 +477,14 @@ class RAGEngine:
         }.get(intent, getattr(settings, "FINAL_TOP_K", 3))
 
     def _compact_doc_text(self, doc):
+        """리랭커에 넘길 compact 텍스트 — recipe_map에서 source 보충"""
         title = doc.metadata.get("title", "")
-        source = doc.metadata.get("source", "")
-        section = doc.metadata.get("section", "")
-        chunk_type = doc.metadata.get("chunk_type", "")
+        source = self._get_source(doc)
         content = doc.page_content[:700]
 
         return (
             f"술 이름: {title}\n"
             f"출처: {source}\n"
-            f"섹션: {section}\n"
-            f"청크 타입: {chunk_type}\n"
             f"{content}"
         )
 
@@ -490,13 +493,11 @@ class RAGEngine:
 
         for i, doc in enumerate(docs, 1):
             title = doc.metadata.get("title", "알 수 없음")
-            source = doc.metadata.get("source", "출처 미상")
-            section = doc.metadata.get("section", "본문")
-            chunk_type = doc.metadata.get("chunk_type", "unknown")
+            source = self._get_source(doc)
             score = doc.metadata.get("rerank_score", 0.0)
 
             lines.append(
-                f"{i}. {title} ({source}) - {section} / {chunk_type} "
+                f"{i}. {title} ({source}) "
                 f"[신뢰도: {score:.2f}]"
             )
 
@@ -527,10 +528,14 @@ class RAGEngine:
 
             for i, doc in enumerate(docs[:4], 1):
                 title = doc.metadata.get("title", "알 수 없음")
-                source = doc.metadata.get("source", "출처 미상")
+                source = self._get_source(doc)
                 dropped = doc.metadata.get("dropped_duplicates", 0)
 
-                preview = doc.page_content.replace("\n", " ")
+                trs_text = self._get_trs_text(doc)
+                if trs_text:
+                    preview = trs_text.replace("\n", " ")
+                else:
+                    preview = doc.page_content.replace("\n", " ")
                 preview = preview[:160] + "..." if len(preview) > 160 else preview
 
                 if dropped > 0:
@@ -549,7 +554,7 @@ class RAGEngine:
 
         for i, doc in enumerate(docs[:3], 1):
             title = doc.metadata.get("title", "알 수 없음")
-            source = doc.metadata.get("source", "출처 미상")
+            source = self._get_source(doc)
             dropped = doc.metadata.get("dropped_duplicates", 0)
             
             if dropped > 0:
@@ -559,4 +564,4 @@ class RAGEngine:
                 
             lines.append(f"\n{i}. **{title_display}**")
 
-        return "\n".join(lines)
+        return "\n".join(lines)  

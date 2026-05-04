@@ -1,5 +1,3 @@
-"""2026-04-29 CLI 프로토타입 임베딩 어댑터."""
-
 import time
 from typing import List
 
