@@ -1,5 +1,3 @@
-"""2026-04-29 CLI 프로토타입 파이프라인 실행기."""
-
 import json
 
 from config import settings
@@ -12,7 +10,7 @@ from semantic_router import SemanticRouter
 
 class SoolMasterEngine:
     def __init__(self):
-        with open(settings.data_path, "r", encoding="utf-8") as f:
+        with open(settings.DATA_PATH, "r", encoding="utf-8") as f:
             self.raw_data = json.load(f)
 
         self.recipe_titles = list(set(

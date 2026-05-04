@@ -1,5 +1,3 @@
-"""2026-04-29 CLI 프로토타입 LLM 호출부."""
-
 from openai import OpenAI
 from config import settings
 
