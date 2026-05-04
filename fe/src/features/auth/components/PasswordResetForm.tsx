@@ -184,7 +184,7 @@ const PasswordResetForm = ({
               type="button"
               onClick={handleRequestCode}
               disabled={!canRequestCode}
-              className="h-[39px] shrink-0 rounded-[10px] bg-um-camel px-3 text-[13px] font-bold text-white disabled:cursor-default disabled:opacity-60"
+              className="h-9.75 shrink-0 rounded-[10px] bg-um-camel px-3 text-[13px] font-bold text-white disabled:cursor-default disabled:opacity-60"
             >
               {requestMutation.isPending ? "발급 중" : "인증코드 발급"}
             </button>
@@ -225,6 +225,7 @@ const PasswordResetForm = ({
         type="submit"
         disabled={isBusy}
         display="block"
+        size="medium"
         htmlStyle={buttonStyle}
         className="shadow-md transition-opacity hover:opacity-90"
       >
