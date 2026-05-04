@@ -13,8 +13,10 @@ redis>=5.0.0
 anthropic
 openai
 faiss-cpu
+langchain-community
+langchain-classic
+rank-bm25
 sentence-transformers
 transformers
 torch
-sentence-transformers
 numpy

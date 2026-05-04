@@ -1,0 +1,106 @@
+"""정확 매칭이 어려운 질문용 임베딩 기반 의도 라우터."""
+
+import hashlib
+import json
+from pathlib import Path
+
+import numpy as np
+
+from app.ai.sool_pipeline.embedder import GmsEmbeddings
+from app.ai.sool_pipeline.types import RouteResult, SoolIntent
+from app.core.config import AI_DIR
+
+
+class SemanticRouter:
+    def __init__(self, threshold: float = 0.5, cache_dir: str | Path | None = None):
+        self.embedder = GmsEmbeddings()
+        self.threshold = threshold
+        self.cache_dir = Path(cache_dir) if cache_dir else AI_DIR / "cache"
+        self.vectors_file = self.cache_dir / "router_vectors.npy"
+        self.intents_file = self.cache_dir / "router_intents.json"
+        self.hash_file = self.cache_dir / "router_hash.json"
+        self.intent_examples = {
+            SoolIntent.RECOMMEND: [
+                "여름에 어울리는 시원한 전통주 추천해줘",
+                "부모님 선물용으로 좋은 술 찾아줘",
+                "초보자가 마시기 좋은 술 추천해줘",
+                "어떤 술이 좋을지 추천해줘",
+            ],
+            SoolIntent.COMPARE: [
+                "이화주랑 백하주의 차이가 뭐야",
+                "두 술의 공통점과 차이점을 비교해줘",
+                "A랑 B 중에 뭐가 더 만들기 쉬워",
+            ],
+            SoolIntent.INGREDIENT_SEARCH: [
+                "찹쌀 들어가는 술 찾아줘",
+                "물만 들어가는 레시피 있어",
+                "꿀 들어가는 술 알려줘",
+                "과일 들어가는 전통주 추천해줘",
+            ],
+            SoolIntent.RECIPE_DETAIL: [
+                "이화주 빚는 방법 자세히 알려줘",
+                "밑술이랑 덧술 비율이 어떻게 돼",
+                "발효 기간은 며칠 정도 걸려",
+                "제조 과정 설명해줘",
+            ],
+        }
+        self.vectors = []
+        self.intents = []
+        self._initialize_vectors()
+
+    def route(self, query: str) -> RouteResult:
+        query_vector = np.array(self.embedder.embed_query(query))
+        best_intent = SoolIntent.UNKNOWN
+        best_score = -1.0
+
+        for i, vec in enumerate(self.vectors):
+            score = self.cosine_similarity(query_vector, vec)
+            if score > best_score:
+                best_score = float(score)
+                best_intent = self.intents[i]
+
+        if best_score < self.threshold:
+            return RouteResult(SoolIntent.UNKNOWN, best_score)
+
+        return RouteResult(best_intent, best_score)
+
+    def _initialize_vectors(self):
+        self.cache_dir.mkdir(parents=True, exist_ok=True)
+        current_hash = self._get_examples_hash()
+
+        if self.vectors_file.exists() and self.intents_file.exists() and self.hash_file.exists():
+            try:
+                saved_hash = json.loads(self.hash_file.read_text(encoding="utf-8")).get("hash")
+                if saved_hash == current_hash:
+                    self.vectors = np.load(self.vectors_file)
+                    self.intents = json.loads(self.intents_file.read_text(encoding="utf-8"))
+                    return
+            except Exception:
+                self.vectors = []
+                self.intents = []
+
+        texts = []
+        intents = []
+        for intent, examples in self.intent_examples.items():
+            for text in examples:
+                texts.append(text)
+                intents.append(intent)
+
+        if texts:
+            self.vectors = np.array(self.embedder.embed_documents(texts))
+            self.intents = intents
+            np.save(self.vectors_file, self.vectors)
+            self.intents_file.write_text(json.dumps(self.intents, ensure_ascii=False), encoding="utf-8")
+            self.hash_file.write_text(json.dumps({"hash": current_hash}), encoding="utf-8")
+
+    def _get_examples_hash(self):
+        examples_str = json.dumps(self.intent_examples, sort_keys=True, ensure_ascii=False)
+        return hashlib.md5(examples_str.encode("utf-8")).hexdigest()
+
+    @staticmethod
+    def cosine_similarity(v1: np.ndarray, v2: np.ndarray) -> float:
+        norm_v1 = np.linalg.norm(v1)
+        norm_v2 = np.linalg.norm(v2)
+        if norm_v1 == 0 or norm_v2 == 0:
+            return 0.0
+        return float(np.dot(v1, v2) / (norm_v1 * norm_v2))

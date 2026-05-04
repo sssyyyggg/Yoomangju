@@ -1,11 +1,11 @@
 from fastapi import FastAPI
 from contextlib import asynccontextmanager
-from app.core.database import db_client, connect_to_mongo, close_mongo_connection
-from app.core.redis import redis_cache, connect_to_redis, close_redis_connection
+from app.core.database import connect_to_mongo, close_mongo_connection
+from app.core.database import db_client
+from app.core.mongo_bootstrap import bootstrap_mongo_data
+from app.core.redis import connect_to_redis, close_redis_connection
+from app.core.redis import redis_cache
 from app.api.v1.router import api_router
-
-from dotenv import load_dotenv
-load_dotenv(".env")
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -13,6 +13,8 @@ async def lifespan(app: FastAPI):
         print("Starting up...")
         await connect_to_redis()
         await connect_to_mongo()
+        # MongoDB 데이터 적재
+        await bootstrap_mongo_data()
         print("Startup complete.")
         yield
     except Exception as e:
@@ -40,8 +42,20 @@ def health():
 @app.get("/health/ready", tags=["Health Check"])
 async def health_check():
     try:
-        await redis_cache.client.ping()
-        await db_client.client.admin.command("ping")
-        return {"status": "ok"}
+        checks = {}
+        if redis_cache.client:
+            await redis_cache.client.ping()
+            checks["redis"] = "ok"
+        else:
+            checks["redis"] = "disabled"
+
+        if db_client.client:
+            await db_client.client.admin.command("ping")
+            checks["mongo"] = "ok"
+        else:
+            checks["mongo"] = "disabled"
+
+        status = "ok" if all(value == "ok" for value in checks.values()) else "degraded"
+        return {"status": status, "checks": checks}
     except Exception as e:
         return {"status": "error", "detail": str(e)}
