@@ -11,7 +11,6 @@ from langchain_community.vectorstores import FAISS
 from sentence_transformers import CrossEncoder
 
 from app.ai.sool_pipeline.embedder import GmsEmbeddings
-from app.ai.sool_pipeline.llm import rewrite_followup_question
 from app.ai.sool_pipeline.types import SoolIntent
 from app.core.config import settings
 
@@ -75,13 +74,7 @@ class RAGEngine:
 
     def rewrite_query(self, query: str, intent: str = SoolIntent.UNKNOWN, session=None):
         """연계질문이면 이전 대화 기반 독립 질문으로 재작성함."""
-        if not self._should_rewrite_query(query, session):
-            return query
-
-        try:
-            return rewrite_followup_question(query, session.history)
-        except Exception:
-            return query
+        return query
 
     @staticmethod
     def _should_rewrite_query(query: str, session=None):
