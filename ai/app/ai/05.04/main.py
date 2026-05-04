@@ -1,5 +1,3 @@
-"""2026-04-29 CLI 프로토타입 수동 테스트 진입점."""
-
 from rag import SoolChatSession
 from engine import SoolMasterEngine
 

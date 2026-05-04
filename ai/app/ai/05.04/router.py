@@ -1,5 +1,3 @@
-"""2026-04-29 CLI 프로토타입 룰 기반 라우터."""
-
 from dataclasses import dataclass
 from typing import Optional
 import re
@@ -104,7 +102,12 @@ class SoolRouter:
         is_complex = any(k in query for k in complex_keywords)
 
         # 비교 질문 강제 가로채기 (시맨틱 라우터 오작동 방지)
-        if "비교" in query or "차이" in query or (len(actual_titles) >= 2 and is_complex):
+        compare_keywords = ["비교", "차이", "다른", "다르"]
+        has_compare_keyword = any(k in query for k in compare_keywords)
+
+        if (has_compare_keyword
+            or (len(actual_titles) >= 2 and is_complex)
+            or (len(found_sources) >= 2 and actual_titles and is_complex)):
             return RouteResult(
                 intent=SoolIntent.COMPARE,
                 confidence=0.99,
