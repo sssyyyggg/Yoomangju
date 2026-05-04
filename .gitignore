@@ -109,6 +109,9 @@ Lib/
 Scripts/
 Include/
 pyvenv.cfg
+*.md
+*.json
+*.npy
 
 # Python / Byte-compiled / Optimized / DLL files
 __pycache__/

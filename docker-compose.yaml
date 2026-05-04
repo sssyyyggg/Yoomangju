@@ -126,6 +126,9 @@ services:
     container_name: yoomang_nginx
     ports:
       - "80:80"
+      - "443:443"
+    volumes:
+      - /etc/letsencrypt:/etc/letsencrypt:ro
     depends_on:
 #      - yoomang-frontend
       - yoomang-backend
@@ -137,7 +140,6 @@ services:
 volumes:
   yoomang-mysql-data:
   yoomang-redis-data:
-  yoomang-kafka-data-confluent: # 볼륨 등록
   yoomang-mongodb-data:
 
 networks:
