@@ -143,6 +143,10 @@ htmlcov/
 *.faiss
 *.pkl
 *.model
+**/ai/*.md
+**/ai/*/*.json
+**/ai/*/*/*.json
+**/ai/*/*.npy
 
 # IDEs / Editor
 .idea/
