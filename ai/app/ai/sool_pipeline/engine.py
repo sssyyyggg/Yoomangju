@@ -229,8 +229,7 @@ class SoolMasterEngine:
             "refined_query": refined_query,
             "is_followup": context.is_contextual,
             "context_type": context.context_type,
-            "reference_titles": self.context_resolver.context_reference_titles(context),
-            "reference_sources": self.context_resolver.context_reference_sources(context),
+            "reference_recipe_ids": self._reference_recipe_ids(context, docs),
             "target_recipe_id": context.target_recipe_id,
             "docs": self.rag_engine.docs_to_payload(docs) if self.rag_engine else [],
         }
@@ -609,6 +608,22 @@ class SoolMasterEngine:
             intent=intent,
             query=query,
         )
+
+    @staticmethod
+    def _reference_recipe_ids(context: ContextResolution, docs: list) -> list[str]:
+        recipe_ids = []
+
+        def add_recipe_id(value):
+            if value is None:
+                return
+            recipe_id = str(value)
+            if recipe_id and recipe_id not in recipe_ids:
+                recipe_ids.append(recipe_id)
+
+        add_recipe_id(context.target_recipe_id)
+        for doc in docs or []:
+            add_recipe_id(getattr(doc, "metadata", {}).get("recipe_id"))
+        return recipe_ids
 
     def _update_current_from_context(
         self,

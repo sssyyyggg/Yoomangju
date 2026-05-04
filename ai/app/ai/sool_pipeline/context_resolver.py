@@ -218,9 +218,10 @@ class ContextResolver:
                 item for item in matches
                 if (item.get("source") or item.get("book_name")) in source_set
             ]
-            if specific:
+            if len(specific) == 1:
                 return specific[0]
-        return matches[0] if matches else None
+            return None
+        return matches[0] if len(matches) == 1 else None
 
     def question_has_known_title(self, question: str) -> bool:
         return bool(self.find_titles_in_question(question))
