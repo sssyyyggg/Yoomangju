@@ -5,7 +5,7 @@ import { QUERY_KEYS } from "@/shared/constants/queryKeys";
 import { queryClient } from "@/shared/lib/queryClient";
 import { ApiError, type ApiErrorResponse } from "@/shared/types/commonApiType";
 
-const AUTH_PATHS = new Set(["/login", "/join"]);
+const AUTH_PATHS = new Set(["/login", "/signup"]);
 const SESSION_EXPIRED_STATUSES = new Set([401, 403]);
 
 let isSessionExpiredHandling = false;
@@ -34,13 +34,13 @@ function getSafeErrorMessage(error: AxiosError<ApiErrorResponse>): string {
       return "요청 시간이 초과되었습니다. 잠시 후 다시 시도해주세요.";
     }
 
-    return "네트워크 오류가 발생했습니다.";
+    return "네트워크 오류가 발생했습니다. 연결 상태를 확인해주세요.";
   }
 
   return error.response.data?.message ?? "API 요청 중 오류가 발생했습니다.";
 }
 
-function handleSessionExpired() {
+function handleSessionExpired(message: string) {
   if (isSessionExpiredHandling) {
     return;
   }
@@ -52,10 +52,10 @@ function handleSessionExpired() {
   });
 
   if (typeof window !== "undefined") {
-    const publicPaths = ["/", "/login", "/signup"];
+    const publicPaths = ["/", "/login", "/signup", "/find-password"];
 
     if (!publicPaths.includes(window.location.pathname)) {
-      window.alert("로그인 세션이 만료되었습니다. 다시 로그인해주세요.");
+      window.alert(message);
       window.location.replace("/login");
     }
   }
@@ -82,11 +82,9 @@ api.interceptors.response.use(
     }
 
     if (status && SESSION_EXPIRED_STATUSES.has(status)) {
-      handleSessionExpired();
+      handleSessionExpired(message);
 
-      return Promise.reject(
-        new ApiError("로그인 세션이 만료되었습니다. 다시 로그인해주세요.", status, errorCode)
-      );
+      return Promise.reject(new ApiError(message, status, errorCode));
     }
 
     return Promise.reject(new ApiError(message, status ?? 500, errorCode));

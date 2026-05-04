@@ -19,6 +19,17 @@ export interface SignupRequest {
   password: string;
   nickname: string;
 }
+export interface UpdateMyInfoRequest {
+  nickname: string;
+}
+export interface PasswordResetRequest {
+  email: string;
+}
+export interface PasswordResetConfirmRequest {
+  email: string;
+  auth_code: string;
+  new_password: string;
+}
 export interface UserInfo {
   userId: number;
   email: string;
@@ -35,3 +46,9 @@ export type LoginResponse = ApiResponse<TokenUser>;
 export type LogoutResponse = ApiMessageResponse;
 
 export type UserInfoResponse = ApiResponse<UserInfo>;
+
+export type UpdateMyInfoResponse = ApiResponse<UserInfo>;
+
+export type PasswordResetRequestResponse = ApiMessageResponse;
+
+export type PasswordResetConfirmResponse = ApiMessageResponse;
