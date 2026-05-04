@@ -122,34 +122,33 @@ class RAGEngine:
             except Exception:
                 pass
 
-        # 중복 제거 후 intent별 chunk 우선순위 적용함.
+        # 중복 제거 후 리랭크 후보 추출함.
         initial_docs = self._unique_by_content(initial_docs)
-        initial_docs = self.filter_by_intent(initial_docs, intent)
         candidates = initial_docs[:getattr(settings, "RERANK_CANDIDATE_K", 15)]
 
         if not candidates:
             return []
 
-        # CrossEncoder는 질문과 문서쌍을 직접 비교해서 rerank 점수 계산함.
+        # CrossEncoder rerank 실행함.
         pairs = [[refined_query, self._compact_doc_text(doc)] for doc in candidates]
         scores = self.reranker.predict(pairs)
 
         for i, doc in enumerate(candidates):
             score = float(scores[i])
             if keyword_boosts and self._doc_has_any_keyword(doc, keyword_boosts):
-                # 실제 ingredients_flat에 재료가 있으면 상단 고정에 가깝게 보정함.
                 score += 50.0
             doc.metadata["rerank_score"] = score
 
         ranked = sorted(candidates, key=lambda x: x.metadata.get("rerank_score", -10.0), reverse=True)
+        
+        # 리랭커 점수(신뢰도)가 너무 낮은 경우 버림
+        ranked = [doc for doc in ranked if doc.metadata.get("rerank_score", -10.0) >= 0.1]
+        
         ranked = self.dedupe_docs(ranked, intent=intent)
         return ranked[:self.get_final_k(intent)]
 
     def build_context(self, docs: list, intent: str = SoolIntent.UNKNOWN):
         """LLM에 넣을 context 생성함. intent별 문서 수와 글자 수 제한 다르게 둠."""
-        # 상세 레시피는 과정 설명이 길어서 문서당 900자, 총 2600자 사용함.
-        # 비교는 여러 후보 비교가 필요해서 최대 4문서, 총 2800자 사용함.
-        # 추천/재료 검색은 후보 다양성이 중요해서 4문서, 문서당 650자 사용함.
         max_docs = {
             SoolIntent.RECIPE_DETAIL: 3,
             SoolIntent.COMPARE: 4,
@@ -196,8 +195,6 @@ class RAGEngine:
                 {
                     "title": metadata.get("title"),
                     "source": metadata.get("source"),
-                    "section": metadata.get("section"),
-                    "chunk_type": metadata.get("chunk_type"),
                     "recipe_id": metadata.get("recipe_id"),
                     "rerank_score": metadata.get("rerank_score"),
                     "content_preview": getattr(doc, "page_content", "")[:300],
@@ -223,25 +220,8 @@ class RAGEngine:
     def get_weights_by_intent(intent: str):
         """검색 가중치 반환함. 비교 질문은 FAISS 비중 높임."""
         if intent == SoolIntent.COMPARE:
-            # 비교 질문은 표현이 다양해서 의미 검색 FAISS 0.7, 키워드 BM25 0.3 사용함.
             return 0.3, 0.7
-
-        # 기본은 키워드와 의미 검색을 균형 있게 BM25 0.5, FAISS 0.5 사용함.
         return 0.5, 0.5
-
-    def filter_by_intent(self, docs: list, intent: str):
-        """intent별로 우선 사용할 chunk_type 필터링함."""
-        if intent == SoolIntent.RECIPE_DETAIL:
-            # 상세 레시피는 제조 과정이 담긴 section chunk 우선 사용함.
-            section_docs = [d for d in docs if d.metadata.get("chunk_type") == "section"]
-            return section_docs or docs
-
-        if intent == SoolIntent.RECOMMEND:
-            # 추천은 술 전체 특징이 중요해서 full chunk 우선 사용함.
-            full_docs = [d for d in docs if d.metadata.get("chunk_type") == "full"]
-            return full_docs or docs
-
-        return docs
 
     def dedupe_docs(self, docs: list, intent: str = SoolIntent.UNKNOWN):
         """같은 레시피/제목 문서가 과하게 반복되지 않게 제거함."""
@@ -250,7 +230,6 @@ class RAGEngine:
         recipe_count = {}
         title_count = {}
 
-        # 같은 recipe_id 허용 개수. 상세만 같은 레시피 section 2개까지 허용함.
         max_per_recipe = {
             SoolIntent.RECIPE_DETAIL: 2,
             SoolIntent.COMPARE: 1,
@@ -259,7 +238,6 @@ class RAGEngine:
             SoolIntent.UNKNOWN: 1,
         }.get(intent, 1)
 
-        # 같은 제목 허용 개수. 상세/비교는 같은 이름의 다른 문헌 비교 가능해서 더 허용함.
         max_per_title = {
             SoolIntent.RECIPE_DETAIL: 3,
             SoolIntent.COMPARE: 2,
@@ -272,9 +250,8 @@ class RAGEngine:
         for doc in docs:
             recipe_id = doc.metadata.get("recipe_id")
             title = doc.metadata.get("title", "")
-            section = doc.metadata.get("section")
             content_key = doc.page_content[:100]
-            key = (recipe_id, section, content_key)
+            key = (recipe_id, content_key)
 
             if key in seen_keys:
                 if title:
@@ -298,7 +275,6 @@ class RAGEngine:
                 title_count[title] = current_title_count + 1
             result.append(doc)
 
-        # 제외된 중복 수를 첫 대표 문서 메타데이터에 남김.
         already_marked = set()
         for doc in result:
             title = doc.metadata.get("title", "")
@@ -310,7 +286,7 @@ class RAGEngine:
 
     @staticmethod
     def get_final_k(intent: str):
-        """최종 반환 문서 수 결정함. 비교/추천/재료 검색은 후보 다양성 위해 4개 사용함."""
+        """최종 반환 문서 수 결정함."""
         return {
             SoolIntent.RECIPE_DETAIL: 3,
             SoolIntent.COMPARE: 4,
@@ -387,13 +363,9 @@ class RAGEngine:
         """reranker 입력용으로 메타데이터와 본문을 짧게 합침."""
         title = doc.metadata.get("title", "")
         source = doc.metadata.get("source", "")
-        section = doc.metadata.get("section", "")
-        chunk_type = doc.metadata.get("chunk_type", "")
         content = doc.page_content[:700]
         return (
             f"title: {title}\n"
             f"source: {source}\n"
-            f"section: {section}\n"
-            f"chunk_type: {chunk_type}\n"
             f"{content}"
         )

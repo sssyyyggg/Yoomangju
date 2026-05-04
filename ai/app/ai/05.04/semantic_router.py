@@ -1,5 +1,3 @@
-"""2026-04-29 CLI 프로토타입 시멘틱 라우터."""
-
 import numpy as np
 import os
 import json
@@ -28,7 +26,12 @@ class SemanticRouter:
                 "비 오는 날 파전이랑 같이 먹을 전통주 알려줘",
                 "참외향이 나는 술 추천 좀 해줘",
                 "초보자가 마시기 좋은 도수 낮은 술 찾아줘",
-                "어떤 술이 좋을지 추천해줘"
+                "어떤 술이 좋을지 추천해줘",
+                "빠르게 만들 수 있는 술 추천해줘",
+                "금방 완성되는 전통주 뭐 있어?",
+                "발효 빨리 되는 술 알려줘",
+                "시간이 오래 걸리는 술은 뭐야?",
+                "단양주로 쉽게 빚을 수 있는 술 추천",
             ],
             SoolIntent.COMPARE: [
                 "이화주랑 백하주의 차이점이 뭐야?",
@@ -130,6 +133,10 @@ class SemanticRouter:
                 best_score = float(score) # numpy float 타입을 순수 python float로 변환
                 best_intent = self.intents[i]
                 
+        # 유사도가 매우 낮으면(0.3 미만) 도메인 밖의 질문(날씨 등)으로 간주
+        if best_score < 0.3:
+            return RouteResult(intent=SoolIntent.OUT_OF_DOMAIN, confidence=best_score)
+            
         # 유사도가 설정된 임계치(threshold)를 넘지 못하면 UNKNOWN으로 Fallback
         if best_score < self.threshold:
             return RouteResult(intent=SoolIntent.UNKNOWN, confidence=best_score)

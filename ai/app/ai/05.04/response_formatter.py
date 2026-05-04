@@ -1,5 +1,3 @@
-"""2026-04-29 CLI 프로토타입 응답 포맷터."""
-
 class ResponseFormatter:
     @staticmethod
     def direct_recipe(recipe):
@@ -37,4 +35,4 @@ class ResponseFormatter:
 
     @staticmethod
     def out_of_domain():
-        return "저는 전통주 레시피와 관련된 질문에 답변할 수 있어요."
+        return "전통주 관련 질문만 답변 가능합니다."

@@ -5,7 +5,7 @@ class ResponseFormatter:
     @staticmethod
     def direct_recipe(recipe: dict):
         title = recipe.get("title", "제목 없음")
-        source = recipe.get("source") or recipe.get("book_name") or "출처 미상"
+        source = recipe.get("source", "출처 미상")
         content = recipe.get("raw_text", {}).get("trs_text", "내용을 불러올 수 없습니다.")
         return f"### [{source}] {title}\n\n{content}"
 
@@ -16,10 +16,9 @@ class ResponseFormatter:
             metadata = getattr(doc, "metadata", {})
             title = metadata.get("title", "제목 없음")
             source = metadata.get("source", "출처 미상")
-            section = metadata.get("section", "본문")
-            chunk_type = metadata.get("chunk_type", "unknown")
             score = metadata.get("rerank_score", 0.0)
-            lines.append(f"{i}. {title} ({source}) - {section} / {chunk_type} [score {score:.2f}]")
+            lines.append(f"{i}. {title} ({source}) [신뢰도: {score:.2f}]")
+            
         return "\n".join(lines)
 
     @staticmethod
