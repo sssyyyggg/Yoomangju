@@ -66,7 +66,10 @@ const RecipeCard: React.FC<RecipeCardProps> = ({ recipe, onClick }) => {
           </p>
           {recipe.literatureTitles && recipe.literatureTitles.length > 0 && (
             <span className="text-[12px] font-medium text-[#9a7a55] opacity-80 whitespace-nowrap overflow-hidden text-ellipsis">
-              {recipe.literatureTitles.join(', ')}
+              {recipe.literatureTitles
+                .map((lit: any) => (typeof lit === 'object' ? (lit.title || lit.name || '') : lit))
+                .filter(Boolean)
+                .join(', ')}
             </span>
           )}
         </div>
