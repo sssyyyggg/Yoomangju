@@ -93,14 +93,13 @@ class SoolMasterEngine:
         if not self.rag_engine:
             self.rag_engine = self._create_rag_engine()
         intent = route.intent if route else SoolIntent.UNKNOWN
-        refined_query = self.rag_engine.rewrite_query(question, intent=intent, session=session)
         docs = self.rag_engine.retrieve_and_rerank(
-            refined_query,
+            question,
             intent=intent,
             found_titles=route.found_titles if route else None,
             found_sources=route.found_sources if route else None,
         )
-        return refined_query, docs
+        return question, docs
 
     def answer_from_docs(
         self,
