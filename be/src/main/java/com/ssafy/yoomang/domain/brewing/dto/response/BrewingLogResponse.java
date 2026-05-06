@@ -18,12 +18,14 @@ public class BrewingLogResponse {
     private LocalDate expectedEndDate;
     private BrewingStatus status;
     private String memo;
+    private String mappingKey;
 
     public static BrewingLogResponse from(BrewingLog log) {
         return BrewingLogResponse.builder()
                 .logId(log.getId())
                 .recipeId(log.getRecipe() != null ? log.getRecipe().getId() : null)
                 .recipeTitle(log.getRecipe() != null ? log.getRecipe().getTitle() : null)
+                .mappingKey(log.getRecipe() != null ? log.getRecipe().getMappingKey() : null)
                 .literatureName(log.getLiteratureName()) // 🌟 엔티티에서 꺼내기
                 .title(log.getTitle())
                 .startDate(log.getStartDate())

@@ -6,9 +6,18 @@ import re
 class DirectLookupService:
     def __init__(self, raw_data: list[dict]):
         self.raw_data = raw_data
+        self.recipes_by_title: dict[str, list[dict]] = {}
+        self.recipes_by_id: dict[str, dict] = {}
+        for recipe in raw_data:
+            title = recipe.get("title")
+            if title:
+                self.recipes_by_title.setdefault(title, []).append(recipe)
+            recipe_id = recipe.get("recipe_id")
+            if recipe_id:
+                self.recipes_by_id[str(recipe_id)] = recipe
 
     def lookup(self, session, title: str, source=None):
-        matched = [r for r in self.raw_data if r.get("title") == title]
+        matched = self.recipes_by_title.get(title, [])
 
         if source:
             if isinstance(source, str):
@@ -22,10 +31,10 @@ class DirectLookupService:
 
         if len(matched) > 1:
             session.last_action = "WAITING_FOR_SELECTION"
-            session.pending_results = matched
+            session.pending_results = [self._selection_payload(recipe) for recipe in matched]
             options = [
                 f"{i + 1}. {r.get('source') or r.get('book_name') or '출처 미상'}"
-                for i, r in enumerate(matched)
+                for i, r in enumerate(session.pending_results)
             ]
             message = (
                 f"'{title}' 레시피가 {len(matched)}개 있습니다. "
@@ -50,17 +59,46 @@ class DirectLookupService:
         if digit_match:
             idx = int(digit_match.group(1)) - 1
             if 0 <= idx < len(matched):
-                selected = matched[idx]
+                selected = self._recipe_from_selection(matched[idx])
+                if not selected:
+                    return None, "선택한 레시피를 찾을 수 없습니다. 다시 검색해 주세요."
                 self._clear_selection(session)
                 return selected, None
 
         for recipe in matched:
-            source = recipe.get("source") or recipe.get("book_name")
+            source = recipe.get("source")
             if source and source in user_input:
+                recipe = self._recipe_from_selection(recipe)
+                if not recipe:
+                    return None, "선택한 레시피를 찾을 수 없습니다. 다시 검색해 주세요."
                 self._clear_selection(session)
                 return recipe, None
 
         return None, "목록에 있는 번호나 문헌 이름을 정확히 입력해주세요."
+
+    @staticmethod
+    def _selection_payload(recipe: dict) -> dict:
+        return {
+            "recipe_id": recipe.get("recipe_id"),
+            "title": recipe.get("title"),
+            "source": recipe.get("source") or recipe.get("book_name"),
+        }
+
+    def _recipe_from_selection(self, selection: dict) -> dict | None:
+        recipe_id = selection.get("recipe_id")
+        if recipe_id is not None:
+            recipe = self.recipes_by_id.get(str(recipe_id))
+            if recipe:
+                return recipe
+
+        title = selection.get("title")
+        source = selection.get("source")
+        candidates = self.recipes_by_title.get(title, [])
+        if source:
+            for recipe in candidates:
+                if (recipe.get("source") or recipe.get("book_name")) == source:
+                    return recipe
+        return candidates[0] if candidates else None
 
     @staticmethod
     def _clear_selection(session):

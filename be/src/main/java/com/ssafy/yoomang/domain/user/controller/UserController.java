@@ -22,21 +22,22 @@ public class UserController {
     @GetMapping("/me")
     @Operation(summary = "내 정보 상세조회")
     public ApiResponse<UserResponseDto> getMyInfo(
-            @AuthenticationPrincipal UserDetails userDetails,
-            @RequestHeader(value = "X-User-Id", defaultValue = "1") Long userId
+            @AuthenticationPrincipal Long userId // 🌟 여기도 Long으로 바로 받기!
     ) {
-        // if (userDetails != null) userId = Long.parseLong(userDetails.getUsername());
+        if (userId == null) {
+            return ApiResponse.error(401, "인증되지 않은 사용자입니다.");
+        }
         return ApiResponse.success(userService.getMyInfo(userId));
     }
 
-    @PatchMapping("/me") // 🌟 닉네임 수정 API 부활
+    @PatchMapping("/me")
     @Operation(summary = "회원정보 수정")
     public ApiResponse<UserResponseDto> updateMyInfo(
             @AuthenticationPrincipal UserDetails userDetails,
-            @RequestHeader(value = "X-User-Id", defaultValue = "1") Long userId,
             @RequestBody UserUpdateRequestDto requestDto
     ) {
-        // if (userDetails != null) userId = Long.parseLong(userDetails.getUsername());
+        // 🌟 SecurityContext에서 인증된 유저의 ID를 꺼내옵니다.
+        Long userId = Long.parseLong(userDetails.getUsername());
         return ApiResponse.success(userService.updateMyInfo(userId, requestDto));
     }
 }

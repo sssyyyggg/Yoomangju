@@ -3,7 +3,6 @@
 import re
 from collections.abc import Callable
 
-from app.ai.sool_pipeline.llm import rewrite_followup_question
 from app.ai.sool_pipeline.session import SoolChatSession
 from app.ai.sool_pipeline.types import ContextResolution, ContextType, RouteResult, SoolIntent
 
@@ -69,8 +68,8 @@ class ContextResolver:
             )
 
         if self._looks_like_recipe_context_question(question, session):
-            route_question = self._rewrite_before_route(question, session, True)
-            search_question = self._with_current_recipe_context(route_question, session)
+            route_question = question
+            search_question = self._with_current_recipe_context(question, session)
             return ContextResolution(
                 is_contextual=True,
                 context_type=ContextType.RECIPE,
@@ -218,9 +217,10 @@ class ContextResolver:
                 item for item in matches
                 if (item.get("source") or item.get("book_name")) in source_set
             ]
-            if specific:
+            if len(specific) == 1:
                 return specific[0]
-        return matches[0] if matches else None
+            return None
+        return matches[0] if len(matches) == 1 else None
 
     def question_has_known_title(self, question: str) -> bool:
         return bool(self.find_titles_in_question(question))
@@ -283,22 +283,6 @@ class ContextResolver:
     def _with_last_results_context(question: str, session: SoolChatSession) -> str:
         titles = [item.get("title") for item in session.last_results[:5] if item.get("title")]
         return " ".join(titles + [question])
-
-    @staticmethod
-    def _rewrite_before_route(question: str, session: SoolChatSession, is_context_followup: bool) -> str:
-        if session.last_action == "WAITING_FOR_SELECTION" or not is_context_followup:
-            return question
-        try:
-            rewritten = rewrite_followup_question(
-                question,
-                session.history,
-                current_title=session.current_title,
-                current_source=session.current_source,
-                current_recipe_id=session.current_recipe_id,
-            )
-            return rewritten or question
-        except Exception:
-            return question
 
     @staticmethod
     def _infer_followup_intent(question: str) -> str:

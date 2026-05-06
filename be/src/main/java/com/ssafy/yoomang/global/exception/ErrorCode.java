@@ -14,6 +14,7 @@ public enum ErrorCode {
     // 401 UNAUTHORIZED : 인증되지 않은 사용자
     INVALID_PASSWORD(401, "비밀번호가 일치하지 않습니다."),
     UNAUTHORIZED(401, "로그인이 필요한 서비스입니다."),
+    INVALID_AUTH_CODE(401, "인증코드가 일치하지 않습니다."),
 
     // 403 Forbidden : 인가 실패 / 접근 거부
     FORBIDDEN_ACCESS(403, "권한이 없습니다."),
