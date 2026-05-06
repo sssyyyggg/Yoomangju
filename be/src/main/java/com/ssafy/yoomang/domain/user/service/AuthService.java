@@ -169,7 +169,7 @@ public class AuthService {
 
         // 2. 인증 코드 검증 (코드가 없거나, 만료되었거나, 불일치할 때)
         if (savedCode == null || !savedCode.equals(authCode)) {
-            throw new CustomException(ErrorCode.INVALID_PASSWORD); // 💡 적절한 에러코드로 변경(예: INVALID_AUTH_CODE)
+            throw new CustomException(ErrorCode.INVALID_AUTH_CODE); // 💡 적절한 에러코드로 변경(예: INVALID_AUTH_CODE)
         }
 
         // 3. 사용자 조회
