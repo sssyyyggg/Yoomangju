@@ -12,7 +12,6 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
-import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -65,10 +64,12 @@ public class RecipeController {
     }
 
     // 엔드포인트: GET /api/cluster/{recipe_id} (앞에 /api/recipe 등 기본 prefix가 있다면 맞춰주세요)
+    // 🌟 반환 타입을 ApiResponse로 변경
     @GetMapping("/cluster/{recipe_id}")
     @Operation(summary = "레시피 군집 조회", description = "특정 레시피의 군집을 반환합니다.")
-    public ResponseEntity<ClusterResponseDto> getCluster(@PathVariable("recipe_id") String recipeId) {
+    public ApiResponse<ClusterResponseDto> getCluster(@PathVariable("recipe_id") String recipeId) {
         ClusterResponseDto response = clusterService.getRecipeCluster(recipeId);
-        return ResponseEntity.ok(response);
+        // 🌟 ApiResponse.success 로 감싸서 반환
+        return ApiResponse.success(response);
     }
 }
