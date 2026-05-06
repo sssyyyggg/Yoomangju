@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import type { BrewingFormData, BrewingLogEntry } from '@/features/brewing-journal/types';
+import type { BrewingFormData, BrewingLogEntry, BrewingRecord, BrewingLogDetailResponse } from '@/features/brewing-journal/types';
 import type { ShelfFilter } from '@/features/brewing-journal/components/BrewingShelf';
 import BrewingShelf from '@/features/brewing-journal/components/BrewingShelf';
 import BrewingDetailPanel from '@/features/brewing-journal/components/BrewingDetailPanel';
@@ -24,9 +24,11 @@ const BrewingJournalPage: React.FC = () => {
   // ── 서버 데이터 가져오기 ──
   const { data: apiResponse, isLoading } = useBrewingLogList();
   
-  // API 응답 데이터(배열)를 프론트엔드용 레코드 형식으로 변환
-  const records = useMemo(() => {
-    return (apiResponse || []).map(apiItem => {
+  // API 공통 응답 규격({ data: [] })에서 목록 추출 후 프론트엔드용 레코드 형식으로 변환
+  const records: BrewingRecord[] = useMemo(() => {
+    const list = apiResponse?.data || [];
+
+    return list.map((apiItem: BrewingLogDetailResponse) => {
       const record = mapApiToRecord(apiItem);
       const localUpdated = localStorage.getItem(`brewing_update_${record.id}`);
       if (localUpdated) {
@@ -45,7 +47,7 @@ const BrewingJournalPage: React.FC = () => {
   // 데이터가 로드된 후 초기 선택값 설정
   React.useEffect(() => {
     if (!selectedId && records.length > 0) {
-      const firstActive = records.find((r) => r.status !== 'completed');
+      const firstActive = records.find((r: BrewingRecord) => r.status !== 'completed');
       if (firstActive) setSelectedId(firstActive.id);
     }
   }, [records, selectedId]);
@@ -62,28 +64,28 @@ const BrewingJournalPage: React.FC = () => {
   // ── 필터링된 선반 목록 ──
   const filteredRecords = useMemo(() => {
     return shelfFilter === 'completed'
-      ? records.filter((r) => r.status === 'completed')
-      : records.filter((r) => r.status !== 'completed');
+      ? records.filter((r: BrewingRecord) => r.status === 'completed')
+      : records.filter((r: BrewingRecord) => r.status !== 'completed');
   }, [records, shelfFilter]);
 
   // ── 배지용 전체 카운트 ──
   const allCount = useMemo(() => ({
-    active: records.filter((r) => r.status !== 'completed').length,
-    completed: records.filter((r) => r.status === 'completed').length,
+    active: records.filter((r: BrewingRecord) => r.status !== 'completed').length,
+    completed: records.filter((r: BrewingRecord) => r.status === 'completed').length,
   }), [records]);
 
   // ── 선택된 레코드 ──
   const selectedRecord = useMemo(() => 
-    records.find((r) => r.id === selectedId) ?? null
+    records.find((r: BrewingRecord) => r.id === selectedId) ?? null
   , [records, selectedId]);
 
   // ── 필터 변경 시 선택 ID 자동 조정 ──
   const handleFilterChange = (filter: ShelfFilter) => {
     setShelfFilter(filter);
     const nextList = filter === 'completed'
-      ? records.filter((r) => r.status === 'completed')
-      : records.filter((r) => r.status !== 'completed');
-    if (!nextList.find((r) => r.id === selectedId)) {
+      ? records.filter((r: BrewingRecord) => r.status === 'completed')
+      : records.filter((r: BrewingRecord) => r.status !== 'completed');
+    if (!nextList.find((r: BrewingRecord) => r.id === selectedId)) {
       setSelectedId(nextList[0]?.id ?? null);
     }
   };
@@ -135,7 +137,7 @@ const BrewingJournalPage: React.FC = () => {
 
   // ── 완성으로 표시 ──
   const handleComplete = (recordId: string) => {
-    const record = records.find(r => r.id === recordId);
+    const record = records.find((r: BrewingRecord) => r.id === recordId);
     if (!record) return;
 
     updateLog({
