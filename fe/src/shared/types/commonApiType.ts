@@ -5,11 +5,6 @@ export interface ApiResponse<T> {
   data: T;
 }
 
-export interface ApiMessageResponse {
-  status: number;
-  message: string;
-}
-
 export interface ApiErrorResponse {
   status?: number;
   message: string;
