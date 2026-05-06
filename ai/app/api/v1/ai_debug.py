@@ -12,11 +12,15 @@ from app.ai.sool_pipeline.session import SoolChatSession
 from app.ai.sool_pipeline.template_answer import TemplateAnswerService
 from app.ai.sool_pipeline.types import RouteResult, SoolIntent
 from app.core.config import AI_DIR, resolve_ai_path
+from app.core.redis import redis_cache
 from app.schemas.ai_debug import (
     DebugAnswerState,
     DebugBatchItemResult,
     DebugBatchRequest,
     DebugBatchResponse,
+    DebugFullPipelineDebug,
+    DebugFullPipelineRequest,
+    DebugFullPipelineResponse,
     DebugQuestionItem,
     DebugPipelineState,
     DebugRetrievalDoc,
@@ -24,11 +28,13 @@ from app.schemas.ai_debug import (
     DebugRouteState,
     DebugStageRequest,
     DebugStageResponse,
+    DebugTimingItem,
     DebugTokenUsage,
 )
 
 
 router = APIRouter()
+SESSION_TTL_SECONDS = 60 * 60 * 24
 
 
 @router.post("/rule-route", response_model=DebugStageResponse)
@@ -152,6 +158,106 @@ async def pipeline(request: DebugStageRequest):
         return DebugStageResponse(ok=False, stage="pipeline", state=state, error=str(exc))
 
 
+@router.post("/full-pipeline", response_model=DebugFullPipelineResponse)
+async def full_pipeline(request: DebugFullPipelineRequest):
+    total_start = time.perf_counter()
+    timings: list[DebugTimingItem] = []
+    try:
+        t0 = time.perf_counter()
+        session = await _load_session(request.session_id)
+        timings.append(DebugTimingItem(stage="load_session", ms=_elapsed_ms(t0)))
+
+        session_before = session.to_dict()
+        preview_session = SoolChatSession.from_dict(_clone_dict(session_before))
+
+        engine = await get_engine_async()
+
+        t1 = time.perf_counter()
+        context = engine.context_resolver.resolve_context(request.question, preview_session)
+        timings.append(DebugTimingItem(stage="context_resolution", ms=_elapsed_ms(t1)))
+        followup_reason = _followup_reason(context, preview_session)
+
+        semantic_router_used = False
+        route_question = context.route_question or request.question
+        if context.context_type != "SELECTION":
+            t2 = time.perf_counter()
+            preview_rule_route = engine.rule_route(route_question, session=preview_session)
+            rule_route_ms = _elapsed_ms(t2)
+            timings.append(DebugTimingItem(stage="rule_route_preview", ms=rule_route_ms))
+
+            if preview_rule_route.intent == SoolIntent.UNKNOWN:
+                t3 = time.perf_counter()
+                engine.route(route_question, session=preview_session)
+                semantic_route_ms = _elapsed_ms(t3)
+                semantic_router_used = True
+                timings.append(DebugTimingItem(stage="semantic_route_preview", ms=semantic_route_ms))
+
+        t4 = time.perf_counter()
+        result = engine.handle_request(session, request.question, run_llm=request.run_llm)
+        timings.append(DebugTimingItem(stage="handle_request", ms=_elapsed_ms(t4)))
+
+        if request.save_session:
+            t5 = time.perf_counter()
+            await _save_session(request.session_id, session)
+            timings.append(DebugTimingItem(stage="save_session", ms=_elapsed_ms(t5)))
+
+        timings.extend(_pipeline_timing_items(result.timings))
+        timings.append(DebugTimingItem(stage="total", ms=_elapsed_ms(total_start)))
+
+        retrieval = None
+        if result.retrieval:
+            retrieval = DebugRetrievalState(
+                refined_query=result.retrieval.get("refined_query", request.question),
+                is_followup=result.retrieval.get("is_followup", False),
+                context_type=result.retrieval.get("context_type"),
+                reference_recipe_ids=result.retrieval.get("reference_recipe_ids", []),
+                target_recipe_id=result.retrieval.get("target_recipe_id"),
+                docs=[DebugRetrievalDoc(**doc) for doc in result.retrieval.get("docs", [])],
+                elapsed_ms=result.timings.get("retrieve_ms"),
+            )
+
+        final_route = _route_state(result.route, result.timings.get("route_ms"))
+        return DebugFullPipelineResponse(
+            ok=True,
+            session_id=request.session_id,
+            question=request.question,
+            answer=result.answer,
+            intent=result.route.intent,
+            is_followup=(result.retrieval or {}).get("is_followup", False),
+            followup_reason=followup_reason,
+            llm_generated=result.llm_generated,
+            rag_called=("retrieve_ms" in result.timings),
+            answer_type=result.answer_type,
+            reference_recipe_ids=(result.retrieval or {}).get("reference_recipe_ids", []),
+            cached_recipe_id_before=session_before.get("current_recipe_id"),
+            cached_recipe_id_after=session.current_recipe_id,
+            route=final_route,
+            retrieval=retrieval,
+            timings=timings,
+            debug=DebugFullPipelineDebug(
+                context_type=context.context_type,
+                followup_reason=followup_reason,
+                route_question=route_question,
+                search_question=context.search_question,
+                target_recipe_id=context.target_recipe_id,
+                semantic_router_used=semantic_router_used,
+                qa_cache_hit=False,
+                qa_cache_similarity=None,
+                session_snapshot_before=session_before,
+                session_snapshot_after=session.to_dict(),
+            ),
+        )
+    except Exception as exc:
+        timings.append(DebugTimingItem(stage="total", ms=_elapsed_ms(total_start)))
+        return DebugFullPipelineResponse(
+            ok=False,
+            session_id=request.session_id,
+            question=request.question,
+            timings=timings,
+            error=str(exc),
+        )
+
+
 @router.post("/batch", response_model=DebugBatchResponse)
 async def batch(request: DebugBatchRequest):
     try:
@@ -259,6 +365,57 @@ def _token_usage_state(token_usage) -> DebugTokenUsage | None:
     if isinstance(token_usage, dict):
         return DebugTokenUsage(**token_usage)
     return DebugTokenUsage(**asdict(token_usage))
+
+
+def _pipeline_timing_items(timings: dict[str, float]) -> list[DebugTimingItem]:
+    ordered_stages = ["route_ms", "retrieve_ms", "answer_ms", "total_ms"]
+    items = []
+    for stage in ordered_stages:
+        if stage in timings:
+            items.append(DebugTimingItem(stage=stage, ms=timings[stage]))
+    return items
+
+
+def _clone_dict(data: dict):
+    return json.loads(json.dumps(data, ensure_ascii=False))
+
+
+def _followup_reason(context, session: SoolChatSession) -> str:
+    if context.context_type == "SELECTION":
+        return "WAITING_FOR_SELECTION"
+    if context.context_type == "RESULT_LIST" and context.is_contextual:
+        return "LAST_RESULTS_SCOPE"
+    if context.context_type == "RECIPE" and context.is_contextual and session.current_recipe_id:
+        return "CURRENT_RECIPE_CONTEXT"
+    if context.context_type == "RECIPE" and not context.is_contextual and context.target_recipe_id:
+        return "EXPLICIT_RECIPE_IN_QUESTION"
+    return "NONE"
+
+
+def _session_key(session_id: str) -> str:
+    return f"ai:chat:session:{session_id}"
+
+
+async def _load_session(session_id: str) -> SoolChatSession:
+    if not redis_cache.client:
+        raise RuntimeError("Redis is not connected.")
+    raw = await redis_cache.client.get(_session_key(session_id))
+    if not raw:
+        return SoolChatSession()
+    try:
+        return SoolChatSession.from_dict(json.loads(raw))
+    except json.JSONDecodeError as exc:
+        raise RuntimeError(f"Invalid Redis session payload: {session_id}") from exc
+
+
+async def _save_session(session_id: str, session: SoolChatSession):
+    if not redis_cache.client:
+        raise RuntimeError("Redis is not connected.")
+    await redis_cache.client.set(
+        _session_key(session_id),
+        json.dumps(session.to_dict(), ensure_ascii=False),
+        ex=SESSION_TTL_SECONDS,
+    )
 
 
 class _PayloadDoc:
