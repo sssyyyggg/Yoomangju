@@ -68,6 +68,7 @@ export function mapApiToRecord(apiData: BrewingLogDetailResponse): BrewingRecord
       }
     ],
     createdAt: apiData.updatedAt || startDate,
+    mappingKey: apiData.mappingKey,
   };
 }
 

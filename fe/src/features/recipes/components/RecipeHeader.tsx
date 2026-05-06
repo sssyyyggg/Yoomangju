@@ -51,7 +51,10 @@ const RecipeHeader: React.FC<RecipeHeaderProps> = ({ recipe }) => {
           </p>
           <p className="mt-[2px] mb-0 text-[16px] font-bold text-[#C4956A] tracking-[-0.02em]">
             {recipe?.literatureTitles && recipe.literatureTitles.length > 0 
-              ? recipe.literatureTitles.join(', ') 
+              ? recipe.literatureTitles
+                .map((lit: any) => (typeof lit === 'object' ? (lit.title || lit.name || '') : lit))
+                .filter(Boolean)
+                .join(', ')
               : '출처 정보 없음'}
           </p>
         </div>
