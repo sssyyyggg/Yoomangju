@@ -50,6 +50,5 @@ async def get_chat_response(request: ChatRequest) -> ChatResponse:
         llm_generated=result.llm_generated,
         is_followup=(result.retrieval or {}).get("is_followup", False),
         context_type=(result.retrieval or {}).get("context_type"),
-        reference_titles=(result.retrieval or {}).get("reference_titles", []),
-        reference_sources=(result.retrieval or {}).get("reference_sources", []),
+        reference_recipe_ids=(result.retrieval or {}).get("reference_recipe_ids", []),
     )

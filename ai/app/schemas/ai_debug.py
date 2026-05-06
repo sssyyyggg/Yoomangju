@@ -30,8 +30,7 @@ class DebugRetrievalState(BaseModel):
     refined_query: str
     is_followup: bool = False
     context_type: str | None = None
-    reference_titles: list[str] = Field(default_factory=list)
-    reference_sources: list[str] = Field(default_factory=list)
+    reference_recipe_ids: list[str] = Field(default_factory=list)
     target_recipe_id: str | None = None
     docs: list[DebugRetrievalDoc] = Field(default_factory=list)
     elapsed_ms: float | None = None
@@ -112,4 +111,52 @@ class DebugBatchResponse(BaseModel):
     correct: int | None = None
     accuracy: float | None = None
     results: list[DebugBatchItemResult]
+    error: str | None = None
+
+
+class DebugFullPipelineRequest(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    session_id: str = "debug-session"
+    question: str
+    run_llm: bool = True
+    save_session: bool = True
+
+
+class DebugTimingItem(BaseModel):
+    stage: str
+    ms: float
+
+
+class DebugFullPipelineDebug(BaseModel):
+    context_type: str | None = None
+    followup_reason: str | None = None
+    route_question: str | None = None
+    search_question: str | None = None
+    target_recipe_id: str | None = None
+    semantic_router_used: bool = False
+    qa_cache_hit: bool = False
+    qa_cache_similarity: float | None = None
+    session_snapshot_before: dict[str, Any] = Field(default_factory=dict)
+    session_snapshot_after: dict[str, Any] = Field(default_factory=dict)
+
+
+class DebugFullPipelineResponse(BaseModel):
+    ok: bool
+    session_id: str
+    question: str
+    answer: str | None = None
+    intent: str | None = None
+    is_followup: bool = False
+    followup_reason: str | None = None
+    llm_generated: bool = False
+    rag_called: bool = False
+    answer_type: str | None = None
+    reference_recipe_ids: list[str] = Field(default_factory=list)
+    cached_recipe_id_before: str | None = None
+    cached_recipe_id_after: str | None = None
+    route: DebugRouteState | None = None
+    retrieval: DebugRetrievalState | None = None
+    timings: list[DebugTimingItem] = Field(default_factory=list)
+    debug: DebugFullPipelineDebug | None = None
     error: str | None = None
