@@ -35,7 +35,7 @@ services:
       TZ: ${TZ}
     networks:
       - yoomang-net
-    profiles: ["dev"]
+    profiles: [ "dev" ]
 
   # 3. Redis
   yoomang-redis:
@@ -44,7 +44,7 @@ services:
     restart: always
     env_file:
       - .env
-    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD}"]
+    command: [ "redis-server", "--requirepass", "${REDIS_PASSWORD}" ]
     volumes:
       - yoomang-redis-data:/data
     networks:
@@ -80,7 +80,7 @@ services:
       - yoomang-net
     env_file:
       - .env
-    profiles: ["dev"]
+    profiles: [ "dev" ]
 
   yoomang-fastapi:
     build: ai
@@ -92,6 +92,9 @@ services:
     depends_on:
       - yoomang-mongodb
       - yoomang-redis
+    volumes:
+      - ./ai:/app
+    command: uvicorn main:app --host 0.0.0.0 --port 8000 --reload
     networks:
       - yoomang-net
     healthcheck:
@@ -113,13 +116,13 @@ services:
         condition: service_healthy
     networks:
       - yoomang-net
-    profiles: ["prod"]
+    profiles: [ "prod" ]
 
-#  yoomang-frontend:
-#    build: fe
-#    container_name: yoomang_frontend
-#    networks:
-#      - yoomang-net
+  #  yoomang-frontend:
+  #    build: fe
+  #    container_name: yoomang_frontend
+  #    networks:
+  #      - yoomang-net
 
   nginx:
     build: fe
@@ -130,12 +133,12 @@ services:
     volumes:
       - /etc/letsencrypt:/etc/letsencrypt:ro
     depends_on:
-#      - yoomang-frontend
+      #      - yoomang-frontend
       - yoomang-backend
       - yoomang-fastapi
     networks:
       - yoomang-net
-    profiles: ["prod"]
+    profiles: [ "prod" ]
 
 volumes:
   yoomang-mysql-data:
