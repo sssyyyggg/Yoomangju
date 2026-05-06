@@ -42,7 +42,7 @@ const MainPage: React.FC = () => {
           fontSize: '14px',
         }}
       >
-        <p>© 2024 유망주. All rights reserved.</p>
+        <p>© 2026 유망주. All rights reserved.</p>
       </footer>
     </div>
   );

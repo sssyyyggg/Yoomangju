@@ -119,7 +119,7 @@ export interface BrewingLogDetailResponse {
 }
 
 /** 양조 일지 목록 조회 응답 (200 OK) */
-export type BrewingLogListResponse = BrewingLogDetailResponse[];
+export type BrewingLogListResponse = BrewingApiResponse<BrewingLogDetailResponse[]>;
 
 /** 공통 API 응답 구조 */
 export interface BrewingApiResponse<T> {
