@@ -3,11 +3,11 @@ package com.ssafy.yoomang.domain.brewing.controller;
 import com.ssafy.yoomang.domain.brewing.dto.request.BrewingLogRequest;
 import com.ssafy.yoomang.domain.brewing.dto.response.BrewingLogResponse;
 import com.ssafy.yoomang.domain.brewing.service.BrewingLogService;
+import com.ssafy.yoomang.global.util.ApiResponse; // 🌟 import 추가
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
@@ -23,37 +23,38 @@ public class BrewingLogController {
 
     @Operation(summary = "양조 일지 생성")
     @PostMapping("/regist")
-    public ResponseEntity<BrewingLogResponse> create(@AuthenticationPrincipal Long userId,
-                                                     @Valid @RequestBody BrewingLogRequest request) {
-        return ResponseEntity.ok(brewingLogService.createLog(userId, request));
+    public ApiResponse<BrewingLogResponse> create(@AuthenticationPrincipal Long userId,
+                                                  @Valid @RequestBody BrewingLogRequest request) {
+        return ApiResponse.success(brewingLogService.createLog(userId, request));
     }
 
     @Operation(summary = "양조 일지 목록 조회")
     @GetMapping("/list")
-    public ResponseEntity<List<BrewingLogResponse>> getMyLogs(@AuthenticationPrincipal Long userId) {
-        return ResponseEntity.ok(brewingLogService.getMyLogs(userId));
+    public ApiResponse<List<BrewingLogResponse>> getMyLogs(@AuthenticationPrincipal Long userId) {
+        return ApiResponse.success(brewingLogService.getMyLogs(userId));
     }
 
     @Operation(summary = "양조 일지 상세 조회")
     @GetMapping("/{logId}")
-    public ResponseEntity<BrewingLogResponse> getDetail(@AuthenticationPrincipal Long userId,
-                                                        @PathVariable Long logId) {
-        return ResponseEntity.ok(brewingLogService.getLogDetail(userId, logId));
+    public ApiResponse<BrewingLogResponse> getDetail(@AuthenticationPrincipal Long userId,
+                                                     @PathVariable Long logId) {
+        return ApiResponse.success(brewingLogService.getLogDetail(userId, logId));
     }
 
     @Operation(summary = "양조 일지 수정")
     @PatchMapping("/{logId}")
-    public ResponseEntity<BrewingLogResponse> update(@AuthenticationPrincipal Long userId,
-                                                     @PathVariable Long logId,
-                                                     @RequestBody BrewingLogRequest request) {
-        return ResponseEntity.ok(brewingLogService.updateLog(userId, logId, request));
+    public ApiResponse<BrewingLogResponse> update(@AuthenticationPrincipal Long userId,
+                                                  @PathVariable Long logId,
+                                                  @RequestBody BrewingLogRequest request) {
+        return ApiResponse.success(brewingLogService.updateLog(userId, logId, request));
     }
 
     @Operation(summary = "양조 일지 삭제")
     @DeleteMapping("/{logId}")
-    public ResponseEntity<Void> delete(@AuthenticationPrincipal Long userId,
-                                       @PathVariable Long logId) {
+    public ApiResponse<Void> delete(@AuthenticationPrincipal Long userId,
+                                    @PathVariable Long logId) {
         brewingLogService.deleteLog(userId, logId);
-        return ResponseEntity.noContent().build();
+        // 🌟 삭제 완료 시 메시지만 전달
+        return ApiResponse.success("양조 일지가 성공적으로 삭제되었습니다.");
     }
 }

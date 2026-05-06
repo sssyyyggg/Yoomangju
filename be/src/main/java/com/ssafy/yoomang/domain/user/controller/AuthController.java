@@ -16,7 +16,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -108,42 +107,46 @@ public class AuthController {
     @Operation(summary = "비밀번호 수정 코드 요청",
             description = "비밀번호 수정 시 인증에 필요한 코드를 해당 이메일로 전송")
     @PostMapping("/password/reset-request")
-    public ResponseEntity<?> requestPasswordReset(
-            @RequestBody(
-                    content = @Content(
-                            examples = @ExampleObject(value = "{\"email\":\"test@test.com\"}")
-                    )
-            )
-            @org.springframework.web.bind.annotation.RequestBody Map<String, String> request) {
+    public ApiResponse<Void> requestPasswordReset( // 🌟 타입 변경
+                                                   @RequestBody(
+                                                           content = @Content(
+                                                                   examples = @ExampleObject(value = "{\"email\":\"test@test.com\"}")
+                                                           )
+                                                   )
+                                                   @org.springframework.web.bind.annotation.RequestBody Map<String, String> request) {
         String email = request.get("email");
 
         if (email == null || email.trim().isEmpty()) {
-            return ResponseEntity.badRequest().body(Map.of("message", "이메일을 입력해주세요."));
+            // 🌟 400 Bad Request 에러 응답 처리
+            return ApiResponse.error(400, "이메일을 입력해주세요.");
         }
 
         authService.sendPasswordResetCode(email);
-        return ResponseEntity.ok(Map.of("message", "비밀번호 코드 발송"));
+        // 🌟 성공 메시지 응답
+        return ApiResponse.success("비밀번호 코드 발송");
     }
 
     @Operation(summary = "비밀번호 수정",
             description = "발급받은 코드 인증 요청 및 비밀번호 수정 요청")
     @PostMapping("/password/reset")
-    public ResponseEntity<?> resetPassword(
-            @RequestBody(
-                    content = @Content(
-                            examples = @ExampleObject(value = "{\"email\":\"test@test.com\", \"auth_code\":\"123456\", \"new_password\":\"newPassword123!\"}")
-                    )
-            )
-            @org.springframework.web.bind.annotation.RequestBody Map<String, String> request) {
+    public ApiResponse<Void> resetPassword( // 🌟 타입 변경
+                                            @RequestBody(
+                                                    content = @Content(
+                                                            examples = @ExampleObject(value = "{\"email\":\"test@test.com\", \"auth_code\":\"123456\", \"new_password\":\"newPassword123!\"}")
+                                                    )
+                                            )
+                                            @org.springframework.web.bind.annotation.RequestBody Map<String, String> request) {
         String email = request.get("email");
         String authCode = request.get("auth_code");
         String newPassword = request.get("new_password");
 
         if (email == null || authCode == null || newPassword == null) {
-            return ResponseEntity.badRequest().body(Map.of("message", "필수 정보가 누락되었습니다."));
+            // 🌟 400 Bad Request 에러 응답 처리
+            return ApiResponse.error(400, "필수 정보가 누락되었습니다.");
         }
 
         authService.resetPassword(email, authCode, newPassword);
-        return ResponseEntity.ok(Map.of("message", "비밀번호 변경 완료"));
+        // 🌟 성공 메시지 응답
+        return ApiResponse.success("비밀번호 변경 완료");
     }
 }
