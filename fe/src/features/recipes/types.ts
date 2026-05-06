@@ -131,7 +131,7 @@ export interface RecipeListItem {
   categoryGrain: string;
   categoryMash: string;
   season: string;
-  literatureTitles: string[];
+  literatureTitles: Literature[];
 }
 
 export interface RecipeListResponse {
@@ -188,7 +188,7 @@ export interface RecipeDetail {
   era: string;
   country: string;
   region: string;
-  literatureTitles: string[];
+  literatureTitles: Literature[];
   trsText: string; // 번역 텍스트
   speed: string;   // 속도/기간 정보
   ingredients: Ingredient[];
@@ -226,4 +226,22 @@ export interface LiteratureListResponse {
   status: number;
   message: string;
   data: Literature[];
+}
+
+/** 레시피 군집 정보 */
+export interface RecipeClusterItem {
+  recipe_id: string;
+  title: string;
+  score: number;
+  matched_items: string[];
+  missing_items: string[];
+}
+
+/** 레시피 군집 조회 응답 */
+export interface RecipeClusterResponse {
+  status: number;
+  message: string;
+  data: {
+    result: RecipeClusterItem[];
+  };
 }

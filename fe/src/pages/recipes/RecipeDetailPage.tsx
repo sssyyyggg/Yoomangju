@@ -8,8 +8,9 @@ import RecipeMetaCards from '@/features/recipes/components/RecipeMetaCards';
 import IngredientCard from '@/features/recipes/components/IngredientCard';
 import ProcessSteps from '@/features/recipes/components/ProcessSteps';
 import SourceNote from '@/features/recipes/components/SourceNote';
+import SimilarRecipeSection from '@/features/recipes/components/SimilarRecipeSection';
 
-import { useRecipeDetail } from '@/features/recipes/hooks';
+import { useRecipeDetail, useRecipeCluster } from '@/features/recipes/hooks';
 
 const RecipeDetailPage: React.FC = () => {
   const { recipeId } = useParams<{ recipeId: string }>();
@@ -19,6 +20,9 @@ const RecipeDetailPage: React.FC = () => {
   // ── API 훅 연결 ───────────────────────────────────────────────
   const { data: response, isLoading, isError } = useRecipeDetail(Number(recipeId));
   const recipe = response?.data;
+  
+  // 군집(유사 레시피) 조회: 레시피 상세 정보의 mappingKey를 식별자로 사용합니다.
+  const { data: clusterData, isLoading: isClusterLoading } = useRecipeCluster(recipe?.mappingKey);
 
   // 스크롤 위치 감지 → 스크롤 상단 버튼 표시 여부
   useEffect(() => {
@@ -139,6 +143,14 @@ const RecipeDetailPage: React.FC = () => {
         <Box direction="column">
           <ProcessSteps recipe={recipe} />
           <SourceNote recipe={recipe} />
+        </Box>
+
+        {/* ── 유사 전통주 추천 ── */}
+        <Box htmlStyle={{ marginTop: '60px' }}>
+          <SimilarRecipeSection
+            items={clusterData?.data?.result ?? (clusterData as any)?.result ?? []}
+            isLoading={isClusterLoading}
+          />
         </Box>
       </Box>
 
