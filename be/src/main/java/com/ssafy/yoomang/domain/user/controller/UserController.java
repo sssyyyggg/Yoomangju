@@ -33,11 +33,10 @@ public class UserController {
     @PatchMapping("/me")
     @Operation(summary = "회원정보 수정")
     public ApiResponse<UserResponseDto> updateMyInfo(
-            @AuthenticationPrincipal UserDetails userDetails,
+            @AuthenticationPrincipal Long userDetails,
             @RequestBody UserUpdateRequestDto requestDto
     ) {
         // 🌟 SecurityContext에서 인증된 유저의 ID를 꺼내옵니다.
-        Long userId = Long.parseLong(userDetails.getUsername());
-        return ApiResponse.success(userService.updateMyInfo(userId, requestDto));
+        return ApiResponse.success(userService.updateMyInfo(userDetails, requestDto));
     }
 }
