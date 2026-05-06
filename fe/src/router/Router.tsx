@@ -1,11 +1,13 @@
-import { createBrowserRouter } from "react-router-dom";
 import { lazy, Suspense } from "react";
+import { createBrowserRouter } from "react-router-dom";
 
 const MainPage = lazy(() => import("@/pages/main/MainPage"));
 const NotFoundPage = lazy(() => import("@/pages/NotFoundPage"));
 const ComponentTestPage = lazy(() => import("@/pages/ComponentTestPage"));
 const LoginPage = lazy(() => import("@/pages/auth/LoginPage"));
 const SignupPage = lazy(() => import("@/pages/auth/SignupPage"));
+const FindPasswordPage = lazy(() => import("@/pages/auth/FindPasswordPage"));
+const MyPage = lazy(() => import("@/pages/mypage/MyPage"));
 const BrewingJournalPage = lazy(() => import("@/pages/brewing-journal/BrewingJournalPage"));
 const RecipesPage = lazy(() => import("@/pages/recipes/RecipesPage"));
 const RecipeDetailPage = lazy(() => import("@/pages/recipes/RecipeDetailPage"));
@@ -44,6 +46,14 @@ export const router = createBrowserRouter([
     element: (
       <Suspense fallback={<LoadingFallback />}>
         <SignupPage />
+      </Suspense>
+    ),
+  },
+  {
+    path: "/find-password",
+    element: (
+      <Suspense fallback={<LoadingFallback />}>
+        <FindPasswordPage />
       </Suspense>
     ),
   },
@@ -90,9 +100,9 @@ export const router = createBrowserRouter([
   {
     path: "/mypage",
     element: (
-      <div style={{ padding: "80px", textAlign: "center", color: "#6b5a47", fontSize: "18px" }}>
-        마이페이지 준비 중입니다.
-      </div>
+      <Suspense fallback={<LoadingFallback />}>
+        <MyPage />
+      </Suspense>
     ),
   },
   {

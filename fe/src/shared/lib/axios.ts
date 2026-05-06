@@ -7,6 +7,8 @@ import { ApiError, type ApiErrorResponse } from "@/shared/types/commonApiType";
 
 const AUTH_PATHS = new Set(["/login", "/join"]);
 const SESSION_EXPIRED_STATUSES = new Set([401, 403]);
+const AUTH_PATHS = new Set(["/login", "/signup"]);
+const SESSION_EXPIRED_STATUSES = new Set([401, 403]);
 
 let isSessionExpiredHandling = false;
 
@@ -41,6 +43,7 @@ function getSafeErrorMessage(error: AxiosError<ApiErrorResponse>): string {
 }
 
 function handleSessionExpired() {
+function handleSessionExpired(message: string) {
   if (isSessionExpiredHandling) {
     return;
   }
@@ -52,10 +55,10 @@ function handleSessionExpired() {
   });
 
   if (typeof window !== "undefined") {
-    const publicPaths = ["/", "/login", "/signup"];
+    const publicPaths = ["/", "/login", "/signup", "/find-password"];
 
     if (!publicPaths.includes(window.location.pathname)) {
-      window.alert("로그인 세션이 만료되었습니다. 다시 로그인해주세요.");
+      window.alert(message);
       window.location.replace("/login");
     }
   }
@@ -82,11 +85,12 @@ api.interceptors.response.use(
     }
 
     if (status && SESSION_EXPIRED_STATUSES.has(status)) {
-      handleSessionExpired();
+      handleSessionExpired(message);
 
       return Promise.reject(
         new ApiError("로그인 세션이 만료되었습니다. 다시 로그인해주세요.", status, errorCode)
       );
+      // return Promise.reject(new ApiError(message, status, errorCode));
     }
 
     return Promise.reject(new ApiError(message, status ?? 500, errorCode));

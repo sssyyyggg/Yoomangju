@@ -1,0 +1,79 @@
+"""RAG 검색과 분리된 템플릿/fallback 답변 생성."""
+
+from app.ai.sool_pipeline.response_formatter import ResponseFormatter
+from app.ai.sool_pipeline.types import AnswerResult, SoolIntent
+
+
+class TemplateAnswerService:
+    def __init__(self, formatter: ResponseFormatter | None = None):
+        self.formatter = formatter or ResponseFormatter()
+
+    def try_template_answer(self, query: str, docs: list, intent: str) -> AnswerResult | None:
+        if intent not in [SoolIntent.RECOMMEND, SoolIntent.INGREDIENT_SEARCH]:
+            return None
+
+        list_markers = ["뭐 있어", "알려줘", "추천", "찾아줘", "목록", "리스트"]
+        if not any(marker in query for marker in list_markers):
+            return None
+
+        lines = ["조건에 맞는 전통주 후보는 아래와 같습니다."]
+        lines.extend(self._doc_lines(docs[:4], preview_len=170))
+        evidence = self.formatter.evidence(docs)
+        return AnswerResult(
+            answer="\n".join(lines),
+            answer_type="template",
+            llm_called=False,
+            evidence=evidence,
+        )
+
+    def fallback_answer(self, docs: list, intent: str) -> AnswerResult:
+        if not docs:
+            return AnswerResult(
+                answer="관련 정보를 찾지 못했습니다.",
+                answer_type="no_result",
+                llm_called=False,
+                evidence="검색 근거: 없음",
+            )
+
+        if intent in [SoolIntent.RECOMMEND, SoolIntent.INGREDIENT_SEARCH]:
+            lines = ["조건에 맞는 전통주 후보는 아래와 같습니다."]
+            lines.extend(self._doc_lines(docs[:4], preview_len=160))
+        else:
+            lines = ["관련성이 높은 정보를 찾았습니다."]
+            for i, doc in enumerate(docs[:3], 1):
+                metadata = getattr(doc, "metadata", {})
+                title = metadata.get("title", "제목 없음")
+                source = metadata.get("source", "출처 미상")
+                dropped = metadata.get("dropped_duplicates", 0)
+                
+                title_display = f"{title} ({source} 외 {dropped}건 문헌 존재)" if dropped > 0 else f"{title} ({source})"
+                lines.append(f"\n{i}. **{title_display}**")
+
+        return AnswerResult(
+            answer="\n".join(lines),
+            answer_type="fallback_template",
+            llm_called=False,
+            evidence=self.formatter.evidence(docs),
+        )
+
+    def should_call_llm(self, intent: str, query: str, docs: list):
+        if intent in [SoolIntent.COMPARE, SoolIntent.UNKNOWN, SoolIntent.RECIPE_DETAIL]:
+            return True
+        if intent in [SoolIntent.RECOMMEND, SoolIntent.INGREDIENT_SEARCH]:
+            return False
+        return True
+
+    def _doc_lines(self, docs: list, preview_len: int):
+        lines = []
+        for i, doc in enumerate(docs, 1):
+            metadata = getattr(doc, "metadata", {})
+            title = metadata.get("title", "제목 없음")
+            source = metadata.get("source", "출처 미상")
+            dropped = metadata.get("dropped_duplicates", 0)
+            
+            preview = getattr(doc, "page_content", "").replace("\n", " ").strip()
+            preview = preview[:preview_len] + "..." if len(preview) > preview_len else preview
+            
+            suffix = f" 외 {dropped}건 문헌 존재" if dropped > 0 else ""
+            lines.append(f"\n{i}. **{title} ({source}{suffix})**\n   - {preview}")
+        return lines

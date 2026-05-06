@@ -17,7 +17,7 @@ const ProcessSteps: React.FC<ProcessStepsProps> = ({ recipe }) => {
 
   // 마침표 기준으로 문장 분리 후, 빈 문자열 제거
   const steps = content
-    .split('.')
+    .split('. ')
     .map((s) => s.trim())
     .filter((s) => s.length > 0);
 

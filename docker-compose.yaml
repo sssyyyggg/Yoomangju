@@ -95,7 +95,7 @@ services:
     networks:
       - yoomang-net
     healthcheck:
-      test: [ "CMD", "curl", "-f", "http://localhost:8000/docs" ]
+      test: [ "CMD", "curl", "-f", "http://localhost:8000/health" ]
       interval: 10s
       retries: 5
 
@@ -113,6 +113,7 @@ services:
         condition: service_healthy
     networks:
       - yoomang-net
+    profiles: ["prod"]
 
 #  yoomang-frontend:
 #    build: fe
@@ -125,17 +126,20 @@ services:
     container_name: yoomang_nginx
     ports:
       - "80:80"
+      - "443:443"
+    volumes:
+      - /etc/letsencrypt:/etc/letsencrypt:ro
     depends_on:
 #      - yoomang-frontend
       - yoomang-backend
       - yoomang-fastapi
     networks:
       - yoomang-net
+    profiles: ["prod"]
 
 volumes:
   yoomang-mysql-data:
   yoomang-redis-data:
-  yoomang-kafka-data-confluent: # 볼륨 등록
   yoomang-mongodb-data:
 
 networks:

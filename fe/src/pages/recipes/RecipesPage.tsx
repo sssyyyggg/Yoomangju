@@ -25,6 +25,7 @@ const RecipesPage: React.FC = () => {
     categoryGrain: filters.category_grain.includes(FILTER_ALL) ? undefined : filters.category_grain.join(','),
     categoryMash: filters.category_mash.includes(FILTER_ALL) ? undefined : filters.category_mash.join(','),
     season: filters.season.includes(FILTER_ALL) ? undefined : filters.season.join(','),
+    literatureId: filters.literatureId,
   }), [searchQuery, filters]);
 
   // 무한 스크롤 훅 적용
@@ -68,7 +69,7 @@ const RecipesPage: React.FC = () => {
     setInputValue(value);
   }, []);
 
-  const handleFilterChange = useCallback((key: keyof RecipeFilters, value: string) => {
+  const handleFilterChange = useCallback((key: keyof RecipeFilters, value: any) => {
     setFilters((prev) => {
       const current = prev[key];
       if (key === 'season') {
@@ -78,6 +79,14 @@ const RecipesPage: React.FC = () => {
           : [value];
         return { ...prev, [key]: next.length === 0 ? [FILTER_ALL] : next };
       }
+      // source_name은 단일 문자열로 처리하되, literatureId가 함께 올 경우 처리
+      if (key === 'source_name') {
+        if (typeof value === 'object' && value !== null) {
+          return { ...prev, source_name: value.title, literatureId: value.id };
+        }
+        return { ...prev, [key]: value, literatureId: undefined };
+      }
+
       const isAlreadySelected = Array.isArray(current) ? current.includes(value) : current === value;
       const nextValue = isAlreadySelected || value === FILTER_ALL ? [FILTER_ALL] : [value];
       return { ...prev, [key]: nextValue };

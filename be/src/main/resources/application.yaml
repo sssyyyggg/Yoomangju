@@ -2,6 +2,21 @@ spring:
   application:
     name: Yoomang
 
+  mail:
+    host: smtp.gmail.com
+    port: 465 # 🌟 587에서 465로 변경
+    username: ${EMAIL_USERNAME}
+    password: ${EMAIL_PASSWORD}
+    properties:
+      mail:
+        smtp:
+          auth: true
+          ssl:
+            enable: true # 🌟 starttls 대신 ssl 사용
+          connectiontimeout: 10000
+          timeout: 10000
+          writetimeout: 10000
+
   data:
     mongodb:
       uri: ${MONGO_URL} # 접속 URI 및 데이터베이스 이름
@@ -30,6 +45,8 @@ spring:
 
 server:
   port: 8080
+  servlet:
+    context-path: /
 
 logging:
   level:

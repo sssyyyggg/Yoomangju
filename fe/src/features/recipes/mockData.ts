@@ -9,7 +9,7 @@ export const MOCK_RECIPES: Recipe[] = [
   {
     recipe_id: 'R_45AC437C',
     title: '경면녹파주',
-    source_name: '가정일용보감',
+    literatureTitles: ['가정일용보감'],
     era: null,
     country: null,
     raw_text: {
@@ -34,7 +34,7 @@ export const MOCK_RECIPES: Recipe[] = [
   {
     recipe_id: 'R_B1234567',
     title: '삼해주',
-    source_name: '음식디미방',
+    literatureTitles: ['음식디미방'],
     era: '조선시대',
     country: '한국',
     raw_text: {
@@ -58,7 +58,7 @@ export const MOCK_RECIPES: Recipe[] = [
   {
     recipe_id: 'R_C2345678',
     title: '약산춘',
-    source_name: '규합총서',
+    literatureTitles: ['규합총서'],
     era: '조선시대',
     country: '한국',
     raw_text: {
@@ -82,7 +82,7 @@ export const MOCK_RECIPES: Recipe[] = [
   {
     recipe_id: 'R_D3456789',
     title: '이화주',
-    source_name: '고사촬요',
+    literatureTitles: ['고사촬요'],
     era: null,
     country: null,
     raw_text: {
@@ -106,7 +106,7 @@ export const MOCK_RECIPES: Recipe[] = [
   {
     recipe_id: 'R_E4567890',
     title: '두강주',
-    source_name: '임원십육지',
+    literatureTitles: ['임원십육지'],
     era: null,
     country: null,
     raw_text: {
@@ -130,7 +130,7 @@ export const MOCK_RECIPES: Recipe[] = [
   {
     recipe_id: 'R_F5678901',
     title: '과하주',
-    source_name: '양주방',
+    literatureTitles: ['양주방'],
     era: null,
     country: null,
     raw_text: {
@@ -154,7 +154,7 @@ export const MOCK_RECIPES: Recipe[] = [
   {
     recipe_id: 'R_G6789012',
     title: '청명주',
-    source_name: '음식디미방',
+    literatureTitles: ['음식디미방'],
     era: '조선시대',
     country: '한국',
     raw_text: {
@@ -178,7 +178,7 @@ export const MOCK_RECIPES: Recipe[] = [
   {
     recipe_id: 'R_H7890123',
     title: '국화주',
-    source_name: '규합총서',
+    literatureTitles: ['규합총서'],
     era: '조선시대',
     country: '한국',
     raw_text: {
@@ -202,7 +202,7 @@ export const MOCK_RECIPES: Recipe[] = [
   {
     recipe_id: 'R_I8901234',
     title: '송절주',
-    source_name: '고사십이집',
+    literatureTitles: ['고사십이집'],
     era: null,
     country: null,
     raw_text: {
@@ -226,7 +226,7 @@ export const MOCK_RECIPES: Recipe[] = [
   {
     recipe_id: 'R_J9012345',
     title: '소곡주',
-    source_name: '한산소곡주전수관',
+    literatureTitles: ['한산소곡주전수관'],
     era: null,
     country: null,
     raw_text: {
@@ -250,7 +250,7 @@ export const MOCK_RECIPES: Recipe[] = [
   {
     recipe_id: 'R_K0123456',
     title: '감홍로',
-    source_name: '임원십육지',
+    literatureTitles: ['임원십육지'],
     era: null,
     country: null,
     raw_text: {
@@ -274,7 +274,7 @@ export const MOCK_RECIPES: Recipe[] = [
   {
     recipe_id: 'R_L1234568',
     title: '백세주',
-    source_name: '동의보감',
+    literatureTitles: ['동의보감'],
     era: '조선시대',
     country: '한국',
     raw_text: {
@@ -298,7 +298,7 @@ export const MOCK_RECIPES: Recipe[] = [
   {
     recipe_id: 'R_M2345679',
     title: '두견주',
-    source_name: '면천두견주전수관',
+    literatureTitles: ['면천두견주전수관'],
     era: null,
     country: null,
     raw_text: {
@@ -322,7 +322,7 @@ export const MOCK_RECIPES: Recipe[] = [
   {
     recipe_id: 'R_N3456780',
     title: '안동소주',
-    source_name: '안동소주전수관',
+    literatureTitles: ['안동소주전수관'],
     era: null,
     country: null,
     raw_text: {
@@ -346,7 +346,7 @@ export const MOCK_RECIPES: Recipe[] = [
   {
     recipe_id: 'R_O4567891',
     title: '오메기술',
-    source_name: '제주도전통주보존회',
+    literatureTitles: ['제주도전통주보존회'],
     era: null,
     country: null,
     raw_text: {

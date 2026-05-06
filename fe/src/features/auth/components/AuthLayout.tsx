@@ -33,13 +33,22 @@ const AuthLayout = ({ children, subtitle }: AuthLayoutProps) => {
 
         <div className="flex justify-center w-full max-w-auto gap-6">{children}</div>
 
-        <footer className="flex flex-col justify-center gap-1 text-center text-sm font-bold text-um-camel">
+        <footer className="flex flex-col justify-center gap-1 text-center text-sm text-um-camel">
           <p>
             {isLogin ? "계정이 없으신가요? " : "이미 계정이 있으신가요? "}
-            <Link to={targetPath} className="transition-colors hover:text-um-chocoBrown">
+            <Link to={targetPath} className="transition-colors font-bold hover:text-um-chocoBrown">
               {linkText}
             </Link>
           </p>
+          {isLogin ? (
+            <p>
+              <Link to="/find-password" className="transition-colors  hover:text-um-chocoBrown">
+                비밀번호를 잊으셨나요? <span className="font-bold">비밀번호 찾기</span>
+              </Link>
+            </p>
+          ) : (
+            <p></p>
+          )}
         </footer>
       </div>
     </section>

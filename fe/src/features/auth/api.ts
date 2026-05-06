@@ -5,9 +5,14 @@ import type {
   LoginRequest,
   LoginResponse,
   LogoutResponse,
-  ReissueResponse,
+  PasswordResetConfirmRequest,
+  PasswordResetConfirmResponse,
+  PasswordResetRequest,
+  PasswordResetRequestResponse,
   SignupRequest,
   SignupResponse,
+  UpdateMyInfoRequest,
+  UpdateMyInfoResponse,
   UserInfoResponse,
 } from "./types";
 
@@ -23,12 +28,25 @@ export const authApi = {
   },
 
   getMyInfo: async () => {
-    const response = await api.get<UserInfoResponse>("/api/auth/me");
+    const response = await api.get<UserInfoResponse>("/api/users/me");
     return response.data.data;
   },
 
-  reissueToken: async () => {
-    const response = await api.post<ReissueResponse>("/api/auth/reissue");
+  updateMyInfo: async (data: UpdateMyInfoRequest) => {
+    const response = await api.patch<UpdateMyInfoResponse>("/api/users/me", data);
+    return response.data.data;
+  },
+
+  requestPasswordReset: async (data: PasswordResetRequest) => {
+    const response = await api.post<PasswordResetRequestResponse>(
+      "/api/auth/password/reset-request",
+      data
+    );
+    return response.data;
+  },
+
+  resetPassword: async (data: PasswordResetConfirmRequest) => {
+    const response = await api.post<PasswordResetConfirmResponse>("/api/auth/password/reset", data);
     return response.data;
   },
 
