@@ -117,6 +117,7 @@ class DebugBatchResponse(BaseModel):
 class DebugFullPipelineRequest(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
+    user_id: int | None = None
     session_id: str = "debug-session"
     question: str
     run_llm: bool = True

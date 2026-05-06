@@ -31,6 +31,7 @@ from app.schemas.ai_debug import (
     DebugTimingItem,
     DebugTokenUsage,
 )
+from app.services.chat_persistence import persist_chat_turn
 
 
 router = APIRouter()
@@ -200,6 +201,21 @@ async def full_pipeline(request: DebugFullPipelineRequest):
             t5 = time.perf_counter()
             await _save_session(request.session_id, session)
             timings.append(DebugTimingItem(stage="save_session", ms=_elapsed_ms(t5)))
+            t6 = time.perf_counter()
+            await persist_chat_turn(
+                session_id=request.session_id,
+                user_id=request.user_id,
+                question=request.question,
+                answer=result.answer,
+                answer_type=result.answer_type,
+                llm_generated=result.llm_generated,
+                intent=result.route.intent,
+                is_followup=(result.retrieval or {}).get("is_followup", False),
+                reference_recipe_ids=(result.retrieval or {}).get("reference_recipe_ids", []),
+                retrieval=result.retrieval,
+                timings=result.timings,
+            )
+            timings.append(DebugTimingItem(stage="persist_chat", ms=_elapsed_ms(t6)))
 
         timings.extend(_pipeline_timing_items(result.timings))
         timings.append(DebugTimingItem(stage="total", ms=_elapsed_ms(total_start)))

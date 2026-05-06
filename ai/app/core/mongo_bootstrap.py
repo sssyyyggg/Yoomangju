@@ -59,11 +59,17 @@ async def ensure_mongo_indexes():
         return
 
     recipe = db_client.db["recipe"]
+    chat_history = db_client.db["chat_history"]
+    chat_lists = db_client.db["chat_lists"]
     await recipe.create_index("recipe_id", name="recipe_id_idx")
     await recipe.create_index("title", name="title_idx")
     await recipe.create_index("source", name="source_idx")
     await recipe.create_index([("title", 1), ("source", 1)], name="title_source_idx")
     await recipe.create_index("search_meta.ingredients_flat", name="ingredients_flat_idx")
+    await chat_history.create_index("sessionId", name="sessionId_unique_idx", unique=True)
+    await chat_lists.create_index("session_id", name="chat_lists_session_id_idx")
+    await chat_lists.create_index("user_id", name="chat_lists_user_id_idx")
+    await chat_lists.create_index("recipe_id", name="chat_lists_recipe_id_idx")
 
 
 async def _has_collection_data(collection_name: str, existing_collections: set[str]) -> bool:
