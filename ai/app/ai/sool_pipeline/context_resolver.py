@@ -240,6 +240,9 @@ class ContextResolver:
 
     def _looks_like_selection_input(self, question: str, session: SoolChatSession) -> bool:
         q = question.strip()
+        # 취소 명령어는 선택 입력으로 인정하여 handle_selection에서 처리
+        if any(w in q for w in ["취소", "그만", "아니", "처음", "종료"]):
+            return True
         if re.fullmatch(r"\d+", q):
             return True
         for recipe in session.pending_results:
@@ -271,8 +274,8 @@ class ContextResolver:
         if has_marker:
             return True
 
-        # 마커가 없는데 새로운 검색 키워드가 있는 경우는 연계 제외
-        if any(m in q for m in ["추천", "알려줘", "안들어간", "빼고", "제외"]):
+        # 마커가 없는데 새로운 검색 키워드(부정어 포함)가 있는 경우는 연계 제외
+        if any(m in q for m in ["추천", "알려줘", "안들", "안 들", "빼고", "제외", "넣지", "없는"]):
             return False
 
         #너무 짧은 질문은 마커가 없어도 연계로 추측
