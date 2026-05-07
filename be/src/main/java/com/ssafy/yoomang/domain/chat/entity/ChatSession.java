@@ -24,7 +24,7 @@ public class ChatSession extends BaseTimeEntity {
     @Column(length = 255)
     private String title;
 
-    @Column(name = "last_message_preview", length = 500)
+    @Column(name = "last_message_preview", length = 5000)
     private String lastMessagePreview;
 
     @Column(name = "message_count")
