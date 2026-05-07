@@ -1,0 +1,56 @@
+pipeline {
+    agent any
+
+    environment {
+        REGISTRY = 'jylee102'
+        REGISTRY_CREDENTIALS = 'dockerhub-cred'
+    }
+
+    stages {
+
+        stage('Checkout') {
+            steps {
+                checkout scm
+            }
+        }
+
+        stage('Inject Env') {
+            steps {
+                withCredentials([file(credentialsId: 'yoomang-env', variable: 'ENV_FILE')]) {
+                    sh 'cp $ENV_FILE .env'
+                }
+            }
+        }
+
+        stage('Build & Push Images') {
+            steps {
+                script {
+                    docker.withRegistry('', REGISTRY_CREDENTIALS) {
+
+                        def be = docker.build("${REGISTRY}/yoomang-be:latest", "./be")
+                        def fe = docker.build("${REGISTRY}/yoomang-fe:latest", "./fe")
+                        def ai = docker.build("${REGISTRY}/yoomang-ai:latest", "./ai")
+
+                        be.push()
+                        fe.push()
+                        ai.push()
+                    }
+                }
+            }
+        }
+
+        stage('Deploy to EC2') {
+            steps {
+                sshagent(['ec2-ssh-key']) {
+                    sh '''
+                    ssh -o StrictHostKeyChecking=no ubuntu@3.34.131.12 "
+                        cd ~/S14P31S102 &&
+                        docker compose pull &&
+                        docker compose up -d
+                    "
+                    '''
+                }
+            }
+        }
+    }
+}
