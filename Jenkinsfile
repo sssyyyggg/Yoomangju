@@ -46,7 +46,7 @@ pipeline {
                     ssh -o StrictHostKeyChecking=no ubuntu@3.34.131.12 "
                         cd ~/S14P31S102 &&
                         docker compose pull &&
-                        docker compose up -d
+                        docker compose --profile prod up -d
                     "
                     '''
                 }
