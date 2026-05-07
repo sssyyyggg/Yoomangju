@@ -1,5 +1,17 @@
 # docker-compose.override.yml (원본과 같은 폴더에 생성)
 services:
+  yoomang-backend:
+    build: ./be
+    image: yoomang-be-local
+
+  yoomang-fastapi:
+    build: ./ai
+    image: yoomang-ai-local
+
+  nginx:
+    build: ./fe
+    image: yoomang-fe-local
+
   yoomang-mysql:
     ports:
       - "127.0.0.1:3306:3306"
