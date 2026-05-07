@@ -2,32 +2,62 @@ import logoImage from "@/assets/images/logo.png";
 import AiChatComposer from "@/features/ai-chat/components/AiChatComposer";
 import AiChatConversation from "@/features/ai-chat/components/AiChatConversation";
 import AiChatSidebar from "@/features/ai-chat/components/AiChatSidebar";
+import { useAskChat, useChatMessages, useChatRooms } from "@/features/ai-chat/hooks/useAiChat";
 import { useAiChatStore } from "@/features/ai-chat/store/useAiChatStore";
+import type { ChatMessage } from "@/features/ai-chat/types";
 import { AnimatePresence, motion } from "framer-motion";
 import { PanelLeftOpen } from "lucide-react";
-import { useEffect, useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useNavigate } from "react-router-dom";
+
+function createPendingUserMessage(question: string, sessionId: string | null): ChatMessage {
+  return {
+    sessionId,
+    messageId: `local-${Date.now()}`,
+    role: "user",
+    content: question,
+    timestamp: new Date().toISOString(),
+    relatedRecipeIds: [],
+    isPending: true,
+  };
+}
 
 function AiChatScreen() {
   const [draft, setDraft] = useState("");
+  const [pendingMessage, setPendingMessage] = useState<ChatMessage | null>(null);
   const [isTabletOrBelow, setIsTabletOrBelow] = useState(false);
   const [isPending, startTransition] = useTransition();
-  const {
-    rooms,
-    activeRoomId,
-    sidebarOpen,
-    isReplying,
-    setActiveRoom,
-    setSidebarOpen,
-    toggleSidebar,
-    createRoom,
-    sendMessage,
-  } = useAiChatStore();
+  const { activeSessionId, sidebarOpen, setActiveSession, setSidebarOpen, toggleSidebar } =
+    useAiChatStore();
+  const latestSessionIdRef = useRef<string | null>(activeSessionId);
   const navigate = useNavigate();
-  const activeRoom = useMemo(
-    () => rooms.find((room) => room.id === activeRoomId) ?? rooms[0],
-    [activeRoomId, rooms]
-  );
+  const roomsQuery = useChatRooms();
+  const messagesQuery = useChatMessages(activeSessionId);
+  const askChat = useAskChat();
+
+  const rooms = useMemo(() => roomsQuery.data ?? [], [roomsQuery.data]);
+  const shouldShowEmptyState = !activeSessionId && !pendingMessage;
+  const messages = useMemo(() => {
+    const fetchedMessages = messagesQuery.data?.flatMessages ?? [];
+
+    if (!pendingMessage) {
+      return fetchedMessages;
+    }
+
+    if (pendingMessage.sessionId === activeSessionId) {
+      return [...fetchedMessages, pendingMessage];
+    }
+
+    if (!activeSessionId && !pendingMessage.sessionId) {
+      return [pendingMessage];
+    }
+
+    return fetchedMessages;
+  }, [activeSessionId, messagesQuery.data?.flatMessages, pendingMessage]);
+
+  useEffect(() => {
+    latestSessionIdRef.current = activeSessionId;
+  }, [activeSessionId]);
 
   useEffect(() => {
     const mediaQuery = window.matchMedia("(max-width: 1024px)");
@@ -50,17 +80,61 @@ function AiChatScreen() {
     };
   }, [setSidebarOpen]);
 
-  const handleSend = async () => {
-    const nextDraft = draft.trim();
+  const handleCreateRoom = () => {
+    setPendingMessage(null);
+    latestSessionIdRef.current = null;
+    setActiveSession(null);
 
-    if (!nextDraft) {
+    if (isTabletOrBelow) {
+      setSidebarOpen(false);
+    }
+  };
+
+  const handleSelectRoom = (sessionId: string) => {
+    setPendingMessage(null);
+    latestSessionIdRef.current = sessionId;
+    setActiveSession(sessionId);
+
+    if (isTabletOrBelow) {
+      setSidebarOpen(false);
+    }
+  };
+
+  const handleSend = async () => {
+    const question = draft.trim();
+
+    if (!question || askChat.isPending) {
       return;
     }
 
+    const currentSessionId = latestSessionIdRef.current;
     startTransition(() => setDraft(""));
-    await sendMessage(nextDraft);
+    setPendingMessage(createPendingUserMessage(question, currentSessionId));
+
+    try {
+      const answer = await askChat.mutateAsync({
+        sessionId: currentSessionId,
+        question,
+      });
+      const nextSessionId = answer.sessionId ?? currentSessionId;
+
+      if (nextSessionId) {
+        latestSessionIdRef.current = nextSessionId;
+        setActiveSession(nextSessionId);
+      }
+    } finally {
+      setPendingMessage(null);
+    }
   };
 
+  const composer = (
+    <AiChatComposer
+      draft={draft}
+      disabled={!draft.trim() || askChat.isPending || isPending}
+      onChangeDraft={setDraft}
+      onSubmit={() => void handleSend()}
+    />
+  );
   const contentOffsetClass = !isTabletOrBelow && sidebarOpen ? "ml-[320px]" : "";
   const composerPositionClass =
     !isTabletOrBelow && sidebarOpen
@@ -73,7 +147,7 @@ function AiChatScreen() {
         {isTabletOrBelow && sidebarOpen && (
           <button
             type="button"
-            aria-label="사이드바 배경 닫기"
+            aria-label="사이드바 닫기"
             className="fixed inset-0 z-20 bg-um-txtblack/15 xl:hidden"
             onClick={() => setSidebarOpen(false)}
           />
@@ -90,9 +164,10 @@ function AiChatScreen() {
             >
               <AiChatSidebar
                 rooms={rooms}
-                activeRoomId={activeRoomId}
-                onSelectRoom={setActiveRoom}
-                onCreateRoom={createRoom}
+                activeSessionId={activeSessionId}
+                isLoading={roomsQuery.isLoading}
+                onSelectRoom={handleSelectRoom}
+                onCreateRoom={handleCreateRoom}
                 onToggleSidebar={toggleSidebar}
               />
             </motion.div>
@@ -118,8 +193,8 @@ function AiChatScreen() {
 
             <img
               src={logoImage}
-              alt="유방주 로고"
-              className="h-16.5 w-auto object-contain"
+              alt="우망주"
+              className="h-16.5 w-auto cursor-pointer object-contain"
               onClick={() => navigate("/")}
             />
 
@@ -128,20 +203,20 @@ function AiChatScreen() {
 
           <section className="relative z-10 flex min-h-0 flex-1 flex-col overflow-hidden">
             <div className="min-h-0 flex-1 overflow-y-auto px-5 lg:px-10">
-              <AiChatConversation room={activeRoom} />
+              <AiChatConversation
+                messages={messages}
+                isLoading={messagesQuery.isLoading}
+                isNewChat={!activeSessionId}
+                hasMore={messagesQuery.hasNextPage}
+                isFetchingMore={messagesQuery.isFetchingNextPage}
+                onLoadMore={() => void messagesQuery.fetchNextPage()}
+                emptyComposer={composer}
+              />
             </div>
           </section>
         </div>
 
-        <div className={composerPositionClass}>
-          {/* <div className="pointer-events-none absolute inset-x-0 -top-14 h-16 bg-[linear-gradient(180deg,rgba(255,253,251,0)_0%,rgba(255,253,251,0.85)_100%)]" /> */}
-          <AiChatComposer
-            draft={draft}
-            disabled={!draft.trim() || isReplying || isPending}
-            onChangeDraft={setDraft}
-            onSubmit={() => void handleSend()}
-          />
-        </div>
+        {!shouldShowEmptyState && <div className={composerPositionClass}>{composer}</div>}
       </div>
     </div>
   );

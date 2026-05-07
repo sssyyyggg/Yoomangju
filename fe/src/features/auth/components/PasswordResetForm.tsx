@@ -164,7 +164,7 @@ const PasswordResetForm = ({
   };
 
   return (
-    <form onSubmit={handleSubmit} className="flex w-full flex-col gap-5">
+    <form onSubmit={handleSubmit} className="flex flex-col w-full gap-4 px-8!">
       <div className="flex flex-col gap-4">
         <FormField label="이메일" required error={errors.email}>
           <div className="flex gap-2">

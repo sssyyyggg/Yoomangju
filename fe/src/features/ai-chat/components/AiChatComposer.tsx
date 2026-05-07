@@ -14,8 +14,8 @@ function AiChatComposer({ draft, disabled, onChangeDraft, onSubmit }: AiChatComp
         <textarea
           value={draft}
           rows={1}
-          placeholder="궁금한 내용을 작성하세요..."
-          className="body2 max-h-44 min-h-18 min-w-0 flex-1 resize-none bg-transparent pt-3 text-um-txtblack placeholder:text-um-lilacAsh"
+          placeholder="어떤 전통주를 찾고 계신가요?"
+          className="body2 max-h-44 min-h-10 min-w-0 flex-1 resize-none items-center bg-transparent pt-2 text-um-txtblack placeholder:text-um-lilacAsh"
           onChange={(event) => onChangeDraft(event.target.value)}
           onKeyDown={(event) => {
             if (event.key === "Enter" && !event.shiftKey) {
@@ -29,10 +29,10 @@ function AiChatComposer({ draft, disabled, onChangeDraft, onSubmit }: AiChatComp
           type="button"
           onClick={onSubmit}
           disabled={disabled}
-          className="grid h-16 w-16 min-h-16 min-w-16 shrink-0 place-items-center self-end rounded-full bg-um-chocoBrown text-white transition hover:bg-um-camel disabled:cursor-not-allowed disabled:bg-um-gray"
-          aria-label="메시지 전송"
+          className="grid h-10 w-10 min-h-10 min-w-10 shrink-0 place-items-center self-end rounded-full bg-um-chocoBrown text-white transition hover:bg-um-camel disabled:cursor-not-allowed disabled:bg-um-gray"
+          aria-label="질문 보내기"
         >
-          <SendHorizonal className="size-7 stroke-[2.2]" />
+          <SendHorizonal className="size-6 stroke-[2.2]" />
         </button>
       </div>
     </div>

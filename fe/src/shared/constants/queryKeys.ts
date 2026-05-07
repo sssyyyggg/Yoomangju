@@ -28,8 +28,7 @@ export const QUERY_KEYS = {
     ALL: () => ["chatbot"] as const,
     ROOMS: () => ["chatbot", "rooms"] as const,
     ROOM_LIST: (userId?: number) => ["chatbot", "rooms", { userId }] as const,
-    // history: (roomId: string, params?: ChatRoomHistoryParams) =>
-    //   ["chatbot", "history", roomId, params ?? {}] as const,
+    MESSAGES: (sessionId: string) => ["chatbot", "messages", sessionId] as const,
     SUMMARY: (roomId: string) => ["chatbot", "summary", roomId] as const,
   },
 
