@@ -70,7 +70,7 @@ export type BrewingFormData = {
 /** 양조 일지 등록 요청 (POST /api/log/regist) */
 export interface BrewingLogRegistRequest {
   recipeId: number;
-  literatureId: number;
+  literatureId?: number;
   title: string;
   startDate: string;         // YYYY-MM-DD
   expectedEndDate: string;   // YYYY-MM-DD
@@ -81,7 +81,7 @@ export interface BrewingLogRegistRequest {
 /** 양조 일지 수정 요청 (PATCH /api/log/{logId}) */
 export interface BrewingLogUpdateRequest {
   recipeId: number;
-  literatureId: number;
+  literatureId?: number;
   title: string;
   startDate: string;
   expectedEndDate: string;

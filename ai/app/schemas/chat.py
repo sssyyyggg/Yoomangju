@@ -3,6 +3,7 @@ from pydantic import BaseModel, Field
 from typing import Optional, List
 
 class ChatRequest(BaseModel):
+    user_id: int | None = None
     session_id: str
     question: str
 

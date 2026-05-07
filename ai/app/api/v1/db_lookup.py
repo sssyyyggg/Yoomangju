@@ -1,4 +1,4 @@
-"""Swagger에서 MongoDB 컬렉션 데이터를 조회하는 API 모음."""
+"""Swagger에서 MongoDB 기준 데이터를 조회하는 API."""
 
 import re
 from typing import Any
@@ -13,13 +13,12 @@ from app.schemas.db_lookup import DbLookupResponse
 router = APIRouter()
 
 
-@router.get("/recipe", response_model=DbLookupResponse, summary="recipe 컬렉션 title 조회")
+@router.get("/recipe", response_model=DbLookupResponse, summary="DB 조회 - 술 레시피 조회")
 async def lookup_recipe(
-    title: str | None = Query(default=None, description="술 title 포함 검색어. null이면 전체 조회함."),
+    title: str | None = Query(default=None, description="술 title 포함 검색어. null이면 전체 조회합니다."),
     skip: int = Query(default=0, ge=0),
-    limit: int | None = Query(default=None, ge=1, le=1000, description="null이면 전체 반환함."),
+    limit: int | None = Query(default=None, ge=1, le=1000, description="null이면 전체 반환합니다."),
 ):
-    """recipe 컬렉션에서 title 포함 여부로 조회함."""
     return await _lookup_collection(
         collection_name="recipe",
         search_field="title",
@@ -29,13 +28,12 @@ async def lookup_recipe(
     )
 
 
-@router.get("/sources", response_model=DbLookupResponse, summary="sources 컬렉션 책 이름 조회")
+@router.get("/sources", response_model=DbLookupResponse, summary="DB 조회 - 문헌 목록 조회")
 async def lookup_sources(
-    name: str | None = Query(default=None, description="책 이름 포함 검색어. null이면 전체 조회함."),
+    name: str | None = Query(default=None, description="책 이름 포함 검색어. null이면 전체 조회합니다."),
     skip: int = Query(default=0, ge=0),
-    limit: int | None = Query(default=None, ge=1, le=1000, description="null이면 전체 반환함."),
+    limit: int | None = Query(default=None, ge=1, le=1000, description="null이면 전체 반환합니다."),
 ):
-    """sources 컬렉션에서 책 이름 포함 여부로 조회함."""
     return await _lookup_collection(
         collection_name="sources",
         search_field="name",
@@ -45,13 +43,12 @@ async def lookup_sources(
     )
 
 
-@router.get("/ingredients-dict", response_model=DbLookupResponse, summary="ingredients_dict 컬렉션 재료명 조회")
+@router.get("/ingredients-dict", response_model=DbLookupResponse, summary="DB 조회 - 재료명 사전 조회")
 async def lookup_ingredients_dict(
-    name: str | None = Query(default=None, description="재료명 포함 검색어. null이면 전체 조회함."),
+    name: str | None = Query(default=None, description="재료명 포함 검색어. null이면 전체 조회합니다."),
     skip: int = Query(default=0, ge=0),
-    limit: int | None = Query(default=None, ge=1, le=1000, description="null이면 전체 반환함."),
+    limit: int | None = Query(default=None, ge=1, le=1000, description="null이면 전체 반환합니다."),
 ):
-    """ingredients_dict 컬렉션에서 재료명 포함 여부로 조회함."""
     return await _lookup_collection(
         collection_name="ingredients_dict",
         search_field="name",
@@ -68,9 +65,8 @@ async def _lookup_collection(
     skip: int,
     limit: int | None,
 ) -> DbLookupResponse:
-    """컬렉션 count와 document 목록을 같이 조회함."""
     if db_client.db is None:
-        raise HTTPException(status_code=503, detail="MongoDB 연결이 비활성화됨")
+        raise HTTPException(status_code=503, detail="MongoDB 연결이 준비되지 않았습니다.")
 
     collection = db_client.db[collection_name]
     query = _contains_query(search_field, keyword)
@@ -93,14 +89,12 @@ async def _lookup_collection(
 
 
 def _contains_query(field: str, keyword: str | None) -> dict[str, Any]:
-    """검색어가 있으면 SQL like '%keyword%'와 비슷한 Mongo regex query를 만듦."""
     if keyword is None or keyword.strip() == "":
         return {}
     return {field: {"$regex": re.escape(keyword.strip()), "$options": "i"}}
 
 
 def _serialize_mongo_doc(value: Any) -> Any:
-    """ObjectId 등 JSON 변환이 안 되는 Mongo 타입을 문자열로 바꿈."""
     if isinstance(value, ObjectId):
         return str(value)
     if isinstance(value, list):
