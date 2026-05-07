@@ -98,7 +98,7 @@ const BrewingJournalPage: React.FC = () => {
   const handleCreate = (formData: BrewingFormData) => {
     registerLog({
       recipeId: formData.recipeId || 1, 
-      literatureId: formData.literatureId || 0,
+      literatureId: formData.literatureId || undefined,
       title: formData.name,
       startDate: formData.startDate,
       expectedEndDate: formData.expectedEndDate,
@@ -118,7 +118,7 @@ const BrewingJournalPage: React.FC = () => {
       logId: Number(selectedId),
       data: {
         recipeId: formData.recipeId || 1,
-        literatureId: formData.literatureId || 0,
+        literatureId: formData.literatureId || undefined,
         title: formData.name,
         startDate: formData.startDate,
         expectedEndDate: formData.expectedEndDate,
@@ -143,8 +143,8 @@ const BrewingJournalPage: React.FC = () => {
     updateLog({
       logId: Number(recordId),
       data: {
-        recipeId: 1, // 임시
-        literatureId: record.literatureId || 0,
+        recipeId: record.recipeId || 1, // 기존 레시피 ID 유지, 없으면 1
+        literatureId: record.literatureId || undefined, // 0 대신 undefined 전송
         title: record.name,
         startDate: record.startDate,
         expectedEndDate: record.expectedEndDate,
