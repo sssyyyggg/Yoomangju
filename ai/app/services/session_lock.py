@@ -1,0 +1,46 @@
+"""Redis-backed session lock helpers."""
+
+from __future__ import annotations
+
+from contextlib import asynccontextmanager
+from uuid import uuid4
+
+from app.core.redis import redis_cache
+
+
+LOCK_TTL_SECONDS = 30
+
+
+class SessionLockError(RuntimeError):
+    """Raised when a session lock cannot be acquired."""
+
+
+def _lock_key(session_id: str) -> str:
+    return f"ai:chat:session-lock:{session_id}"
+
+
+@asynccontextmanager
+async def session_lock(session_id: str, ttl_seconds: int = LOCK_TTL_SECONDS):
+    if not redis_cache.client:
+        raise RuntimeError("Redis is not connected.")
+
+    key = _lock_key(session_id)
+    token = str(uuid4())
+    acquired = await redis_cache.client.set(key, token, ex=ttl_seconds, nx=True)
+    if not acquired:
+        raise SessionLockError(f"Session is already processing: {session_id}")
+
+    try:
+        yield
+    finally:
+        await redis_cache.client.eval(
+            """
+            if redis.call("get", KEYS[1]) == ARGV[1] then
+                return redis.call("del", KEYS[1])
+            end
+            return 0
+            """,
+            1,
+            key,
+            token,
+        )

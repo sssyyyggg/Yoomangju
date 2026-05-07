@@ -227,6 +227,9 @@ class SoolMasterEngine:
             "refined_query": refined_query,
             "is_followup": context.is_contextual,
             "context_type": context.context_type,
+            "followup_reason": self._followup_reason(context, session),
+            "route_question": routing_question,
+            "search_question": search_question,
             "reference_recipe_ids": self._reference_recipe_ids(context, docs),
             "target_recipe_id": context.target_recipe_id,
             "docs": self.rag_engine.docs_to_payload(docs) if self.rag_engine else [],
@@ -257,6 +260,18 @@ class SoolMasterEngine:
             intent=intent,
             query=query,
         )
+
+    @staticmethod
+    def _followup_reason(context: ContextResolution, session: SoolChatSession) -> str:
+        if context.context_type == ContextType.SELECTION:
+            return "WAITING_FOR_SELECTION"
+        if context.context_type == ContextType.RESULT_LIST and context.is_contextual:
+            return "LAST_RESULTS_SCOPE"
+        if context.context_type == ContextType.RECIPE and context.is_contextual and session.current_recipe_id:
+            return "CURRENT_RECIPE_CONTEXT"
+        if context.context_type == ContextType.RECIPE and not context.is_contextual and context.target_recipe_id:
+            return "EXPLICIT_RECIPE_IN_QUESTION"
+        return "NONE"
 
     @staticmethod
     def _reference_recipe_ids(context: ContextResolution, docs: list) -> list[str]:
