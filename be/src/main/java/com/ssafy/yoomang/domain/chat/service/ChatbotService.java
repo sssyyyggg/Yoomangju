@@ -38,24 +38,24 @@ public class ChatbotService {
     // 빈 등록된 RestTemplate이 있다면 생성자 주입을 받는 것이 더 좋지만, 현재 구조 유지
     private final RestTemplate restTemplate = new RestTemplate();
 
-    // 🌟 [추가된 기능 1] 채팅방 생성 (MySQL 전용)
-    @Transactional
-    public String createSession(Long userId) {
-        User user = userRepository.findById(userId)
-                .orElseThrow(() -> new IllegalArgumentException("사용자를 찾을 수 없습니다."));
+    // 채팅방 생성 (MySQL 전용) -> 첫 채팅시 채팅방 생성이기에 사용하지 않음
+//    @Transactional
+//    public String createSession(Long userId) {
+//        User user = userRepository.findById(userId)
+//                .orElseThrow(() -> new IllegalArgumentException("사용자를 찾을 수 없습니다."));
+//
+//        ChatSession newSession = ChatSession.builder()
+//                .sessionId(UUID.randomUUID().toString())
+//                .user(user)
+//                .title("새로운 대화")
+//                .lastMessagePreview("대화를 시작해보세요.")
+//                .build();
+//
+//        chatSessionRepository.save(newSession);
+//        return newSession.getSessionId();
+//    }
 
-        ChatSession newSession = ChatSession.builder()
-                .sessionId(UUID.randomUUID().toString())
-                .user(user)
-                .title("새로운 대화")
-                .lastMessagePreview("대화를 시작해보세요.")
-                .build();
-
-        chatSessionRepository.save(newSession);
-        return newSession.getSessionId();
-    }
-
-    // 🌟 [추가된 기능 2] 채팅방 목록 조회 (MySQL 전용)
+    // 채팅방 목록 조회 (MySQL 전용)
     @Transactional(readOnly = true)
     public List<ChatSessionListResponseDto> getSessionList(Long userId) {
         // TODO: 향후 레포지토리에 findByUser_IdOrderByUpdatedAtDesc 쿼리 메서드 추가 권장
@@ -70,7 +70,7 @@ public class ChatbotService {
         ).collect(Collectors.toList());
     }
 
-    // 🌟 [추가된 기능 3] 무한 스크롤 커서 페이징 조회 (MongoDB 전용)
+    // 무한 스크롤 커서 페이징 조회 (MongoDB 전용)
     @Transactional(readOnly = true)
     public List<ChatMessageResponseDto> getMessages(String sessionId, String cursorId) {
         List<ChatMessage> messages;
@@ -93,8 +93,7 @@ public class ChatbotService {
         ).collect(Collectors.toList());
     }
 
-    // 🌟 [수정된 부분 3] 기존 routeAndRespond를 대체하는 핵심 메인 로직
-    // 🌟 [수정된 부분] 2번 패턴: 세션이 없으면 즉석에서 만들고, 바로 FastAPI로 전송!
+    // 2번 패턴: 세션이 없으면 즉석에서 만들고, 바로 FastAPI로 전송!
     @Transactional
     public ChatMessageResponseDto askChatbot(Long userId, ChatbotAskRequestDto request) {
         String sessionId = request.getSessionId();
@@ -132,7 +131,7 @@ public class ChatbotService {
                 .build();
         chatMessageRepository.save(userMessage);
 
-        // 3. 🚀 FastAPI 호출! (방금 생성한 sessionId가 즉시 넘어감)
+        // 3. FastAPI 호출 (방금 생성한 sessionId가 즉시 넘어감)
         FastApiChatResponseDto aiResponse = callFastApi(sessionId, userQuestion);
 
         // 4. AI 답변 몽고DB 저장
@@ -150,7 +149,7 @@ public class ChatbotService {
         chatSession.updateSessionSummary(aiResponse.getAnswer());
         chatSessionRepository.save(chatSession);
 
-        // 6. 🌟 프론트엔드에게 새로 만들어진 sessionId와 응답 내용을 반환
+        // 6. 프론트엔드에게 새로 만들어진 sessionId와 응답 내용을 반환
         return ChatMessageResponseDto.builder()
                 .sessionId(sessionId) // 프론트는 이걸 받아서 다음 질문 때 써야 함!
                 .messageId(aiMessage.getId())
@@ -161,12 +160,12 @@ public class ChatbotService {
                 .build();
     }
 
-    // 🌟 [수정된 부분 4] Map 타입 통신을 버리고, 객체(DTO) 기반의 안전한 통신으로 변경
+    // Map 타입 통신을 버리고, 객체(DTO) 기반의 안전한 통신으로 변경
     private FastApiChatResponseDto callFastApi(String sessionId, String question) {
         try {
             // Docker 환경: http://yoomang-fastapi:8000/api/ai/route
             // 로컬 테스트 환경: http://127.0.0.1:8000/api/ai/route
-            String aiServerUrl = "http://127.0.0.1:8000/api/v1/chat";
+            String aiServerUrl = "https://yoomangju.kr/ai/api/v1/chat";
 
             // Map 대신 명확한 Request DTO 사용
             FastApiChatRequestDto requestDto = new FastApiChatRequestDto(sessionId, question);

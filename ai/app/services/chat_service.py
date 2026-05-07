@@ -6,6 +6,7 @@ from app.ai.sool_pipeline.engine import get_engine_async
 from app.ai.sool_pipeline.session import SoolChatSession
 from app.core.redis import redis_cache
 from app.schemas.chat import ChatRequest, ChatResponse
+from app.services.chat_persistence import persist_chat_turn
 
 
 SESSION_TTL_SECONDS = 60 * 60 * 24
@@ -44,6 +45,19 @@ async def get_chat_response(request: ChatRequest) -> ChatResponse:
     session = await _load_session(request.session_id)
     result = engine.handle_request(session, request.question, run_llm=True)
     await _save_session(request.session_id, session)
+    await persist_chat_turn(
+        session_id=request.session_id,
+        user_id=request.user_id,
+        question=request.question,
+        answer=result.answer,
+        answer_type=result.answer_type,
+        llm_generated=result.llm_generated,
+        intent=result.route.intent,
+        is_followup=(result.retrieval or {}).get("is_followup", False),
+        reference_recipe_ids=(result.retrieval or {}).get("reference_recipe_ids", []),
+        retrieval=result.retrieval,
+        timings=result.timings,
+    )
     return ChatResponse(
         question=request.question,
         answer=result.answer,

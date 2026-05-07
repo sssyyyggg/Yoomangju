@@ -55,3 +55,9 @@ logging:
 jwt:
   secret: ${JWT_SECRET_KEY}
   expiration: 7200000  # 2시간 (ms)
+
+ai:
+  openai:
+    api-key: ${OPENAI_API_KEY}
+    base-url: ${OPENAI_BASE_URL}
+    chat-model: ${OPENAI_CHAT_MODEL}
