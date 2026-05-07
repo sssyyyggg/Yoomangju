@@ -83,7 +83,7 @@ services:
     profiles: [ "dev" ]
 
   yoomang-fastapi:
-    build: ai
+    image: jylee102/yoomang-ai:latest
     container_name: yoomang-fastapi
     ports:
       - "8000:8000"
@@ -94,13 +94,15 @@ services:
       - yoomang-redis
     networks:
       - yoomang-net
+    volumes:
+      - yoomang-fastapi-data:/app/data
     healthcheck:
       test: [ "CMD", "curl", "-f", "http://localhost:8000/health" ]
       interval: 10s
       retries: 5
 
   yoomang-backend:
-    build: be
+    image: jylee102/yoomang-be:latest
     container_name: yoomang_backend
     ports:
       - "8080:8080"
@@ -122,7 +124,7 @@ services:
   #      - yoomang-net
 
   nginx:
-    build: fe
+    image: jylee102/yoomang-fe:latest
     container_name: yoomang_nginx
     ports:
       - "80:80"

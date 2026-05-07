@@ -1,4 +1,3 @@
-"""Follow-up and session-context handling for the sool pipeline."""
 
 import re
 from collections.abc import Callable
@@ -12,6 +11,16 @@ class ContextResolver:
         self.recipes = recipes
         self.recipe_titles = recipe_titles
         self.sources = sources
+        
+        #타이틀 캐싱
+        self._clean_titles = {
+            title: re.sub(r"\(.*?\)", "", title).strip() 
+            for title in self.recipe_titles if title
+        }
+        self._clean_sources = {
+            source: re.sub(r"\(.*?\)", "", source).strip() 
+            for source in self.sources if source
+        }
 
     def resolve_context(self, question: str, session: SoolChatSession) -> ContextResolution:
         explicit_titles = self.find_titles_in_question(question)
@@ -204,10 +213,10 @@ class ContextResolver:
         return sources
 
     def find_titles_in_question(self, question: str) -> list[str]:
-        return self._find_matches(question, self.recipe_titles)
+        return self._find_matches_fast(question, self.recipe_titles, self._clean_titles)
 
     def find_sources_in_question(self, question: str) -> list[str]:
-        return self._find_matches(question, self.sources)
+        return self._find_matches_fast(question, self.sources, self._clean_sources)
 
     def find_recipe_by_title(self, title: str, sources: list[str] | None = None) -> dict | None:
         matches = [item for item in self.recipes if item.get("title") == title]
@@ -293,20 +302,20 @@ class ContextResolver:
         return SoolIntent.RECIPE_DETAIL
 
     @staticmethod
-    def _find_matches(query: str, candidates: list[str]) -> list[str]:
+    def _find_matches_fast(query: str, original_list: list[str], clean_map: dict[str, str]) -> list[str]:
         found = []
-        for value in candidates:
-            base = re.sub(r"\(.*?\)", "", value).strip()
+        for value in original_list:
+            base = clean_map.get(value, "")
             if base and base in query and value not in found:
                 found.append(value)
 
         filtered = []
         for value in found:
-            base = re.sub(r"\(.*?\)", "", value).strip()
+            base = clean_map.get(value, "")
             is_sub = any(
                 value != other
-                and base in re.sub(r"\(.*?\)", "", other).strip()
-                and len(base) < len(re.sub(r"\(.*?\)", "", other).strip())
+                and base in clean_map.get(other, "")
+                and len(base) < len(clean_map.get(other, ""))
                 for other in found
             )
             if not is_sub:
