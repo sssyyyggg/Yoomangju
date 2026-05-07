@@ -7,6 +7,7 @@ import org.springframework.data.mongodb.core.mapping.Field;
 import java.util.List; // 🌟 추가
 
 @Getter
+@Setter
 @Document(collection = "recipes")
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class MongoRecipe {
@@ -15,6 +16,8 @@ public class MongoRecipe {
 
     @Field("recipe_id")
     private String mappingKey;
+
+    private String title;
 
     @Field("raw_text.trs_text")
     private String trsText;
@@ -29,6 +32,7 @@ public class MongoRecipe {
     private List<SimilarRecipe> similarRecipes;
 
     @Getter
+    @Setter
     @NoArgsConstructor(access = AccessLevel.PROTECTED)
     public static class SimilarRecipe {
         @Field("target_id")
@@ -45,4 +49,53 @@ public class MongoRecipe {
         @Field("missing_items")
         private List<String> missingItems;
     }
+
+    // ==========================================
+    // 🌟 원본 레시피 배합비 계산을 위한 Process 매핑
+    // ==========================================
+    private List<ProcessStep> process;
+
+    @Getter
+    @Setter
+    @NoArgsConstructor(access = AccessLevel.PROTECTED)
+    public static class ProcessStep {
+        @Field("step_no")
+        private Integer stepNo;
+
+        private String stage;
+
+        private List<String> actions;
+
+        // 🌟 여기가 핵심! 레시피 단계별 재료 목록
+        private List<IngredientDetail> ingredients;
+
+        @Field("day_no")
+        private Integer dayNo;
+    }
+
+    @Getter
+    @Setter
+    @NoArgsConstructor(access = AccessLevel.PROTECTED)
+    public static class IngredientDetail {
+        private String name;
+        private Double amount; // JSON의 15000, 9000 같은 숫자가 여기에 담깁니다.
+        private String unit;   // "g", "ml" 등
+        private String form;   // "가루누룩" 등
+    }
+
+    // ... 기존 코드들 ...
+
+    // 파이썬 스크립트로 추가한 시뮬레이션 메타데이터 3종 세트 추가
+    @Field("isSimulatable")
+    private Boolean isSimulatable;
+
+    @Field("isWaterInferred")
+    private Boolean isWaterInferred;
+
+    @Field("inferredWaterAmount")
+    private Double inferredWaterAmount;
+
+    // 원본 레시피의 재료 목록을 가져오기 위한 필드 추가
+    @Field("search_meta.ingredient_names")
+    private List<String> ingredientNames;
 }

@@ -37,7 +37,7 @@ public class ChatbotController {
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "목록 조회 성공")
     })
     public ApiResponse<List<ChatSessionListResponseDto>> getSessionList(
-            @Parameter(hidden = true) @AuthenticationPrincipal Long userId // 🌟 프론트에서 안 보이게 숨김 처리
+            @Parameter(hidden = true) @AuthenticationPrincipal Long userId //  프론트에서 안 보이게 숨김 처리
     ) {
         return ApiResponse.success(chatbotService.getSessionList(userId));
     }
@@ -49,7 +49,7 @@ public class ChatbotController {
             summary = "채팅 기록 조회 (무한 스크롤)",
             description = "특정 채팅방 내부에 진입했을 때 대화 내역을 불러옵니다.<br>" +
                     "무한 스크롤을 위해 가장 상단에 있는 **마지막 메시지의 ID**를 `cursorId`로 넘겨주세요.<br>" +
-                    "👉 *처음 방에 입장했을 때는 `cursorId`를 비워두시면 가장 최근 20개의 메시지를 불러옵니다.*"
+                    " *처음 방에 입장했을 때는 `cursorId`를 비워두시면 가장 최근 20개의 메시지를 불러옵니다.*"
     )
     public ApiResponse<List<ChatMessageResponseDto>> getMessages(
             @Parameter(description = "조회할 채팅방의 고유 ID (UUID)", required = true)
@@ -63,12 +63,12 @@ public class ChatbotController {
 
 
     // 4. 질문 전송 (첫 질문 시 자동 생성)
-    @PostMapping("/ask") // 🌟 {sessionId} 제거!
+    @PostMapping("/ask") // {sessionId} 제거
     @Operation(
             summary = "AI 챗봇에게 질문 전송 (첫 질문 시 채팅방 자동 생성)",
             description = "사용자가 입력한 질문을 AI 서버(FastAPI)로 전송합니다.<br>" +
-                    "👉 **첫 질문일 경우:** `sessionId`를 생략하거나 `null`로 보내면 자동으로 채팅방이 생성되어 응답에 새 `sessionId`가 포함되어 돌아옵니다.<br>" +
-                    "👉 **이후 질문일 경우:** 응답으로 받았던 `sessionId`를 요청 본문(body)에 넣어서 보내주세요."
+                    " **첫 질문일 경우:** `sessionId`를 생략하거나 `null`로 보내면 자동으로 채팅방이 생성되어 응답에 새 `sessionId`가 포함되어 돌아옵니다.<br>" +
+                    " **이후 질문일 경우:** 응답으로 받았던 `sessionId`를 요청 본문(body)에 넣어서 보내주세요."
     )
     public ApiResponse<ChatMessageResponseDto> askChatbot(
             @Parameter(hidden = true) @AuthenticationPrincipal Long userId,
