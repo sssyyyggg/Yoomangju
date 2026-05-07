@@ -94,6 +94,8 @@ services:
       - yoomang-redis
     networks:
       - yoomang-net
+    volumes:
+      - yoomang-fastapi-data:/app/data
     healthcheck:
       test: [ "CMD", "curl", "-f", "http://localhost:8000/health" ]
       interval: 10s
