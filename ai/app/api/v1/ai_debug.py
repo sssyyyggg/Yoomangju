@@ -5,160 +5,44 @@ import time
 from dataclasses import asdict
 from pathlib import Path
 
-from fastapi import APIRouter
+from bson import ObjectId
+from fastapi import APIRouter, Query
 
 from app.ai.sool_pipeline.engine import get_engine_async
 from app.ai.sool_pipeline.session import SoolChatSession
-from app.ai.sool_pipeline.template_answer import TemplateAnswerService
 from app.ai.sool_pipeline.types import RouteResult, SoolIntent
 from app.core.config import AI_DIR, resolve_ai_path
 from app.core.redis import redis_cache
 from app.schemas.ai_debug import (
-    DebugAnswerState,
     DebugBatchItemResult,
     DebugBatchRequest,
     DebugBatchResponse,
+    DebugChatLogItem,
+    DebugChatLogListResponse,
     DebugFullPipelineDebug,
     DebugFullPipelineRequest,
     DebugFullPipelineResponse,
     DebugQuestionItem,
-    DebugPipelineState,
     DebugRetrievalDoc,
     DebugRetrievalState,
     DebugRouteState,
-    DebugStageRequest,
-    DebugStageResponse,
     DebugTimingItem,
     DebugTokenUsage,
 )
+from app.core.database import db_client
+from app.services.chat_persistence import persist_chat_turn
 
 
 router = APIRouter()
 SESSION_TTL_SECONDS = 60 * 60 * 24
 
 
-@router.post("/rule-route", response_model=DebugStageResponse)
-async def rule_route(request: DebugStageRequest):
-    state = _state_from_request(request)
-    question = _question_from_state(state)
-    try:
-        engine = await get_engine_async()
-        start = time.perf_counter()
-        route = engine.rule_route(question)
-        elapsed_ms = _elapsed_ms(start)
-        state.route = _route_state(route, elapsed_ms)
-        state.timings["rule_route_ms"] = elapsed_ms
-        return DebugStageResponse(ok=True, stage="rule-route", state=state)
-    except Exception as exc:
-        return DebugStageResponse(ok=False, stage="rule-route", state=state, error=str(exc))
-
-
-@router.post("/semantic-route", response_model=DebugStageResponse)
-async def semantic_route(request: DebugStageRequest):
-    state = _state_from_request(request)
-    question = _question_from_state(state)
-    try:
-        engine = await get_engine_async()
-        start = time.perf_counter()
-        route = engine.semantic_route(question)
-        elapsed_ms = _elapsed_ms(start)
-        state.semantic_route = _route_state(route, elapsed_ms)
-        state.timings["semantic_route_ms"] = elapsed_ms
-        return DebugStageResponse(ok=True, stage="semantic-route", state=state)
-    except Exception as exc:
-        return DebugStageResponse(ok=False, stage="semantic-route", state=state, error=str(exc))
-
-
-@router.post("/retrieve", response_model=DebugStageResponse)
-async def retrieve(request: DebugStageRequest):
-    state = _state_from_request(request)
-    question = _question_from_state(state)
-    try:
-        engine = await get_engine_async()
-        route = _effective_route(state)
-        start = time.perf_counter()
-        refined_query, docs = engine.retrieve(question, route)
-        elapsed_ms = _elapsed_ms(start)
-        state.retrieval = DebugRetrievalState(
-            refined_query=refined_query,
-            docs=[DebugRetrievalDoc(**doc) for doc in engine.rag_engine.docs_to_payload(docs)],
-            elapsed_ms=elapsed_ms,
-        )
-        state.timings["retrieve_ms"] = elapsed_ms
-        return DebugStageResponse(ok=True, stage="retrieve", state=state)
-    except Exception as exc:
-        return DebugStageResponse(ok=False, stage="retrieve", state=state, error=str(exc))
-
-
-@router.post("/template-answer", response_model=DebugStageResponse)
-async def template_answer(request: DebugStageRequest):
-    state = _state_from_request(request)
-    question = _question_from_state(state)
-    try:
-        route = _effective_route(state)
-        retrieval = state.retrieval
-        if retrieval is None:
-            engine = await get_engine_async()
-            refined_query, docs = engine.retrieve(question, route)
-            retrieval = DebugRetrievalState(
-                refined_query=refined_query,
-                docs=[DebugRetrievalDoc(**doc) for doc in engine.rag_engine.docs_to_payload(docs)],
-            )
-            state.retrieval = retrieval
-
-        docs = [_doc_from_payload(doc) for doc in retrieval.docs]
-        template_service = TemplateAnswerService()
-        start = time.perf_counter()
-        answer = template_service.try_template_answer(retrieval.refined_query, docs, route.intent)
-        if answer is None:
-            answer = template_service.fallback_answer(docs, route.intent)
-        elapsed_ms = _elapsed_ms(start)
-        state.answer = DebugAnswerState(
-            answer=answer.answer,
-            answer_type=answer.answer_type,
-            llm_called=answer.llm_called,
-            token_usage=_token_usage_state(answer.token_usage),
-            evidence=answer.evidence,
-            elapsed_ms=elapsed_ms,
-        )
-        state.timings["answer_ms"] = elapsed_ms
-        return DebugStageResponse(ok=True, stage="template-answer", state=state)
-    except Exception as exc:
-        return DebugStageResponse(ok=False, stage="template-answer", state=state, error=str(exc))
-
-
-@router.post("/pipeline", response_model=DebugStageResponse)
-async def pipeline(request: DebugStageRequest):
-    state = _state_from_request(request)
-    question = _question_from_state(state)
-    try:
-        engine = await get_engine_async()
-        result = engine.handle_request(SoolChatSession(), question, run_llm=request.run_llm)
-        state.route = _route_state(result.route, result.timings.get("route_ms"))
-        if result.retrieval:
-            state.retrieval = DebugRetrievalState(
-                refined_query=result.retrieval.get("refined_query", question),
-                is_followup=result.retrieval.get("is_followup", False),
-                context_type=result.retrieval.get("context_type"),
-                reference_recipe_ids=result.retrieval.get("reference_recipe_ids", []),
-                target_recipe_id=result.retrieval.get("target_recipe_id"),
-                docs=[DebugRetrievalDoc(**doc) for doc in result.retrieval.get("docs", [])],
-                elapsed_ms=result.timings.get("retrieve_ms"),
-            )
-        state.answer = DebugAnswerState(
-            answer=result.answer,
-            answer_type=result.answer_type,
-            llm_called=result.llm_generated,
-            token_usage=_token_usage_state(result.token_usage),
-            elapsed_ms=result.timings.get("answer_ms"),
-        )
-        state.timings.update(result.timings)
-        return DebugStageResponse(ok=True, stage="pipeline", state=state)
-    except Exception as exc:
-        return DebugStageResponse(ok=False, stage="pipeline", state=state, error=str(exc))
-
-
-@router.post("/full-pipeline", response_model=DebugFullPipelineResponse)
+@router.post(
+    "/full-pipeline",
+    response_model=DebugFullPipelineResponse,
+    summary="Chatbot 디버깅용 전체 파이프라인 실행",
+    description="세션 로드, 컨텍스트 판별, 라우팅, RAG, 답변 생성, 저장까지 한 번에 확인합니다.",
+)
 async def full_pipeline(request: DebugFullPipelineRequest):
     total_start = time.perf_counter()
     timings: list[DebugTimingItem] = []
@@ -200,6 +84,21 @@ async def full_pipeline(request: DebugFullPipelineRequest):
             t5 = time.perf_counter()
             await _save_session(request.session_id, session)
             timings.append(DebugTimingItem(stage="save_session", ms=_elapsed_ms(t5)))
+            t6 = time.perf_counter()
+            await persist_chat_turn(
+                session_id=request.session_id,
+                user_id=request.user_id,
+                question=request.question,
+                answer=result.answer,
+                answer_type=result.answer_type,
+                llm_generated=result.llm_generated,
+                intent=result.route.intent,
+                is_followup=(result.retrieval or {}).get("is_followup", False),
+                reference_recipe_ids=(result.retrieval or {}).get("reference_recipe_ids", []),
+                retrieval=result.retrieval,
+                timings=result.timings,
+            )
+            timings.append(DebugTimingItem(stage="persist_chat", ms=_elapsed_ms(t6)))
 
         timings.extend(_pipeline_timing_items(result.timings))
         timings.append(DebugTimingItem(stage="total", ms=_elapsed_ms(total_start)))
@@ -258,7 +157,12 @@ async def full_pipeline(request: DebugFullPipelineRequest):
         )
 
 
-@router.post("/batch", response_model=DebugBatchResponse)
+@router.post(
+    "/batch",
+    response_model=DebugBatchResponse,
+    summary="Chatbot 디버깅용 질문 배치 테스트",
+    description="여러 질문을 한 번에 실행해서 intent 예측, LLM 호출 여부, 응답 타입, 소요 시간을 확인합니다.",
+)
 async def batch(request: DebugBatchRequest):
     try:
         questions = _load_questions(request)
@@ -313,38 +217,84 @@ async def batch(request: DebugBatchRequest):
         return DebugBatchResponse(ok=False, total=0, evaluated=0, results=[], error=str(exc))
 
 
-def _state_from_request(request: DebugStageRequest) -> DebugPipelineState:
-    if request.state:
-        state = request.state
-    else:
-        state = DebugPipelineState()
-    if request.question:
-        state.question = request.question
-    if request.session_id:
-        state.session_id = request.session_id
-    return state
+@router.get(
+    "/chat-logs/users/{user_id}",
+    response_model=DebugChatLogListResponse,
+    summary="Chatbot 디버깅용 유저별 채팅 목록 조회",
+    description="ai_logs 기준으로 특정 유저의 질문/답변, AI 로그, 소요 시간, LLM 호출 여부, intent, follow-up 여부를 조회합니다.",
+)
+async def get_chat_logs_by_user(
+    user_id: int,
+    skip: int = Query(default=0, ge=0, description="건너뛸 로그 수"),
+    limit: int = Query(default=50, ge=1, le=500, description="조회할 최대 로그 수"),
+):
+    return await _get_chat_logs({"user_id": user_id}, skip=skip, limit=limit)
 
 
-def _question_from_state(state: DebugPipelineState) -> str:
-    if not state.question:
-        raise ValueError("question is required either at top level or in state.question")
-    return state.question
+@router.get(
+    "/chat-logs/sessions/{session_id}",
+    response_model=DebugChatLogListResponse,
+    summary="Chatbot 디버깅용 세션별 채팅 목록 조회",
+    description="ai_logs 기준으로 특정 세션의 질문/답변, AI 로그, 소요 시간, LLM 호출 여부, intent, follow-up 여부를 조회합니다.",
+)
+async def get_chat_logs_by_session(
+    session_id: str,
+    skip: int = Query(default=0, ge=0, description="건너뛸 로그 수"),
+    limit: int = Query(default=50, ge=1, le=500, description="조회할 최대 로그 수"),
+):
+    return await _get_chat_logs({"session_id": session_id}, skip=skip, limit=limit)
 
 
-def _effective_route(state: DebugPipelineState) -> RouteResult:
-    base = state.route
-    semantic = state.semantic_route
-    chosen = semantic if semantic and semantic.intent != SoolIntent.UNKNOWN else base
-    if chosen is None:
-        raise ValueError("route state is required. Call /rule-route or /semantic-route first.")
-    return RouteResult(
-        intent=chosen.intent,
-        confidence=chosen.confidence,
-        target_title=chosen.target_title or (base.target_title if base else None),
-        target_source=chosen.target_source or (base.target_source if base else None),
-        found_titles=chosen.found_titles or (base.found_titles if base else []),
-        found_sources=chosen.found_sources or (base.found_sources if base else []),
+async def _get_chat_logs(query: dict, skip: int, limit: int) -> DebugChatLogListResponse:
+    if db_client.db is None:
+        return DebugChatLogListResponse(
+            ok=False,
+            count=0,
+            skip=skip,
+            limit=limit,
+            error="MongoDB 연결이 준비되지 않았습니다.",
+        )
+
+    collection = db_client.db["ai_logs"]
+    count = await collection.count_documents(query)
+    cursor = collection.find(query).sort("created_at", -1).skip(skip).limit(limit)
+    logs = [_chat_log_item(_serialize_mongo_doc(doc)) async for doc in cursor]
+    return DebugChatLogListResponse(ok=True, count=count, skip=skip, limit=limit, data=logs)
+
+
+def _chat_log_item(doc: dict) -> DebugChatLogItem:
+    ai_metadata = doc.get("ai_metadata") or {}
+    timings = ai_metadata.get("timings") or {}
+    total_ms = timings.get("total_ms")
+    if total_ms is None:
+        total_ms = sum(value for value in timings.values() if isinstance(value, (int, float)))
+
+    return DebugChatLogItem(
+        session_id=doc.get("session_id"),
+        user_id=doc.get("user_id"),
+        question=doc.get("question"),
+        answer=doc.get("answer"),
+        ai_logs={
+            "log_id": doc.get("log_id"),
+            "retrieval": doc.get("retrieval"),
+            "ai_metadata": ai_metadata,
+        },
+        total_sec=round(total_ms / 1000, 3) if isinstance(total_ms, (int, float)) else None,
+        llm_called=bool(ai_metadata.get("llm_generated", False)),
+        intent_type=ai_metadata.get("intent"),
+        is_followup=bool(ai_metadata.get("is_followup", False)),
+        created_at=doc.get("created_at"),
     )
+
+
+def _serialize_mongo_doc(value):
+    if isinstance(value, ObjectId):
+        return str(value)
+    if isinstance(value, list):
+        return [_serialize_mongo_doc(item) for item in value]
+    if isinstance(value, dict):
+        return {key: _serialize_mongo_doc(item) for key, item in value.items()}
+    return value
 
 
 def _route_state(route: RouteResult, elapsed_ms: float | None = None) -> DebugRouteState:
@@ -416,20 +366,6 @@ async def _save_session(session_id: str, session: SoolChatSession):
         json.dumps(session.to_dict(), ensure_ascii=False),
         ex=SESSION_TTL_SECONDS,
     )
-
-
-class _PayloadDoc:
-    def __init__(self, payload: DebugRetrievalDoc):
-        self.metadata = payload.metadata or {}
-        for key in ["title", "source", "section", "chunk_type", "recipe_id", "rerank_score"]:
-            value = getattr(payload, key)
-            if value is not None:
-                self.metadata[key] = value
-        self.page_content = payload.content_preview or ""
-
-
-def _doc_from_payload(payload: DebugRetrievalDoc):
-    return _PayloadDoc(payload)
 
 
 def _load_questions(request: DebugBatchRequest):
