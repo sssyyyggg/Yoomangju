@@ -253,7 +253,7 @@ class ContextResolver:
         markers = [
             "이거", "그거", "얘", "이 술", "그 술", "이 레시피", "그 레시피",
             "여기", "해당", "앞에서", "방금", "재료", "과정", "방법", "출처",
-            "얼마나", "비율", "도수", "발효", "숙성",
+            "얼마나", "비율", "도수", "발효", "숙성", "이 책", "그 책", "저 책", "이 문헌", "그 문헌", "저 문헌"
         ]
         return any(marker in q for marker in markers) or len(q) <= 18
 
@@ -261,7 +261,7 @@ class ContextResolver:
         if not session.current_recipe_id:
             return False
         q = question.strip()
-        markers = ["이거", "그거", "얘", "이 술", "그 술", "이 레시피", "그 레시피", "해당", "방금"]
+        markers = ["이거", "그거", "얘", "이 술", "그 술", "이 레시피", "그 레시피", "해당", "방금", "이 책", "그 책", "저 책", "이 문헌", "그 문헌", "저 문헌"]
         return any(marker in q for marker in markers)
 
     def _looks_like_result_scope_question(self, question: str, session: SoolChatSession) -> bool:
