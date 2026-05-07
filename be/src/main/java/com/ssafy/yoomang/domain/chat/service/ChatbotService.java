@@ -1,22 +1,25 @@
 package com.ssafy.yoomang.domain.chat.service;
 
 // 🌟 [수정된 부분 1] 새롭게 분리한 Request / Response DTO 임포트
+
 import com.ssafy.yoomang.domain.chat.dto.request.ChatbotAskRequestDto;
 import com.ssafy.yoomang.domain.chat.dto.request.FastApiChatRequestDto;
 import com.ssafy.yoomang.domain.chat.dto.response.ChatMessageResponseDto;
 import com.ssafy.yoomang.domain.chat.dto.response.ChatSessionListResponseDto;
+import com.ssafy.yoomang.domain.chat.dto.response.FastApiApiResponse;
 import com.ssafy.yoomang.domain.chat.dto.response.FastApiChatResponseDto;
-
 import com.ssafy.yoomang.domain.chat.entity.ChatSession;
 import com.ssafy.yoomang.domain.chat.entity.mongo.ChatMessage;
 import com.ssafy.yoomang.domain.chat.repository.ChatSessionRepository;
-
-// 🌟 [수정된 부분 2] ChatHistoryRepository 대신 ChatMessageRepository 사용
 import com.ssafy.yoomang.domain.chat.repository.mongo.ChatMessageRepository;
 import com.ssafy.yoomang.domain.user.entity.User;
 import com.ssafy.yoomang.domain.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.client.RestTemplate;
@@ -162,20 +165,40 @@ public class ChatbotService {
 
     // Map 타입 통신을 버리고, 객체(DTO) 기반의 안전한 통신으로 변경
     private FastApiChatResponseDto callFastApi(String sessionId, String question) {
+        String aiServerUrl = "https://yoomangju.kr/ai/api/v1/chat";
+        FastApiChatRequestDto requestDto = new FastApiChatRequestDto(sessionId, question);
+
         try {
-            // Docker 환경: http://yoomang-fastapi:8000/api/ai/route
-            // 로컬 테스트 환경: http://127.0.0.1:8000/api/ai/route
-            String aiServerUrl = "https://yoomangju.kr/ai/api/v1/chat";
+            // FastAPI의 공통 규격인 FastApiApiResponse 타입으로 먼저 받습니다.
+            // 성공 시 data 안에 FastApiChatResponseDto 가 들어있게 됩니다.
+            var responseType = new ParameterizedTypeReference<FastApiApiResponse<FastApiChatResponseDto>>() {};
 
-            // Map 대신 명확한 Request DTO 사용
-            FastApiChatRequestDto requestDto = new FastApiChatRequestDto(sessionId, question);
+            ResponseEntity<FastApiApiResponse<FastApiChatResponseDto>> responseEntity =
+                    restTemplate.exchange(
+                            aiServerUrl,
+                            HttpMethod.POST,
+                            new HttpEntity<>(requestDto),
+                            responseType
+                    );
 
-            // Map 대신 명확한 Response DTO로 파싱
-            return restTemplate.postForObject(aiServerUrl, requestDto, FastApiChatResponseDto.class);
+            FastApiApiResponse<FastApiChatResponseDto> body = responseEntity.getBody();
+
+            // 🌟 성공/실패 여부를 body.success()로 아주 우아하게 판별!
+            if (body != null && body.success() && body.data() != null) {
+                return body.data(); // 성공했으니 데이터만 쏙 빼서 리턴
+            } else {
+                // success가 false로 왔을 경우 (에러 처리)
+                String errorMsg = body != null && body.error() != null
+                        ? body.error().message()
+                        : "원인을 알 수 없는 에러가 발생했습니다.";
+                log.warn("FastAPI 내부 에러 응답: {}", errorMsg);
+                return new FastApiChatResponseDto("AI 서버 안내: " + errorMsg, null);
+            }
 
         } catch (Exception e) {
-            log.error("AI 서버(FastAPI) 통신 중 오류 발생: ", e);
-            throw new RuntimeException("AI 챗봇 서버와 통신할 수 없습니다. 잠시 후 다시 시도해주세요.");
+            // 네트워크 단절 등 아예 통신 자체가 터졌을 때
+            log.error("AI 서버 통신 치명적 오류: ", e);
+            return new FastApiChatResponseDto("현재 AI 서버에 연결할 수 없습니다.", null);
         }
     }
 }
