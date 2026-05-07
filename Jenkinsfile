@@ -46,7 +46,9 @@ pipeline {
                     ssh -o StrictHostKeyChecking=no ubuntu@3.34.131.12 "
                         cd ~/S14P31S102 &&
                         docker compose --profile prod pull &&
-                        docker compose --profile prod up -d --force-recreate
+                        docker compose --profile prod up -d --force-recreate &&
+
+                        docker image prune -f
                     "
                     '''
                 }
