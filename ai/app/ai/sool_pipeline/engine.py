@@ -88,16 +88,45 @@ class SoolMasterEngine:
         question: str,
         route: RouteResult | None = None,
         session: SoolChatSession | None = None,
+        context: "ContextResolution | None" = None,
     ) -> tuple[str, list]:
         """질문을 검색용 query로 정리하고 RAG 검색 실행함."""
         if not self.rag_engine:
             self.rag_engine = self._create_rag_engine()
         intent = route.intent if route else SoolIntent.UNKNOWN
+        
+        target_recipe_ids = set()
+        if context and context.target_recipe_id:
+            target_recipe_ids.add(context.target_recipe_id)
+            
+        found_titles = route.found_titles if route else None
+        found_sources = route.found_sources if route else None
+        
+        if found_titles or found_sources:
+            for recipe in self.raw_data:
+                r_id = recipe.get("recipe_id")
+                if not r_id: continue
+                
+                r_title = recipe.get("title")
+                r_source = recipe.get("source") or recipe.get("book_name")
+                
+                t_match = bool(found_titles) and (r_title in found_titles)
+                s_match = bool(found_sources) and (r_source in found_sources)
+                
+                if found_titles and found_sources:
+                    if t_match and s_match: target_recipe_ids.add(r_id)
+                elif found_titles and t_match:
+                    target_recipe_ids.add(r_id)
+                elif found_sources and s_match:
+                    target_recipe_ids.add(r_id)
+                    
+        # 아무 조건도 없었다면 None, 조건이 있었는데 매칭된 게 없다면 빈 리스트 전달
+        target_ids_list = list(target_recipe_ids) if (target_recipe_ids or found_titles or found_sources or (context and context.target_recipe_id)) else None
+        
         docs = self.rag_engine.retrieve_and_rerank(
             question,
             intent=intent,
-            found_titles=route.found_titles if route else None,
-            found_sources=route.found_sources if route else None,
+            target_recipe_ids=target_ids_list,
         )
         return question, docs
 
@@ -199,7 +228,7 @@ class SoolMasterEngine:
         search_question = context.search_question or routing_question
 
         t1 = time.perf_counter()
-        refined_query, docs = self.retrieve(search_question, route, session=None)
+        refined_query, docs = self.retrieve(search_question, route, session=None, context=context)
         refined_query, docs = self.context_resolver.realign_context_docs(
             refined_query=refined_query,
             docs=docs,

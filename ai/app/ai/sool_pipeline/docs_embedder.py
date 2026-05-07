@@ -2,8 +2,6 @@ import os
 import json
 import pickle
 import hashlib
-import time
-from typing import List
 import sys
 
 from tqdm import tqdm

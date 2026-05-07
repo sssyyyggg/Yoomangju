@@ -23,11 +23,14 @@ class ContextResolver:
         }
 
     def resolve_context(self, question: str, session: SoolChatSession) -> ContextResolution:
-        explicit_titles = self.find_titles_in_question(question)
-        explicit_sources = self.find_sources_in_question(question)
-        has_current_ref = self._has_current_recipe_reference(question, session)
+        q = question.strip()
+        explicit_titles = self.find_titles_in_question(q)
+        explicit_sources = self.find_sources_in_question(q)
+        
+        has_current_ref = self._has_current_recipe_reference(q, session)
+        is_comparison = self._is_comparison_question(q)
 
-        if session.last_action == "WAITING_FOR_SELECTION" and self._looks_like_selection_input(question, session):
+        if session.last_action == "WAITING_FOR_SELECTION" and self._looks_like_selection_input(q, session):
             return ContextResolution(
                 is_contextual=True,
                 context_type=ContextType.SELECTION,
@@ -35,13 +38,14 @@ class ContextResolver:
                 explicit_sources=explicit_sources,
             )
 
-        if has_current_ref and explicit_titles:
+        # 비교 질문이거나 명시적 참조가 있으면서 새로운 술 이름이 나온 경우 (연계 비교)
+        if (has_current_ref or (session.current_recipe_id and is_comparison)) and explicit_titles:
             return ContextResolution(
                 is_contextual=True,
                 context_type=ContextType.RECIPE,
-                route_question=question,
+                route_question=q,
                 search_question=self._with_current_and_explicit_context(
-                    question, session, explicit_titles, explicit_sources
+                    q, session, explicit_titles, explicit_sources
                 ),
                 target_recipe_id=session.current_recipe_id,
                 target_title=session.current_title,
@@ -56,8 +60,8 @@ class ContextResolver:
                 return ContextResolution(
                     is_contextual=False,
                     context_type=ContextType.RECIPE,
-                    route_question=question,
-                    search_question=question,
+                    route_question=q,
+                    search_question=q,
                     target_recipe_id=recipe.get("recipe_id"),
                     target_title=recipe.get("title"),
                     target_source=recipe.get("source") or recipe.get("book_name"),
@@ -65,20 +69,20 @@ class ContextResolver:
                     explicit_sources=explicit_sources,
                 )
 
-        if self._looks_like_result_scope_question(question, session):
+        if self._looks_like_result_scope_question(q, session):
             return ContextResolution(
                 is_contextual=True,
                 context_type=ContextType.RESULT_LIST,
-                route_question=question,
-                search_question=self._with_last_results_context(question, session),
+                route_question=q,
+                search_question=self._with_last_results_context(q, session),
                 explicit_titles=explicit_titles,
                 explicit_sources=explicit_sources,
                 last_results=session.last_results,
             )
 
-        if self._looks_like_recipe_context_question(question, session):
-            route_question = question
-            search_question = self._with_current_recipe_context(question, session)
+        if self._looks_like_recipe_context_question(q, session):
+            route_question = q
+            search_question = self._with_current_recipe_context(q, session)
             return ContextResolution(
                 is_contextual=True,
                 context_type=ContextType.RECIPE,
@@ -91,7 +95,7 @@ class ContextResolver:
                 explicit_sources=explicit_sources,
             )
 
-        return ContextResolution(route_question=question, search_question=question)
+        return ContextResolution(route_question=q, search_question=q)
 
     def adjust_context_route(self, question: str, route: RouteResult, context: ContextResolution) -> RouteResult:
         if route.intent == "FOLLOWUP":
@@ -244,18 +248,35 @@ class ContextResolver:
                 return True
         return False
 
+    def _is_comparison_question(self, q: str) -> bool:
+        comp_markers = ["차이", "비교", "다른점", "다름", "비슷", "공통"]
+        return any(m in q for m in comp_markers)
+
     def _looks_like_recipe_context_question(self, question: str, session: SoolChatSession) -> bool:
         if not session.current_recipe_id:
             return False
         if self.question_has_known_title(question):
             return False
         q = question.strip()
+        
+        #  명시적인 연계 마커
         markers = [
             "이거", "그거", "얘", "이 술", "그 술", "이 레시피", "그 레시피",
             "여기", "해당", "앞에서", "방금", "재료", "과정", "방법", "출처",
-            "얼마나", "비율", "도수", "발효", "숙성", "이 책", "그 책", "저 책", "이 문헌", "그 문헌", "저 문헌"
+            "얼마나", "비율", "도수", "발효", "숙성", "이 책", "그 책", "저 책", "이 문헌", "그 문헌", "저 문헌",
+            "차이", "비교", "비슷", "공통"
         ]
-        return any(marker in q for marker in markers) or len(q) <= 18
+        has_marker = any(marker in q for marker in markers)
+
+        if has_marker:
+            return True
+
+        # 마커가 없는데 새로운 검색 키워드가 있는 경우는 연계 제외
+        if any(m in q for m in ["추천", "알려줘", "안들어간", "빼고", "제외"]):
+            return False
+
+        #너무 짧은 질문은 마커가 없어도 연계로 추측
+        return len(q) <= 12 and not any(m in q for m in ["술", "레시피"])
 
     def _has_current_recipe_reference(self, question: str, session: SoolChatSession) -> bool:
         if not session.current_recipe_id:
