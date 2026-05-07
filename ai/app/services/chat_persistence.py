@@ -1,4 +1,4 @@
-"""MongoDB 채팅 적재 서비스."""
+"""MongoDB persistence for AI chat debug data."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from uuid import uuid4
 from app.core.database import db_client
 
 
-CHAT_HISTORY_COLLECTION = "chat_history"
+AI_LOGS_COLLECTION = "ai_logs"
 CHAT_LISTS_COLLECTION = "chat_lists"
 
 
@@ -40,7 +40,7 @@ async def persist_chat_turn(
     retrieval: dict | None,
     timings: dict[str, float],
 ):
-    """질문/답변 한 턴을 chat_history와 chat_lists에 저장함."""
+    """Persist one AI debug log and one question/answer summary."""
     if db_client.db is None:
         raise RuntimeError("MongoDB is not connected.")
 
@@ -55,36 +55,17 @@ async def persist_chat_turn(
         "timings": timings,
     }
 
-    await db_client.db[CHAT_HISTORY_COLLECTION].update_one(
-        {"sessionId": session_id},
+    await db_client.db[AI_LOGS_COLLECTION].insert_one(
         {
-            "$setOnInsert": {"sessionId": session_id},
-            "$push": {
-                "messages": {
-                    "$each": [
-                        {
-                            "messageId": str(uuid4()),
-                            "role": "user",
-                            "content": question,
-                            "timestamp": timestamp,
-                            "relatedRecipeIds": related_recipe_ids,
-                            "retrieval": None,
-                            "aiMetadata": None,
-                        },
-                        {
-                            "messageId": str(uuid4()),
-                            "role": "assistant",
-                            "content": answer,
-                            "timestamp": timestamp,
-                            "relatedRecipeIds": related_recipe_ids,
-                            "retrieval": retrieval,
-                            "aiMetadata": ai_metadata,
-                        },
-                    ]
-                }
-            },
-        },
-        upsert=True,
+            "log_id": str(uuid4()),
+            "session_id": session_id,
+            "user_id": user_id,
+            "question": question,
+            "answer": answer,
+            "retrieval": retrieval,
+            "ai_metadata": ai_metadata,
+            "created_at": timestamp,
+        }
     )
 
     await db_client.db[CHAT_LISTS_COLLECTION].insert_one(
