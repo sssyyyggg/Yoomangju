@@ -78,15 +78,12 @@ class RAGEngine:
         self,
         refined_query: str,
         intent: str = SoolIntent.UNKNOWN,
-        found_titles: list[str] | None = None,
-        found_sources: list[str] | None = None,
+        target_recipe_ids: list[str] | None = None,
     ):
         """검색부터 rerank까지 실행함. 최종 후보 문서 리스트 반환함."""
-        retriever = self.get_dynamic_retriever(intent)
-        initial_docs = retriever.invoke(refined_query) or []
-
-        # 룰 라우터가 제목/출처를 찾았으면 해당 문서 우선 주입함.
-        initial_docs = self._inject_exact_matches(initial_docs, found_titles, found_sources)
+        # 룰 라우터가 매핑한 ID가 있으면 해당 문서를 docstore에서 우선 주입함.
+        initial_docs = self.get_dynamic_retriever(intent).invoke(refined_query) or []
+        initial_docs = self._inject_exact_matches(initial_docs, target_recipe_ids)
 
         # 질문 분석 (긍정/부정 조건 추출)
         analysis = self.analyzer.analyze(refined_query)
@@ -277,9 +274,9 @@ class RAGEngine:
             SoolIntent.UNKNOWN: 3,
         }.get(intent, getattr(settings, "FINAL_TOP_K", 3))
 
-    def _inject_exact_matches(self, initial_docs: list, found_titles: list[str] | None, found_sources: list[str] | None):
-        """룰 라우터가 찾은 제목/출처 문서를 docstore 메모리에서 직접 꺼내어 맨 앞에 주입함."""
-        if not found_titles and not found_sources:
+    def _inject_exact_matches(self, initial_docs: list, target_recipe_ids: list[str] | None):
+        """매핑된 recipe_id를 docstore 메모리에서 직접 꺼내어 맨 앞에 주입함."""
+        if not target_recipe_ids:
             return initial_docs
 
         injected = []
@@ -287,15 +284,7 @@ class RAGEngine:
             docstore_dict = self.vectorstore.docstore._dict
             
             for doc in docstore_dict.values():
-                title_match = found_titles and doc.metadata.get("title") in found_titles
-                source_match = found_sources and doc.metadata.get("source") in found_sources
-                
-                if found_titles and found_sources:
-                    if title_match and source_match:
-                        injected.append(doc)
-                elif found_titles and title_match:
-                    injected.append(doc)
-                elif found_sources and source_match:
+                if doc.metadata.get("recipe_id") in target_recipe_ids:
                     injected.append(doc)
                     
         except Exception:
