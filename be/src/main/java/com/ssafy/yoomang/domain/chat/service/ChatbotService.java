@@ -20,6 +20,7 @@ import com.ssafy.yoomang.global.exception.CustomException;
 import com.ssafy.yoomang.global.exception.ErrorCode;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpMethod;
@@ -185,9 +186,11 @@ public class ChatbotService {
                 .build();
     }
 
+    @Value("${ai.chatbot.url}")
+    private String aiServerUrl;
+
     // Map 타입 통신을 버리고, 객체(DTO) 기반의 안전한 통신으로 변경
     private FastApiChatResponseDto callFastApi(String sessionId, String question) {
-        String aiServerUrl = "http://localhost:8000/ai/api/v1/chat";
         FastApiChatRequestDto requestDto = new FastApiChatRequestDto(sessionId, question);
 
         try {
@@ -197,7 +200,7 @@ public class ChatbotService {
 
             ResponseEntity<FastApiApiResponse<FastApiChatResponseDto>> responseEntity =
                     restTemplate.exchange(
-                            aiServerUrl,
+                            aiServerUrl + "/api/v1/chat",
                             HttpMethod.POST,
                             new HttpEntity<>(requestDto),
                             responseType
