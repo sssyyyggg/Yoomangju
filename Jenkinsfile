@@ -46,6 +46,8 @@ pipeline {
             steps {
                 sshagent(['ec2-ssh-key']) {
                     sh '''
+                    scp -o StrictHostKeyChecking=no .env ubuntu@3.34.131.12:~/S14P31S102/.env
+
                     ssh -o StrictHostKeyChecking=no ubuntu@3.34.131.12 "
                         cd ~/S14P31S102 &&
                         docker compose -f docker-compose.yaml --profile prod pull &&
