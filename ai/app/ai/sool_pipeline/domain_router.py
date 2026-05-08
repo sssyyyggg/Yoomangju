@@ -14,3 +14,11 @@ def resolve_domain(question: str, session: SoolChatSession | None = None) -> str
     if session and session.current_domain:
         return session.current_domain
     return SoolDomain.TRADITIONAL
+
+
+def strip_domain_keyword(question: str, domain: str) -> str:
+    """Remove routing-only keywords from the retrieval query."""
+    if domain != SoolDomain.MODERN:
+        return question
+    cleaned = (question or "").replace(MODERN_KEYWORD, " ").strip()
+    return " ".join(cleaned.split()) or question

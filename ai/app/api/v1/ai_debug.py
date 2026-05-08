@@ -131,6 +131,9 @@ async def _run_full_pipeline(
         retrieval = DebugRetrievalState(
             refined_query=result.retrieval.get("refined_query", request.question),
             is_followup=result.retrieval.get("is_followup", False),
+            domain=result.retrieval.get("domain"),
+            rag_used=result.retrieval.get("rag_used", False),
+            selected_index=result.retrieval.get("selected_index"),
             context_type=result.retrieval.get("context_type"),
             followup_reason=result.retrieval.get("followup_reason"),
             route_question=result.retrieval.get("route_question"),

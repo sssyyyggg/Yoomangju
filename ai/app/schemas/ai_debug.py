@@ -29,6 +29,9 @@ class DebugRetrievalDoc(BaseModel):
 class DebugRetrievalState(BaseModel):
     refined_query: str
     is_followup: bool = False
+    domain: str | None = None
+    rag_used: bool = False
+    selected_index: str | None = None
     context_type: str | None = None
     followup_reason: str | None = None
     route_question: str | None = None

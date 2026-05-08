@@ -2,12 +2,13 @@
 
 import asyncio
 import json
+import logging
 import time
 
 from app.ai.sool_pipeline.context_resolver import ContextResolver
 from app.ai.sool_pipeline.data_repository import PipelineData, load_pipeline_data
 from app.ai.sool_pipeline.direct_lookup import DirectLookupService
-from app.ai.sool_pipeline.domain_router import resolve_domain
+from app.ai.sool_pipeline.domain_router import resolve_domain, strip_domain_keyword
 from app.ai.sool_pipeline.index_manager import ensure_indices
 from app.ai.sool_pipeline.intent_router import SoolRouter
 from app.ai.sool_pipeline.llm import generate_answer
@@ -34,6 +35,9 @@ from app.ai.sool_pipeline.types import (
     SoolIntent,
 )
 from app.core.config import settings
+
+
+log = logging.getLogger("uvicorn.error")
 
 
 class SoolMasterEngine:
@@ -243,6 +247,7 @@ class SoolMasterEngine:
 
         context = self.context_resolver.resolve_context(question, session)
         domain = resolve_domain(question, session)
+        log.info("Dataset domain resolved: domain=%s question=%s", domain, question)
         if context.context_type == ContextType.SELECTION:
             recipe, message = self.direct_lookup.handle_selection(session, question)
             answer = message or self.formatter.direct_recipe(recipe)
@@ -295,7 +300,7 @@ class SoolMasterEngine:
                 session.update(question, answer)
                 return PipelineResult(question, answer, route, False, "direct_lookup", timings=timings)
 
-        search_question = context.search_question or routing_question
+        search_question = strip_domain_keyword(context.search_question or routing_question, domain)
 
         t1 = time.perf_counter()
         refined_query, docs = self.retrieve(search_question, route, session=None, context=context, domain=domain)
@@ -379,3 +384,13 @@ async def get_engine_async() -> SoolMasterEngine:
             pipeline_data = await load_pipeline_data()
             _engine = SoolMasterEngine(pipeline_data)
     return _engine
+
+
+def reset_rag_engine_cache(domain: str | None = None) -> None:
+    """Drop loaded RAG engines so rebuilt index files are loaded on next request."""
+    if _engine is None:
+        return
+    if domain in (None, SoolDomain.TRADITIONAL):
+        _engine.rag_engine = None
+    if domain in (None, SoolDomain.MODERN):
+        _engine.modern_rag_engine = None
