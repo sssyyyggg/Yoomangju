@@ -1,6 +1,7 @@
 """AI 파이프라인 단계별 디버그 엔드포인트."""
 
 import json
+import logging
 import time
 from dataclasses import asdict
 from pathlib import Path
@@ -31,10 +32,12 @@ from app.schemas.ai_debug import (
 )
 from app.core.database import db_client
 from app.services.chat_persistence import persist_chat_turn
+from app.services.session_lock import session_lock
 
 
 router = APIRouter()
 SESSION_TTL_SECONDS = 60 * 60 * 24
+log = logging.getLogger("uvicorn.error")
 
 
 @router.post(
@@ -47,105 +50,10 @@ async def full_pipeline(request: DebugFullPipelineRequest):
     total_start = time.perf_counter()
     timings: list[DebugTimingItem] = []
     try:
-        t0 = time.perf_counter()
-        session = await _load_session(request.session_id)
-        timings.append(DebugTimingItem(stage="load_session", ms=_elapsed_ms(t0)))
-
-        session_before = session.to_dict()
-        preview_session = SoolChatSession.from_dict(_clone_dict(session_before))
-
-        engine = await get_engine_async()
-
-        t1 = time.perf_counter()
-        context = engine.context_resolver.resolve_context(request.question, preview_session)
-        timings.append(DebugTimingItem(stage="context_resolution", ms=_elapsed_ms(t1)))
-        followup_reason = _followup_reason(context, preview_session)
-
-        semantic_router_used = False
-        route_question = context.route_question or request.question
-        if context.context_type != "SELECTION":
-            t2 = time.perf_counter()
-            preview_rule_route = engine.rule_route(route_question, session=preview_session)
-            rule_route_ms = _elapsed_ms(t2)
-            timings.append(DebugTimingItem(stage="rule_route_preview", ms=rule_route_ms))
-
-            if preview_rule_route.intent == SoolIntent.UNKNOWN:
-                t3 = time.perf_counter()
-                engine.route(route_question, session=preview_session)
-                semantic_route_ms = _elapsed_ms(t3)
-                semantic_router_used = True
-                timings.append(DebugTimingItem(stage="semantic_route_preview", ms=semantic_route_ms))
-
-        t4 = time.perf_counter()
-        result = engine.handle_request(session, request.question, run_llm=request.run_llm)
-        timings.append(DebugTimingItem(stage="handle_request", ms=_elapsed_ms(t4)))
-
         if request.save_session:
-            t5 = time.perf_counter()
-            await _save_session(request.session_id, session)
-            timings.append(DebugTimingItem(stage="save_session", ms=_elapsed_ms(t5)))
-            t6 = time.perf_counter()
-            await persist_chat_turn(
-                session_id=request.session_id,
-                user_id=request.user_id,
-                question=request.question,
-                answer=result.answer,
-                answer_type=result.answer_type,
-                llm_generated=result.llm_generated,
-                intent=result.route.intent,
-                is_followup=(result.retrieval or {}).get("is_followup", False),
-                reference_recipe_ids=(result.retrieval or {}).get("reference_recipe_ids", []),
-                retrieval=result.retrieval,
-                timings=result.timings,
-            )
-            timings.append(DebugTimingItem(stage="persist_chat", ms=_elapsed_ms(t6)))
-
-        timings.extend(_pipeline_timing_items(result.timings))
-        timings.append(DebugTimingItem(stage="total", ms=_elapsed_ms(total_start)))
-
-        retrieval = None
-        if result.retrieval:
-            retrieval = DebugRetrievalState(
-                refined_query=result.retrieval.get("refined_query", request.question),
-                is_followup=result.retrieval.get("is_followup", False),
-                context_type=result.retrieval.get("context_type"),
-                reference_recipe_ids=result.retrieval.get("reference_recipe_ids", []),
-                target_recipe_id=result.retrieval.get("target_recipe_id"),
-                docs=[DebugRetrievalDoc(**doc) for doc in result.retrieval.get("docs", [])],
-                elapsed_ms=result.timings.get("retrieve_ms"),
-            )
-
-        final_route = _route_state(result.route, result.timings.get("route_ms"))
-        return DebugFullPipelineResponse(
-            ok=True,
-            session_id=request.session_id,
-            question=request.question,
-            answer=result.answer,
-            intent=result.route.intent,
-            is_followup=(result.retrieval or {}).get("is_followup", False),
-            followup_reason=followup_reason,
-            llm_generated=result.llm_generated,
-            rag_called=("retrieve_ms" in result.timings),
-            answer_type=result.answer_type,
-            reference_recipe_ids=(result.retrieval or {}).get("reference_recipe_ids", []),
-            cached_recipe_id_before=session_before.get("current_recipe_id"),
-            cached_recipe_id_after=session.current_recipe_id,
-            route=final_route,
-            retrieval=retrieval,
-            timings=timings,
-            debug=DebugFullPipelineDebug(
-                context_type=context.context_type,
-                followup_reason=followup_reason,
-                route_question=route_question,
-                search_question=context.search_question,
-                target_recipe_id=context.target_recipe_id,
-                semantic_router_used=semantic_router_used,
-                qa_cache_hit=False,
-                qa_cache_similarity=None,
-                session_snapshot_before=session_before,
-                session_snapshot_after=session.to_dict(),
-            ),
-        )
+            async with session_lock(request.session_id):
+                return await _run_full_pipeline(request, total_start, timings)
+        return await _run_full_pipeline(request, total_start, timings)
     except Exception as exc:
         timings.append(DebugTimingItem(stage="total", ms=_elapsed_ms(total_start)))
         return DebugFullPipelineResponse(
@@ -155,6 +63,115 @@ async def full_pipeline(request: DebugFullPipelineRequest):
             timings=timings,
             error=str(exc),
         )
+
+
+async def _run_full_pipeline(
+    request: DebugFullPipelineRequest,
+    total_start: float,
+    timings: list[DebugTimingItem],
+) -> DebugFullPipelineResponse:
+    t0 = time.perf_counter()
+    session = await _load_session(request.session_id)
+    timings.append(DebugTimingItem(stage="load_session", ms=_elapsed_ms(t0)))
+
+    session_before = session.to_dict()
+    preview_session = SoolChatSession.from_dict(_clone_dict(session_before))
+
+    engine = await get_engine_async()
+
+    t1 = time.perf_counter()
+    context = engine.context_resolver.resolve_context(request.question, preview_session)
+    timings.append(DebugTimingItem(stage="context_resolution", ms=_elapsed_ms(t1)))
+    followup_reason = _followup_reason(context, preview_session)
+
+    semantic_router_used = False
+    route_question = context.route_question or request.question
+    if context.context_type != "SELECTION":
+        t2 = time.perf_counter()
+        preview_rule_route = engine.rule_route(route_question, session=preview_session)
+        rule_route_ms = _elapsed_ms(t2)
+        timings.append(DebugTimingItem(stage="rule_route_preview", ms=rule_route_ms))
+
+        if preview_rule_route.intent == SoolIntent.UNKNOWN:
+            t3 = time.perf_counter()
+            engine.route(route_question, session=preview_session)
+            semantic_route_ms = _elapsed_ms(t3)
+            semantic_router_used = True
+            timings.append(DebugTimingItem(stage="semantic_route_preview", ms=semantic_route_ms))
+
+    t4 = time.perf_counter()
+    result = engine.handle_request(session, request.question, run_llm=request.run_llm)
+    timings.append(DebugTimingItem(stage="handle_request", ms=_elapsed_ms(t4)))
+
+    if request.save_session:
+        t5 = time.perf_counter()
+        await _save_session(request.session_id, session)
+        timings.append(DebugTimingItem(stage="save_session", ms=_elapsed_ms(t5)))
+        t6 = time.perf_counter()
+        await persist_chat_turn(
+            session_id=request.session_id,
+            user_id=request.user_id,
+            question=request.question,
+            answer=result.answer,
+            answer_type=result.answer_type,
+            llm_generated=result.llm_generated,
+            intent=result.route.intent,
+            is_followup=(result.retrieval or {}).get("is_followup", False),
+            reference_recipe_ids=(result.retrieval or {}).get("reference_recipe_ids", []),
+            retrieval=result.retrieval,
+            timings=result.timings,
+        )
+        timings.append(DebugTimingItem(stage="persist_chat", ms=_elapsed_ms(t6)))
+
+    timings.extend(_pipeline_timing_items(result.timings))
+    timings.append(DebugTimingItem(stage="total", ms=_elapsed_ms(total_start)))
+
+    retrieval = None
+    if result.retrieval:
+        retrieval = DebugRetrievalState(
+            refined_query=result.retrieval.get("refined_query", request.question),
+            is_followup=result.retrieval.get("is_followup", False),
+            context_type=result.retrieval.get("context_type"),
+            followup_reason=result.retrieval.get("followup_reason"),
+            route_question=result.retrieval.get("route_question"),
+            search_question=result.retrieval.get("search_question"),
+            reference_recipe_ids=result.retrieval.get("reference_recipe_ids", []),
+            target_recipe_id=result.retrieval.get("target_recipe_id"),
+            docs=[DebugRetrievalDoc(**doc) for doc in result.retrieval.get("docs", [])],
+            elapsed_ms=result.timings.get("retrieve_ms"),
+        )
+
+    final_route = _route_state(result.route, result.timings.get("route_ms"))
+    return DebugFullPipelineResponse(
+        ok=True,
+        session_id=request.session_id,
+        question=request.question,
+        answer=result.answer,
+        intent=result.route.intent,
+        is_followup=(result.retrieval or {}).get("is_followup", False),
+        followup_reason=followup_reason,
+        llm_generated=result.llm_generated,
+        rag_called=("retrieve_ms" in result.timings),
+        answer_type=result.answer_type,
+        reference_recipe_ids=(result.retrieval or {}).get("reference_recipe_ids", []),
+        cached_recipe_id_before=session_before.get("current_recipe_id"),
+        cached_recipe_id_after=session.current_recipe_id,
+        route=final_route,
+        retrieval=retrieval,
+        timings=timings,
+        debug=DebugFullPipelineDebug(
+            context_type=context.context_type,
+            followup_reason=followup_reason,
+            route_question=route_question,
+            search_question=context.search_question,
+            target_recipe_id=context.target_recipe_id,
+            semantic_router_used=semantic_router_used,
+            qa_cache_hit=False,
+            qa_cache_similarity=None,
+            session_snapshot_before=session_before,
+            session_snapshot_after=session.to_dict(),
+        ),
+    )
 
 
 @router.post(
@@ -351,16 +368,25 @@ async def _load_session(session_id: str) -> SoolChatSession:
         raise RuntimeError("Redis is not connected.")
     raw = await redis_cache.client.get(_session_key(session_id))
     if not raw:
-        return SoolChatSession()
+        return SoolChatSession(session_id=session_id)
     try:
-        return SoolChatSession.from_dict(json.loads(raw))
+        session = SoolChatSession.from_dict(json.loads(raw))
+        session.bind_session_id(session_id)
+        log.info("Redis session payload verified: session_id=%s", session_id)
+        return session
     except json.JSONDecodeError as exc:
         raise RuntimeError(f"Invalid Redis session payload: {session_id}") from exc
+    except ValueError as exc:
+        raise RuntimeError(str(exc)) from exc
 
 
 async def _save_session(session_id: str, session: SoolChatSession):
     if not redis_cache.client:
         raise RuntimeError("Redis is not connected.")
+    try:
+        session.bind_session_id(session_id)
+    except ValueError as exc:
+        raise RuntimeError(str(exc)) from exc
     await redis_cache.client.set(
         _session_key(session_id),
         json.dumps(session.to_dict(), ensure_ascii=False),
