@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from contextlib import asynccontextmanager
 from uuid import uuid4
 
@@ -9,6 +10,7 @@ from app.core.redis import redis_cache
 
 
 LOCK_TTL_SECONDS = 30
+log = logging.getLogger("uvicorn.error")
 
 
 class SessionLockError(RuntimeError):
@@ -28,12 +30,14 @@ async def session_lock(session_id: str, ttl_seconds: int = LOCK_TTL_SECONDS):
     token = str(uuid4())
     acquired = await redis_cache.client.set(key, token, ex=ttl_seconds, nx=True)
     if not acquired:
+        log.info("Session lock already held: session_id=%s", session_id)
         raise SessionLockError(f"Session is already processing: {session_id}")
 
+    log.info("Session lock acquired: session_id=%s ttl_seconds=%s", session_id, ttl_seconds)
     try:
         yield
     finally:
-        await redis_cache.client.eval(
+        released = await redis_cache.client.eval(
             """
             if redis.call("get", KEYS[1]) == ARGV[1] then
                 return redis.call("del", KEYS[1])
@@ -44,3 +48,4 @@ async def session_lock(session_id: str, ttl_seconds: int = LOCK_TTL_SECONDS):
             key,
             token,
         )
+        log.info("Session lock released: session_id=%s released=%s", session_id, bool(released))

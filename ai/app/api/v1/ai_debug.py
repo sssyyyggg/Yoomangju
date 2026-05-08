@@ -1,6 +1,7 @@
 """AI 파이프라인 단계별 디버그 엔드포인트."""
 
 import json
+import logging
 import time
 from dataclasses import asdict
 from pathlib import Path
@@ -36,6 +37,7 @@ from app.services.session_lock import session_lock
 
 router = APIRouter()
 SESSION_TTL_SECONDS = 60 * 60 * 24
+log = logging.getLogger("uvicorn.error")
 
 
 @router.post(
@@ -366,16 +368,25 @@ async def _load_session(session_id: str) -> SoolChatSession:
         raise RuntimeError("Redis is not connected.")
     raw = await redis_cache.client.get(_session_key(session_id))
     if not raw:
-        return SoolChatSession()
+        return SoolChatSession(session_id=session_id)
     try:
-        return SoolChatSession.from_dict(json.loads(raw))
+        session = SoolChatSession.from_dict(json.loads(raw))
+        session.bind_session_id(session_id)
+        log.info("Redis session payload verified: session_id=%s", session_id)
+        return session
     except json.JSONDecodeError as exc:
         raise RuntimeError(f"Invalid Redis session payload: {session_id}") from exc
+    except ValueError as exc:
+        raise RuntimeError(str(exc)) from exc
 
 
 async def _save_session(session_id: str, session: SoolChatSession):
     if not redis_cache.client:
         raise RuntimeError("Redis is not connected.")
+    try:
+        session.bind_session_id(session_id)
+    except ValueError as exc:
+        raise RuntimeError(str(exc)) from exc
     await redis_cache.client.set(
         _session_key(session_id),
         json.dumps(session.to_dict(), ensure_ascii=False),
