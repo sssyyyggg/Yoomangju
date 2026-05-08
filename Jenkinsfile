@@ -28,7 +28,10 @@ pipeline {
                     docker.withRegistry('', REGISTRY_CREDENTIALS) {
 
                         def be = docker.build("${REGISTRY}/yoomang-be:latest", "./be")
-                        def fe = docker.build("${REGISTRY}/yoomang-fe:latest", "./fe")
+                        def fe = docker.build(
+                            "${REGISTRY}/yoomang-fe:latest",
+                            "--no-cache --pull ./fe"
+                        )
                         def ai = docker.build("${REGISTRY}/yoomang-ai:latest", "./ai")
 
                         be.push()
@@ -46,7 +49,7 @@ pipeline {
                     ssh -o StrictHostKeyChecking=no ubuntu@3.34.131.12 "
                         cd ~/S14P31S102 &&
                         docker compose -f docker-compose.yaml --profile prod pull &&
-                        docker compose -f docker-compose.yaml --profile prod up -d --force-recreate &&
+                        docker compose -f docker-compose.yaml --profile prod up -d --force-recreate --remove-orphans &&
 
                         docker image prune -f
                     "

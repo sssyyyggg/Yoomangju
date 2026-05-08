@@ -12,6 +12,14 @@ from app.ai.sool_pipeline.rag_engine import RAGEngine
 from app.ai.sool_pipeline.response_formatter import ResponseFormatter
 from app.ai.sool_pipeline.semantic_router import SemanticRouter
 from app.ai.sool_pipeline.session import SoolChatSession
+from app.ai.sool_pipeline.session_updater import (
+    followup_reason,
+    reference_recipe_ids,
+    update_current_from_context,
+    update_current_from_docs,
+    update_current_from_recipe,
+    update_last_results_from_docs,
+)
 from app.ai.sool_pipeline.template_answer import TemplateAnswerService
 from app.ai.sool_pipeline.types import (
     AnswerResult,
@@ -59,6 +67,20 @@ class SoolMasterEngine:
         self.formatter = ResponseFormatter()
         self.template_service = TemplateAnswerService(self.formatter)
 
+        # title/source → recipe_id 역인덱스. retrieve() 시 O(n) raw_data 순회 제거용.
+        self._ids_by_title: dict[str, set[str]] = {}
+        self._ids_by_source: dict[str, set[str]] = {}
+        for item in self.raw_data:
+            r_id = item.get("recipe_id")
+            if not r_id:
+                continue
+            title = item.get("title")
+            source = item.get("source") or item.get("book_name")
+            if title:
+                self._ids_by_title.setdefault(title, set()).add(r_id)
+            if source:
+                self._ids_by_source.setdefault(source, set()).add(r_id)
+
     def _create_rag_engine(self) -> RAGEngine:
         return RAGEngine(
             recipes=self.raw_data,
@@ -94,35 +116,33 @@ class SoolMasterEngine:
         if not self.rag_engine:
             self.rag_engine = self._create_rag_engine()
         intent = route.intent if route else SoolIntent.UNKNOWN
-        
+
         target_recipe_ids = set()
         if context and context.target_recipe_id:
             target_recipe_ids.add(context.target_recipe_id)
-            
+
         found_titles = route.found_titles if route else None
         found_sources = route.found_sources if route else None
-        
-        if found_titles or found_sources:
-            for recipe in self.raw_data:
-                r_id = recipe.get("recipe_id")
-                if not r_id: continue
-                
-                r_title = recipe.get("title")
-                r_source = recipe.get("source") or recipe.get("book_name")
-                
-                t_match = bool(found_titles) and (r_title in found_titles)
-                s_match = bool(found_sources) and (r_source in found_sources)
-                
-                if found_titles and found_sources:
-                    if t_match and s_match: target_recipe_ids.add(r_id)
-                elif found_titles and t_match:
-                    target_recipe_ids.add(r_id)
-                elif found_sources and s_match:
-                    target_recipe_ids.add(r_id)
-                    
-        # 아무 조건도 없었다면 None, 조건이 있었는데 매칭된 게 없다면 빈 리스트 전달
+
+        # 역인덱스 O(1) 조회로 title/source → recipe_id 매핑
+        if found_titles and found_sources:
+            title_ids = set()
+            for t in found_titles:
+                title_ids |= self._ids_by_title.get(t, set())
+            source_ids = set()
+            for s in found_sources:
+                source_ids |= self._ids_by_source.get(s, set())
+            target_recipe_ids |= title_ids & source_ids
+        elif found_titles:
+            for t in found_titles:
+                target_recipe_ids |= self._ids_by_title.get(t, set())
+        elif found_sources:
+            for s in found_sources:
+                target_recipe_ids |= self._ids_by_source.get(s, set())
+
+        # 아무 조건도 없었다면 None, 조건이 있었는데 매칭 없다면 빈 리스트
         target_ids_list = list(target_recipe_ids) if (target_recipe_ids or found_titles or found_sources or (context and context.target_recipe_id)) else None
-        
+
         docs = self.rag_engine.retrieve_and_rerank(
             question,
             intent=intent,
@@ -178,7 +198,7 @@ class SoolMasterEngine:
             answer = message or self.formatter.direct_recipe(recipe)
             timings["total_ms"] = self._elapsed_ms(total_start)
             if recipe:
-                self._update_current_from_recipe(session, recipe, SoolIntent.SIMPLE_LOOKUP, question)
+                update_current_from_recipe(session, recipe, SoolIntent.SIMPLE_LOOKUP, question)
             session.update(question, answer)
             return PipelineResult(question, answer, RouteResult(SoolIntent.SIMPLE_LOOKUP, 1.0), False, "direct_lookup", timings=timings)
 
@@ -248,18 +268,18 @@ class SoolMasterEngine:
             final_answer = f"{final_answer}\n\n---\n응답 방식: {answer_result.answer_type}\n{answer_result.evidence}"
         final_answer = f"{final_answer}\n\n---\n질문 분류: {route.intent} (confidence={route.confidence:.2f})"
 
-        self._update_current_from_context(session, context, route.intent, refined_query)
-        self._update_current_from_docs(session, docs, route.intent, refined_query)
-        self._update_last_results_from_docs(session, docs, route.intent, refined_query)
+        update_current_from_context(session, context, route.intent, refined_query)
+        update_current_from_docs(session, docs, route.intent, refined_query)
+        update_last_results_from_docs(session, docs, route.intent, refined_query)
         session.update(question, final_answer)
         retrieval = {
             "refined_query": refined_query,
             "is_followup": context.is_contextual,
             "context_type": context.context_type,
-            "followup_reason": self._followup_reason(context, session),
+            "followup_reason": followup_reason(context, session),
             "route_question": routing_question,
             "search_question": search_question,
-            "reference_recipe_ids": self._reference_recipe_ids(context, docs),
+            "reference_recipe_ids": reference_recipe_ids(context, docs),
             "target_recipe_id": context.target_recipe_id,
             "docs": self.rag_engine.docs_to_payload(docs) if self.rag_engine else [],
         }
@@ -274,130 +294,6 @@ class SoolMasterEngine:
             retrieval=retrieval,
         )
 
-    def _update_current_from_recipe(
-        self,
-        session: SoolChatSession,
-        recipe: dict,
-        intent: str,
-        query: str,
-    ):
-        """직접 조회된 레시피로 현재 술 캐시 갱신함."""
-        session.update_current(
-            recipe_id=recipe.get("recipe_id"),
-            title=recipe.get("title"),
-            source=recipe.get("source") or recipe.get("book_name"),
-            intent=intent,
-            query=query,
-        )
-
-    @staticmethod
-    def _followup_reason(context: ContextResolution, session: SoolChatSession) -> str:
-        if context.context_type == ContextType.SELECTION:
-            return "WAITING_FOR_SELECTION"
-        if context.context_type == ContextType.RESULT_LIST and context.is_contextual:
-            return "LAST_RESULTS_SCOPE"
-        if context.context_type == ContextType.RECIPE and context.is_contextual and session.current_recipe_id:
-            return "CURRENT_RECIPE_CONTEXT"
-        if context.context_type == ContextType.RECIPE and not context.is_contextual and context.target_recipe_id:
-            return "EXPLICIT_RECIPE_IN_QUESTION"
-        return "NONE"
-
-    @staticmethod
-    def _reference_recipe_ids(context: ContextResolution, docs: list) -> list[str]:
-        recipe_ids = []
-
-        def add_recipe_id(value):
-            if value is None:
-                return
-            recipe_id = str(value)
-            if recipe_id and recipe_id not in recipe_ids:
-                recipe_ids.append(recipe_id)
-
-        add_recipe_id(context.target_recipe_id)
-        for doc in docs or []:
-            add_recipe_id(getattr(doc, "metadata", {}).get("recipe_id"))
-        return recipe_ids
-
-    def _update_current_from_context(
-        self,
-        session: SoolChatSession,
-        context: ContextResolution,
-        intent: str,
-        query: str,
-    ):
-        """질문에 새 술이 명시된 경우 현재 recipe 기준을 먼저 교체함."""
-        if context.context_type != ContextType.RECIPE:
-            return
-        if context.is_contextual:
-            return
-        if not context.target_recipe_id:
-            return
-        if intent in [SoolIntent.RECOMMEND, SoolIntent.INGREDIENT_SEARCH, SoolIntent.COMPARE]:
-            return
-        session.update_current(
-            recipe_id=context.target_recipe_id,
-            title=context.target_title,
-            source=context.target_source,
-            intent=intent,
-            query=query,
-        )
-
-    def _update_current_from_docs(
-        self,
-        session: SoolChatSession,
-        docs: list,
-        intent: str,
-        query: str,
-    ):
-        """RAG top 문서로 현재 술 캐시 갱신함. 추천 목록은 갱신 안 함."""
-        if intent in [SoolIntent.RECOMMEND, SoolIntent.INGREDIENT_SEARCH, SoolIntent.COMPARE]:
-            return
-        if not docs:
-            return
-
-        metadata = getattr(docs[0], "metadata", {})
-        session.update_current(
-            recipe_id=metadata.get("recipe_id"),
-            title=metadata.get("title"),
-            source=metadata.get("source"),
-            intent=intent,
-            query=query,
-        )
-
-    def _update_last_results_from_docs(
-        self,
-        session: SoolChatSession,
-        docs: list,
-        intent: str,
-        query: str,
-    ):
-        """추천/재료검색 결과 목록을 Redis 세션에 저장함."""
-        if intent not in [SoolIntent.RECOMMEND, SoolIntent.INGREDIENT_SEARCH]:
-            return
-        if not docs:
-            return
-        results = []
-        seen = set()
-        for rank, doc in enumerate(docs[:8], 1):
-            metadata = getattr(doc, "metadata", {})
-            key = (metadata.get("recipe_id"), metadata.get("title"), metadata.get("source"))
-            if key in seen:
-                continue
-            seen.add(key)
-            results.append(
-                {
-                    "rank": rank,
-                    "recipe_id": metadata.get("recipe_id"),
-                    "title": metadata.get("title"),
-                    "source": metadata.get("source"),
-                    "content_preview": getattr(doc, "page_content", "")[:500],
-                    "metadata": dict(metadata),
-                }
-            )
-        session.update_last_results(results, intent, query)
-        if results:
-            titles = ", ".join(item.get("title") or "" for item in results[:3])
-            session.summary = f"사용자는 {query} 질문으로 {titles} 등을 추천받았다."
 
     @staticmethod
     def _elapsed_ms(start: float):
