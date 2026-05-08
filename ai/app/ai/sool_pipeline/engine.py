@@ -88,16 +88,45 @@ class SoolMasterEngine:
         question: str,
         route: RouteResult | None = None,
         session: SoolChatSession | None = None,
+        context: "ContextResolution | None" = None,
     ) -> tuple[str, list]:
         """질문을 검색용 query로 정리하고 RAG 검색 실행함."""
         if not self.rag_engine:
             self.rag_engine = self._create_rag_engine()
         intent = route.intent if route else SoolIntent.UNKNOWN
+        
+        target_recipe_ids = set()
+        if context and context.target_recipe_id:
+            target_recipe_ids.add(context.target_recipe_id)
+            
+        found_titles = route.found_titles if route else None
+        found_sources = route.found_sources if route else None
+        
+        if found_titles or found_sources:
+            for recipe in self.raw_data:
+                r_id = recipe.get("recipe_id")
+                if not r_id: continue
+                
+                r_title = recipe.get("title")
+                r_source = recipe.get("source") or recipe.get("book_name")
+                
+                t_match = bool(found_titles) and (r_title in found_titles)
+                s_match = bool(found_sources) and (r_source in found_sources)
+                
+                if found_titles and found_sources:
+                    if t_match and s_match: target_recipe_ids.add(r_id)
+                elif found_titles and t_match:
+                    target_recipe_ids.add(r_id)
+                elif found_sources and s_match:
+                    target_recipe_ids.add(r_id)
+                    
+        # 아무 조건도 없었다면 None, 조건이 있었는데 매칭된 게 없다면 빈 리스트 전달
+        target_ids_list = list(target_recipe_ids) if (target_recipe_ids or found_titles or found_sources or (context and context.target_recipe_id)) else None
+        
         docs = self.rag_engine.retrieve_and_rerank(
             question,
             intent=intent,
-            found_titles=route.found_titles if route else None,
-            found_sources=route.found_sources if route else None,
+            target_recipe_ids=target_ids_list,
         )
         return question, docs
 
@@ -199,7 +228,7 @@ class SoolMasterEngine:
         search_question = context.search_question or routing_question
 
         t1 = time.perf_counter()
-        refined_query, docs = self.retrieve(search_question, route, session=None)
+        refined_query, docs = self.retrieve(search_question, route, session=None, context=context)
         refined_query, docs = self.context_resolver.realign_context_docs(
             refined_query=refined_query,
             docs=docs,
@@ -227,6 +256,9 @@ class SoolMasterEngine:
             "refined_query": refined_query,
             "is_followup": context.is_contextual,
             "context_type": context.context_type,
+            "followup_reason": self._followup_reason(context, session),
+            "route_question": routing_question,
+            "search_question": search_question,
             "reference_recipe_ids": self._reference_recipe_ids(context, docs),
             "target_recipe_id": context.target_recipe_id,
             "docs": self.rag_engine.docs_to_payload(docs) if self.rag_engine else [],
@@ -257,6 +289,18 @@ class SoolMasterEngine:
             intent=intent,
             query=query,
         )
+
+    @staticmethod
+    def _followup_reason(context: ContextResolution, session: SoolChatSession) -> str:
+        if context.context_type == ContextType.SELECTION:
+            return "WAITING_FOR_SELECTION"
+        if context.context_type == ContextType.RESULT_LIST and context.is_contextual:
+            return "LAST_RESULTS_SCOPE"
+        if context.context_type == ContextType.RECIPE and context.is_contextual and session.current_recipe_id:
+            return "CURRENT_RECIPE_CONTEXT"
+        if context.context_type == ContextType.RECIPE and not context.is_contextual and context.target_recipe_id:
+            return "EXPLICIT_RECIPE_IN_QUESTION"
+        return "NONE"
 
     @staticmethod
     def _reference_recipe_ids(context: ContextResolution, docs: list) -> list[str]:
