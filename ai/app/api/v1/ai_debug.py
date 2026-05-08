@@ -188,10 +188,19 @@ async def batch(request: DebugBatchRequest):
         correct_count = 0
         evaluated = 0
 
-        for item in questions:
+        sessions: dict[str, SoolChatSession] = {}
+
+        for idx, item in enumerate(questions, 1):
             try:
-                result = engine.handle_request(SoolChatSession(), item.question, run_llm=request.run_llm)
+                session_key = item.session_id or f"__batch_item_{idx}"
+                if item.reset_session or session_key not in sessions:
+                    sessions[session_key] = SoolChatSession(session_id=session_key)
+                session = sessions[session_key]
+                cached_recipe_id_before = session.current_recipe_id
+
+                result = engine.handle_request(session, item.question, run_llm=request.run_llm)
                 predicted = result.route.intent
+                retrieval = result.retrieval or {}
                 correct = None
                 if item.expected_intent:
                     evaluated += 1
@@ -201,10 +210,18 @@ async def batch(request: DebugBatchRequest):
                 results.append(
                     DebugBatchItemResult(
                         id=item.id,
+                        session_id=item.session_id,
                         question=item.question,
                         expected_intent=item.expected_intent,
                         predicted_intent=predicted,
                         correct=correct,
+                        is_followup=bool(retrieval.get("is_followup", False)),
+                        context_type=retrieval.get("context_type"),
+                        followup_reason=retrieval.get("followup_reason"),
+                        rag_called="retrieve_ms" in result.timings,
+                        cached_recipe_id_before=cached_recipe_id_before,
+                        cached_recipe_id_after=session.current_recipe_id,
+                        reference_recipe_ids=retrieval.get("reference_recipe_ids") or [],
                         llm_called=result.llm_generated,
                         token_usage=_token_usage_state(result.token_usage),
                         timings=result.timings,
@@ -215,6 +232,7 @@ async def batch(request: DebugBatchRequest):
                 results.append(
                     DebugBatchItemResult(
                         id=item.id,
+                        session_id=item.session_id,
                         question=item.question,
                         expected_intent=item.expected_intent,
                         error=str(exc),
