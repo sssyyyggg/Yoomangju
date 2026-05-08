@@ -14,10 +14,12 @@ function AiChatEmptyState({ composer }: AiChatEmptyStateProps) {
       </div>
 
       <div className="w-full max-w-3xl rounded-[36px] border border-[#f3dbab] bg-white px-8 py-5 shadow-[0_10px_30px_rgba(245,235,224,0.5)]">
-        <p className="body2 text-um-txtblack">
-          어떤 전통주가 어울릴지 고민되시나요?
+        <p className="body2 text-um-txtblack leading-[1.8]!">
+          AI 누루와 함께 나에게 맞는 전통주를 찾아보세요!
           <br />
-          취향이나 상황을 알려주시면 AI가 추천해드릴게요.
+          취향, 분위기, 상황을 알려주시면 어울리는 전통주 레시피를 추천해드릴게요.
+          <br />
+          현대 전통주를 검색할 때는 <strong>&quot;현대&quot;</strong> 키워드를 함께 입력해주세요.
         </p>
       </div>
 
