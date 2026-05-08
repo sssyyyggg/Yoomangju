@@ -22,11 +22,20 @@ public class MongoRecipe {
     @Field("raw_text.trs_text")
     private String trsText;
 
+    @Field("raw_text.index_text")
+    private String indexText;
+
     @Field("search_meta.speed")
     private String speed;
 
+    @Field("search_meta.ingredient_names")
+    private List<String> ingredientNames;
+
+    @Field("search_meta.categories")
+    private List<String> categories; // 발효주, 약용주 등 카테고리 정보
+
     // ==========================================
-    // 🌟 여기 아래부터 새로 추가되는 군집 필드입니다!
+    // 여기 아래부터 군집 필드
     // ==========================================
     @Field("similar_recipes")
     private List<SimilarRecipe> similarRecipes;
@@ -51,7 +60,7 @@ public class MongoRecipe {
     }
 
     // ==========================================
-    // 🌟 원본 레시피 배합비 계산을 위한 Process 매핑
+    // 원본 레시피 배합비 계산을 위한 Process 매핑
     // ==========================================
     private List<ProcessStep> process;
 
@@ -66,7 +75,7 @@ public class MongoRecipe {
 
         private List<String> actions;
 
-        // 🌟 여기가 핵심! 레시피 단계별 재료 목록
+        // 핵심: 레시피 단계별 재료 목록
         private List<IngredientDetail> ingredients;
 
         @Field("day_no")
@@ -94,8 +103,4 @@ public class MongoRecipe {
 
     @Field("inferredWaterAmount")
     private Double inferredWaterAmount;
-
-    // 원본 레시피의 재료 목록을 가져오기 위한 필드 추가
-    @Field("search_meta.ingredient_names")
-    private List<String> ingredientNames;
 }
