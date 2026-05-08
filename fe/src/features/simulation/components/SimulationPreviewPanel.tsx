@@ -90,7 +90,7 @@ const SimulationPreviewPanel = ({
           </button>
         </div>
 
-        <div className="min-h-127 rounded-[28px] border-[3px] border-dashed border-um-lavender/70 bg-[radial-gradient(circle_at_top,_rgba(255,247,219,0.65),_rgba(255,255,255,0.98)_52%)] p-5">
+        <div className="min-h-127 rounded-[28px] border-[3px] border-dashed border-um-lavender/70 bg-[radial-gradient(circle_at_top,rgba(255,247,219,0.65),rgba(255,255,255,0.98)_52%)] p-5">
           {result ? (
             <div className="space-y-4">
               <div className="flex items-center gap-2 text-um-txtblack">
