@@ -2,6 +2,8 @@ package com.ssafy.yoomang.domain.chat.service;
 
 // 🌟 [수정된 부분 1] 새롭게 분리한 Request / Response DTO 임포트
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ssafy.yoomang.domain.chat.dto.request.ChatbotAskRequestDto;
 import com.ssafy.yoomang.domain.chat.dto.request.FastApiChatRequestDto;
 import com.ssafy.yoomang.domain.chat.dto.response.ChatMessageResponseDto;
@@ -24,6 +26,7 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.client.HttpStatusCodeException;
 import org.springframework.web.client.RestTemplate;
 
 import java.time.LocalDateTime;
@@ -37,11 +40,12 @@ import java.util.stream.Collectors;
 public class ChatbotService {
 
     private final ChatSessionRepository chatSessionRepository;
-    private final ChatMessageRepository chatMessageRepository; // 🌟 ChatHistory 대체
+    private final ChatMessageRepository chatMessageRepository; // 초기 생성했던 ChatHistory 대체용 repository임
     private final UserRepository userRepository;
 
     // 빈 등록된 RestTemplate이 있다면 생성자 주입을 받는 것이 더 좋지만, 현재 구조 유지
     private final RestTemplate restTemplate = new RestTemplate();
+    private final ObjectMapper objectMapper; // JSON 파싱을 위해 주입받습니다.
 
     // 채팅방 생성 (MySQL 전용) -> 첫 채팅시 채팅방 생성이기에 사용하지 않음
 //    @Transactional
@@ -201,22 +205,46 @@ public class ChatbotService {
 
             FastApiApiResponse<FastApiChatResponseDto> body = responseEntity.getBody();
 
-            // 🌟 성공/실패 여부를 body.success()로 아주 우아하게 판별!
+            // [추가된 디버깅 로그] FastAPI가 도대체 뭐라고 보냈는지 텍스트로 찍어봅니다.
+            log.info("FastAPI에서 넘어온 원본 응답: {}", body);
+
+            // 성공/실패 여부를 body.success()로 아주 우아하게 판별!
             if (body != null && body.success() && body.data() != null) {
                 return body.data(); // 성공했으니 데이터만 쏙 빼서 리턴
             } else {
-                // success가 false로 왔을 경우 (에러 처리)
-                String errorMsg = body != null && body.error() != null
-                        ? body.error().message()
-                        : "원인을 알 수 없는 에러가 발생했습니다.";
-                log.warn("FastAPI 내부 에러 응답: {}", errorMsg);
-                return new FastApiChatResponseDto("AI 서버 안내: " + errorMsg, null);
+                // success가 true인데 data가 없는 기현상 대응
+                return new FastApiChatResponseDto("AI 서버 응답 형식이 올바르지 않습니다.", null);
             }
 
+        } catch (HttpStatusCodeException e) {
+            // 2. FastAPI에서 4xx, 5xx 에러 코드를 던졌을 때 (409, 503 등)
+            log.warn("FastAPI HTTP 에러 발생 - 상태코드: {}, 상태값: {}", e.getStatusCode(), e.getStatusText());
+
+            String errorBodyString = e.getResponseBodyAsString();
+            try {
+                // 에러 바디를 FastApiApiResponse 구조로 역직렬화
+                FastApiApiResponse<?> errorResponse = objectMapper.readValue(errorBodyString, FastApiApiResponse.class);
+
+                if (errorResponse != null && errorResponse.error() != null) {
+                    var errorDetail = errorResponse.error();
+
+                    // 로그에 상세 정보 기록 (디버깅용)
+                    log.error("[AI 에러 상세] 코드: {}, 재시도 가능여부: {}, 메시지: {}",
+                            errorDetail.code(), errorDetail.retryable(), errorDetail.message());
+
+                    // 사용자에게는 명인이 안내하는 것처럼 부드럽게 메시지 전달
+                    return new FastApiChatResponseDto("AI 서버 안내: " + errorDetail.message(), null);
+                }
+            } catch (JsonProcessingException parseException) {
+                log.error("에러 바디 파싱 실패: {}", errorBodyString);
+            }
+
+            return new FastApiChatResponseDto("AI 서버 내부 오류로 답변을 드릴 수 없습니다.", null);
+
         } catch (Exception e) {
-            // 네트워크 단절 등 아예 통신 자체가 터졌을 때
-            log.error("AI 서버 통신 치명적 오류: ", e);
-            return new FastApiChatResponseDto("현재 AI 서버에 연결할 수 없습니다.", null);
+            // 3. 아예 서버가 죽었거나 타임아웃이 난 경우
+            log.error("AI 서버 연결 실패: ", e);
+            return new FastApiChatResponseDto("현재 AI 서버와 통신이 원활하지 않습니다. 잠시 후 다시 시도해 주세요.", null);
         }
     }
 }
