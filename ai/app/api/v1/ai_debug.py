@@ -77,7 +77,7 @@ async def full_pipeline(request: DebugFullPipelineRequest):
                 timings.append(DebugTimingItem(stage="semantic_route_preview", ms=semantic_route_ms))
 
         t4 = time.perf_counter()
-        result = engine.handle_request(session, request.question, run_llm=request.run_llm)
+        result = await engine.handle_request(session, request.question, run_llm=request.run_llm)
         timings.append(DebugTimingItem(stage="handle_request", ms=_elapsed_ms(t4)))
 
         if request.save_session:
@@ -173,7 +173,7 @@ async def batch(request: DebugBatchRequest):
 
         for item in questions:
             try:
-                result = engine.handle_request(SoolChatSession(), item.question, run_llm=request.run_llm)
+                result = await engine.handle_request(SoolChatSession(), item.question, run_llm=request.run_llm)
                 predicted = result.route.intent
                 correct = None
                 if item.expected_intent:

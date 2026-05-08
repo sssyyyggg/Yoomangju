@@ -130,7 +130,7 @@ class SoolMasterEngine:
         )
         return question, docs
 
-    def answer_from_docs(
+    async def answer_from_docs(
         self,
         question: str,
         route: RouteResult,
@@ -152,7 +152,7 @@ class SoolMasterEngine:
         if not self.rag_engine:
             self.rag_engine = self._create_rag_engine()
         context = self.rag_engine.build_context(docs, intent=route.intent)
-        llm_result = generate_answer(refined_query, context, intent=route.intent)
+        llm_result = await generate_answer(refined_query, context, intent=route.intent)
         return AnswerResult(
             answer=llm_result.answer,
             answer_type="llm",
@@ -162,7 +162,7 @@ class SoolMasterEngine:
             context=context,
         )
 
-    def handle_request(
+    async def handle_request(
         self,
         session: SoolChatSession,
         question: str,
@@ -239,7 +239,7 @@ class SoolMasterEngine:
         timings["retrieve_ms"] = self._elapsed_ms(t1)
 
         t2 = time.perf_counter()
-        answer_result = self.answer_from_docs(question, route, refined_query, docs, run_llm=run_llm)
+        answer_result = await self.answer_from_docs(question, route, refined_query, docs, run_llm=run_llm)
         timings["answer_ms"] = self._elapsed_ms(t2)
         timings["total_ms"] = self._elapsed_ms(total_start)
 

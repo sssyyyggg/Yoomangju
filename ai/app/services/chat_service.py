@@ -43,7 +43,7 @@ async def _save_session(session_id: str, session: SoolChatSession):
 async def get_chat_response(request: ChatRequest) -> ChatResponse:
     engine = await get_engine_async()
     session = await _load_session(request.session_id)
-    result = engine.handle_request(session, request.question, run_llm=True)
+    result = await engine.handle_request(session, request.question, run_llm=True)
     await _save_session(request.session_id, session)
     await persist_chat_turn(
         session_id=request.session_id,
