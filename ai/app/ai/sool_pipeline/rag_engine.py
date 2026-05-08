@@ -97,16 +97,45 @@ class RAGEngine:
         target_recipe_ids: list[str] | None = None,
     ):
         """검색부터 rerank까지 실행함. 최종 후보 문서 리스트 반환함."""
-        # 룰 라우터가 매핑한 ID가 있으면 해당 문서를 docstore에서 우선 주입함.
-        initial_docs = self.get_dynamic_retriever(intent).invoke(refined_query) or []
-        initial_docs = self._inject_exact_matches(initial_docs, target_recipe_ids)
-
-        # 질문 분석 (긍정/부정 조건 추출)
+        # 1. 질문 분석 (긍정/부정 조건 추출)
         analysis = self.analyzer.analyze(refined_query)
-
-        # 부정 필터 적용
+        
+        # 2. 부정 조건이 있다면 '제외할 레시피 ID' 세트 생성 (Forbidden List)
+        forbidden_ids = set()
         if analysis["negative"]:
-            initial_docs = self._apply_negative_filter(initial_docs, analysis["negative"])
+            forbidden_ids = {
+                r_id for r_id, ingredients in self._ingredients_by_recipe_id.items()
+                if any(neg in ingredients for neg in analysis["negative"])
+            }
+
+        # 3. 검색어 정제 (부정 키워드 노이즈 제거)
+        search_query = refined_query
+        if analysis["negative"]:
+            for neg in analysis["negative"]:
+                search_query = search_query.replace(neg, "")
+            search_query = re.sub(r"(없이|안 들어가는|안들어가는|안 들어간|안들어간|제외|빼고|말고|없는|않은|않는|넣지)", "", search_query).strip()
+            if not search_query: 
+                search_query = refined_query
+
+        # 4. 검색 실행
+        initial_docs = self.get_dynamic_retriever(intent).invoke(search_query) or []
+        
+        # 5. 금지 목록(부정 조건) 필터링
+        if forbidden_ids:
+            initial_docs = [
+                doc for doc in initial_docs 
+                if doc.metadata.get("recipe_id") not in forbidden_ids
+            ]
+            
+            # 필터링 후 결과가 너무 적으면(5건 미만), 전체 레시피 중 금지되지 않은 것들로 보충
+            if len(initial_docs) < 5:
+                all_allowed = [r_id for r_id in self.recipe_map.keys() if r_id not in forbidden_ids]
+                initial_docs = self._inject_exact_matches(initial_docs, all_allowed[:20])
+
+        # 6. 룰 라우터 타겟 ID 주입 (부정 조건에 걸리지 않는 것만)
+        if target_recipe_ids:
+            safe_targets = [rid for rid in target_recipe_ids if rid not in forbidden_ids]
+            initial_docs = self._inject_exact_matches(initial_docs, safe_targets)
 
         # 재료 검색이면 질문 속 재료명을 추출해서 실제 재료 매칭에 보정 줌.
         keyword_boosts = analysis["positive"] if intent == SoolIntent.INGREDIENT_SEARCH else []
@@ -136,8 +165,8 @@ class RAGEngine:
 
         ranked = sorted(candidates, key=lambda x: x.metadata.get("rerank_score", -10.0), reverse=True)
         
-        # 리랭커 점수(신뢰도)가 너무 낮은 경우 버림
-        ranked = [doc for doc in ranked if doc.metadata.get("rerank_score", -10.0) >= 0.1]
+        # 리랭커 점수(신뢰도) 임계값 완화 (부정 조건 대응)
+        ranked = [doc for doc in ranked if doc.metadata.get("rerank_score", -10.0) >= 0.01]
         
         ranked = self.dedupe_docs(ranked, intent=intent)
         return ranked[:self.get_final_k(intent)]
