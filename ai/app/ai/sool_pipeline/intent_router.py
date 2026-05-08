@@ -11,6 +11,12 @@ class SoolRouter:
         self.sources = [s for s in sources if s]
         self.semantic_router = semantic_router
 
+        # _base_name 결과 미리 캐싱. _find_matches 시 매 요청 re.sub() 반복 제거용.
+        all_candidates = self.recipe_titles + self.sources
+        self._base_cache: dict[str, str] = {
+            v: re.sub(r"\(.*?\)", "", v).strip() for v in all_candidates
+        }
+
     def route(self, query: str, session=None, use_semantic: bool = True) -> RouteResult:
         q = query.strip().lower()
 
@@ -96,17 +102,17 @@ class SoolRouter:
     def _find_matches(self, query: str, candidates: list[str]) -> list[str]:
         found = []
         for value in candidates:
-            base = self._base_name(value)
+            base = self._base_cache.get(value) or self._base_name(value)
             if base and base in query and value not in found:
                 found.append(value)
 
         filtered = []
         for value in found:
-            base = self._base_name(value)
+            base = self._base_cache.get(value) or self._base_name(value)
             is_sub = any(
                 value != other
-                and base in self._base_name(other)
-                and len(base) < len(self._base_name(other))
+                and base in (self._base_cache.get(other) or self._base_name(other))
+                and len(base) < len(self._base_cache.get(other) or self._base_name(other))
                 for other in found
             )
             if not is_sub:

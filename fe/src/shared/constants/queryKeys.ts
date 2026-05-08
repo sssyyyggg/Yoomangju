@@ -12,8 +12,7 @@ export const QUERY_KEYS = {
     LIST: () => [...QUERY_KEYS.RECIPES.ALL, "list"] as const,
     SEARCH: (condition: object, pageable: object) =>
       [...QUERY_KEYS.RECIPES.ALL, "search", { ...condition, ...pageable }] as const,
-    DETAIL: (recipeId: number) =>
-      [...QUERY_KEYS.RECIPES.ALL, "detail", recipeId] as const,
+    DETAIL: (recipeId: number) => [...QUERY_KEYS.RECIPES.ALL, "detail", recipeId] as const,
     LITERATURES: () => [...QUERY_KEYS.RECIPES.ALL, "literatures"] as const,
     CLUSTER: (recipeId: string) => [...QUERY_KEYS.RECIPES.ALL, "cluster", recipeId] as const,
   },
@@ -26,13 +25,13 @@ export const QUERY_KEYS = {
     ALL: () => ["chatbot"] as const,
     ROOMS: () => ["chatbot", "rooms"] as const,
     ROOM_LIST: (userId?: number) => ["chatbot", "rooms", { userId }] as const,
+    MESSAGES: (sessionId: string) => ["chatbot", "messages", sessionId] as const,
     SUMMARY: (roomId: string) => ["chatbot", "summary", roomId] as const,
   },
   brewingJournal: {
     ALL: () => ["brewing-journal"] as const,
     LISTS: () => ["brewing-journal", "list"] as const,
-    detail: (logId: number) =>
-      [...QUERY_KEYS.brewingJournal.ALL(), "detail", logId] as const,
+    detail: (logId: number) => [...QUERY_KEYS.brewingJournal.ALL(), "detail", logId] as const,
     calendar: (year: number, month: number) =>
       [...QUERY_KEYS.brewingJournal.ALL(), "calendar", year, month] as const,
   },
@@ -41,8 +40,7 @@ export const QUERY_KEYS = {
   },
   SIMULATION: {
     ALL: ["simulation"] as const,
-    RECIPES: (keyword?: string) =>
-      [...QUERY_KEYS.SIMULATION.ALL, "recipes", { keyword }] as const,
+    RECIPES: (keyword?: string) => [...QUERY_KEYS.SIMULATION.ALL, "recipes", { keyword }] as const,
     DETAIL: (recipeId: number | null) =>
       [...QUERY_KEYS.SIMULATION.ALL, "detail", recipeId] as const,
   },

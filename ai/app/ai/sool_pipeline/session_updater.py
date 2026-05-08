@@ -1,0 +1,132 @@
+"""파이프라인 실행 후 세션 상태 갱신 헬퍼 모음."""
+
+from app.ai.sool_pipeline.session import SoolChatSession
+from app.ai.sool_pipeline.types import ContextResolution, ContextType, SoolIntent
+
+
+def update_current_from_recipe(
+    session: SoolChatSession,
+    recipe: dict,
+    intent: str,
+    query: str,
+) -> None:
+    """직접 조회된 레시피로 현재 술 캐시 갱신함."""
+    session.update_current(
+        recipe_id=recipe.get("recipe_id"),
+        title=recipe.get("title"),
+        source=recipe.get("source") or recipe.get("book_name"),
+        intent=intent,
+        query=query,
+    )
+
+
+def update_current_from_context(
+    session: SoolChatSession,
+    context: ContextResolution,
+    intent: str,
+    query: str,
+) -> None:
+    """질문에 새 술이 명시된 경우 현재 recipe 기준을 먼저 교체함."""
+    if context.context_type != ContextType.RECIPE:
+        return
+    if context.is_contextual:
+        return
+    if not context.target_recipe_id:
+        return
+    if intent in [SoolIntent.RECOMMEND, SoolIntent.INGREDIENT_SEARCH, SoolIntent.COMPARE]:
+        return
+    session.update_current(
+        recipe_id=context.target_recipe_id,
+        title=context.target_title,
+        source=context.target_source,
+        intent=intent,
+        query=query,
+    )
+
+
+def update_current_from_docs(
+    session: SoolChatSession,
+    docs: list,
+    intent: str,
+    query: str,
+) -> None:
+    """RAG top 문서로 현재 술 캐시 갱신함. 추천 목록은 갱신 안 함."""
+    if intent in [SoolIntent.RECOMMEND, SoolIntent.INGREDIENT_SEARCH, SoolIntent.COMPARE]:
+        return
+    if not docs:
+        return
+    metadata = getattr(docs[0], "metadata", {})
+    session.update_current(
+        recipe_id=metadata.get("recipe_id"),
+        title=metadata.get("title"),
+        source=metadata.get("source"),
+        intent=intent,
+        query=query,
+    )
+
+
+def update_last_results_from_docs(
+    session: SoolChatSession,
+    docs: list,
+    intent: str,
+    query: str,
+) -> None:
+    """추천/재료검색 결과 목록을 Redis 세션에 저장함."""
+    if intent not in [SoolIntent.RECOMMEND, SoolIntent.INGREDIENT_SEARCH]:
+        return
+    if not docs:
+        return
+
+    results = []
+    seen: set = set()
+    for rank, doc in enumerate(docs[:8], 1):
+        metadata = getattr(doc, "metadata", {})
+        key = (metadata.get("recipe_id"), metadata.get("title"), metadata.get("source"))
+        if key in seen:
+            continue
+        seen.add(key)
+        results.append(
+            {
+                "rank": rank,
+                "recipe_id": metadata.get("recipe_id"),
+                "title": metadata.get("title"),
+                "source": metadata.get("source"),
+                "content_preview": getattr(doc, "page_content", "")[:500],
+                "metadata": dict(metadata),
+            }
+        )
+
+    session.update_last_results(results, intent, query)
+    if results:
+        titles = ", ".join(item.get("title") or "" for item in results[:3])
+        session.summary = f"사용자는 {query} 질문으로 {titles} 등을 추천받았다."
+
+
+def followup_reason(context: ContextResolution, session: SoolChatSession) -> str:
+    """연계 질문 이유 문자열 반환함."""
+    if context.context_type == ContextType.SELECTION:
+        return "WAITING_FOR_SELECTION"
+    if context.context_type == ContextType.RESULT_LIST and context.is_contextual:
+        return "LAST_RESULTS_SCOPE"
+    if context.context_type == ContextType.RECIPE and context.is_contextual and session.current_recipe_id:
+        return "CURRENT_RECIPE_CONTEXT"
+    if context.context_type == ContextType.RECIPE and not context.is_contextual and context.target_recipe_id:
+        return "EXPLICIT_RECIPE_IN_QUESTION"
+    return "NONE"
+
+
+def reference_recipe_ids(context: ContextResolution, docs: list) -> list[str]:
+    """응답에 사용된 레시피 ID 목록 반환함."""
+    recipe_ids: list[str] = []
+
+    def add_recipe_id(value):
+        if value is None:
+            return
+        recipe_id = str(value)
+        if recipe_id and recipe_id not in recipe_ids:
+            recipe_ids.append(recipe_id)
+
+    add_recipe_id(context.target_recipe_id)
+    for doc in docs or []:
+        add_recipe_id(getattr(doc, "metadata", {}).get("recipe_id"))
+    return recipe_ids
