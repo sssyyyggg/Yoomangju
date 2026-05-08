@@ -18,5 +18,4 @@ langchain-classic
 rank-bm25
 sentence-transformers
 transformers
-torch
 numpy
