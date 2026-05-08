@@ -14,6 +14,8 @@ import com.ssafy.yoomang.domain.chat.repository.ChatSessionRepository;
 import com.ssafy.yoomang.domain.chat.repository.mongo.ChatMessageRepository;
 import com.ssafy.yoomang.domain.user.entity.User;
 import com.ssafy.yoomang.domain.user.repository.UserRepository;
+import com.ssafy.yoomang.global.exception.CustomException;
+import com.ssafy.yoomang.global.exception.ErrorCode;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.ParameterizedTypeReference;
@@ -75,7 +77,18 @@ public class ChatbotService {
 
     // 무한 스크롤 커서 페이징 조회 (MongoDB 전용)
     @Transactional(readOnly = true)
-    public List<ChatMessageResponseDto> getMessages(String sessionId, String cursorId) {
+    public List<ChatMessageResponseDto> getMessages(Long userId, String sessionId, String cursorId) {
+
+        // 1. 방이 존재하는지 확인
+        ChatSession session = chatSessionRepository.findById(sessionId)
+                .orElseThrow(() -> new CustomException(ErrorCode.CHAT_SESSION_NOT_FOUND));
+
+        // 2. 남의 방인지 소유권 검증
+        if (!session.getUser().getId().equals(userId)) {
+            throw new CustomException(ErrorCode.FORBIDDEN_ACCESS); // 403 권한 없음
+        }
+
+        // 3. 메시지 조회
         List<ChatMessage> messages;
 
         if (cursorId == null || cursorId.isEmpty()) {
@@ -108,7 +121,7 @@ public class ChatbotService {
             sessionId = UUID.randomUUID().toString(); // 방금 만든 따끈따끈한 ID!
 
             User user = userRepository.findById(userId)
-                    .orElseThrow(() -> new IllegalArgumentException("사용자를 찾을 수 없습니다."));
+                    .orElseThrow(() -> new CustomException(ErrorCode.USER_NOT_FOUND)); // 사용자가 없을때
 
             chatSession = ChatSession.builder()
                     .sessionId(sessionId)
@@ -119,9 +132,14 @@ public class ChatbotService {
                     .build();
             chatSessionRepository.save(chatSession);
         } else {
-            // 이미 방이 있다면 기존 방 불러오기
+            // 메세지 요청시 이미 방이 있다면 기존 방 불러오기
             chatSession = chatSessionRepository.findById(sessionId)
-                    .orElseThrow(() -> new IllegalArgumentException("유효하지 않은 세션입니다."));
+                    .orElseThrow(() -> new CustomException(ErrorCode.CHAT_SESSION_NOT_FOUND));
+
+            // 다른 사용자의 방에 요청하는 것인지 소유권 검증
+            if (!chatSession.getUser().getId().equals(userId)) {
+                throw new CustomException(ErrorCode.FORBIDDEN_ACCESS);
+            }
         }
 
         // 2. 유저의 질문을 몽고DB에 저장 (위에서 생성한 sessionId 사용)

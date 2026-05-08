@@ -4,14 +4,13 @@ import com.ssafy.yoomang.domain.chat.dto.request.ChatbotAskRequestDto;
 import com.ssafy.yoomang.domain.chat.dto.response.ChatMessageResponseDto;
 import com.ssafy.yoomang.domain.chat.dto.response.ChatSessionListResponseDto;
 import com.ssafy.yoomang.domain.chat.service.ChatbotService;
+import com.ssafy.yoomang.global.exception.CustomException;
+import com.ssafy.yoomang.global.exception.ErrorCode;
 import com.ssafy.yoomang.global.util.ApiResponse;
-
-// 🌟 스웨거 관련 Import 추가
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
-
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -27,6 +26,13 @@ public class ChatbotController {
 
     private final ChatbotService chatbotService;
 
+    // 공통 로그인 검증 메서드 (재사용성을 위해)
+    private void validateLoginUser(Long userId) {
+        if (userId == null) {
+            throw new CustomException(ErrorCode.UNAUTHORIZED); // 401 에러
+        }
+    }
+
     // 2. 채팅방 목록 조회
     @GetMapping
     @Operation(
@@ -39,6 +45,7 @@ public class ChatbotController {
     public ApiResponse<List<ChatSessionListResponseDto>> getSessionList(
             @Parameter(hidden = true) @AuthenticationPrincipal Long userId //  프론트에서 안 보이게 숨김 처리
     ) {
+        validateLoginUser(userId); // 로그인 체크 여부
         return ApiResponse.success(chatbotService.getSessionList(userId));
     }
 
@@ -52,13 +59,14 @@ public class ChatbotController {
                     " *처음 방에 입장했을 때는 `cursorId`를 비워두시면 가장 최근 20개의 메시지를 불러옵니다.*"
     )
     public ApiResponse<List<ChatMessageResponseDto>> getMessages(
-            @Parameter(description = "조회할 채팅방의 고유 ID (UUID)", required = true)
+            @Parameter(description = "조회할 채팅방의 고유 ID (UUID)", required = true) @AuthenticationPrincipal Long userId,
             @PathVariable String sessionId,
 
             @Parameter(description = "무한 스크롤 기준점: 화면 맨 위에 보이는 가장 오래된 메시지의 ID (처음엔 생략 가능)")
             @RequestParam(required = false) String cursorId
     ) {
-        return ApiResponse.success(chatbotService.getMessages(sessionId, cursorId));
+        validateLoginUser(userId);
+        return ApiResponse.success(chatbotService.getMessages(userId, sessionId, cursorId));
     }
 
 
@@ -74,6 +82,7 @@ public class ChatbotController {
             @Parameter(hidden = true) @AuthenticationPrincipal Long userId,
             @Valid @RequestBody ChatbotAskRequestDto request
     ) {
+        validateLoginUser(userId);
         // 경로 변수(PathVariable) 없이 DTO로만 처리합니다.
         return ApiResponse.success(chatbotService.askChatbot(userId, request));
     }
