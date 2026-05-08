@@ -30,6 +30,9 @@ class DebugRetrievalState(BaseModel):
     refined_query: str
     is_followup: bool = False
     context_type: str | None = None
+    followup_reason: str | None = None
+    route_question: str | None = None
+    search_question: str | None = None
     reference_recipe_ids: list[str] = Field(default_factory=list)
     target_recipe_id: str | None = None
     docs: list[DebugRetrievalDoc] = Field(default_factory=list)

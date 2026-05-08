@@ -6,6 +6,7 @@ class SoolChatSession:
 
     def __init__(
         self,
+        session_id: str | None = None,
         history: list[dict[str, str]] | None = None,
         last_action: str | None = None,
         pending_results: list[dict] | None = None,
@@ -19,6 +20,7 @@ class SoolChatSession:
         summary: str | None = None,
     ):
         """세션 상태 초기화함."""
+        self.session_id = session_id
         self.history = history or []
         self.last_action = last_action
         self.pending_results = pending_results or []
@@ -30,6 +32,14 @@ class SoolChatSession:
         self.last_results = last_results or []
         self.current_filters = current_filters or self._default_filters()
         self.summary = summary
+
+    def bind_session_id(self, session_id: str):
+        """Bind legacy sessions to the Redis key session_id and reject mismatches."""
+        if self.session_id and self.session_id != session_id:
+            raise ValueError(
+                f"Session payload mismatch: expected {session_id}, got {self.session_id}"
+            )
+        self.session_id = session_id
 
     def update(self, user_q: str, ai_a: str):
         """최근 대화 이력 저장함. 최대 3턴만 유지함."""
@@ -92,6 +102,7 @@ class SoolChatSession:
     def to_dict(self) -> dict:
         """Redis 저장용 dict로 변환함."""
         return {
+            "session_id": self.session_id,
             "history": self.history,
             "last_action": self.last_action,
             "pending_results": self.pending_results,
@@ -117,6 +128,7 @@ class SoolChatSession:
             return cls()
         current_recipe = data.get("current_recipe") or {}
         return cls(
+            session_id=data.get("session_id"),
             history=data.get("history") or [],
             last_action=data.get("last_action"),
             pending_results=data.get("pending_results") or [],
