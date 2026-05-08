@@ -1,6 +1,7 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { QUERY_KEYS } from "@/shared/constants/queryKeys";
 import { simulationApi } from "../api";
+import type { RunSimulationRequest } from "../types";
 
 export const useSimulationRecipes = (keyword: string, enabled: boolean) => {
   const normalizedKeyword = keyword.trim();
@@ -17,5 +18,11 @@ export const useSimulationRecipeDetail = (recipeId: number | null) => {
     queryKey: QUERY_KEYS.SIMULATION.DETAIL(recipeId),
     queryFn: () => simulationApi.getRecipeDetail(recipeId as number),
     enabled: recipeId !== null,
+  });
+};
+
+export const useRunSimulation = () => {
+  return useMutation({
+    mutationFn: (payload: RunSimulationRequest) => simulationApi.runSimulation(payload),
   });
 };

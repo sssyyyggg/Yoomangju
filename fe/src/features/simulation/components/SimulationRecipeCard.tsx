@@ -8,7 +8,7 @@ interface SimulationRecipeCardProps {
 }
 
 const SimulationRecipeCard = ({ recipe, isSelected, onSelect }: SimulationRecipeCardProps) => {
-  const literatureTitles = recipe.literatureTitles ?? [];
+  const literatureTitles = (recipe.literatureTitles ?? []).map((literature) => literature.title);
 
   return (
     <button

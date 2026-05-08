@@ -1,31 +1,32 @@
+import { recipesApi } from "@/features/recipes/api";
 import { api } from "@/shared/lib/axios";
 import type {
   RecipeSearchParams,
-  SimulationRecipeDetailResponse,
-  SimulationRecipesResponse,
+  RunSimulationRequest,
+  RunSimulationResponse,
 } from "./types";
 
 export const simulationApi = {
   searchRecipes: async (params: RecipeSearchParams = {}) => {
-    const response = await api.get<SimulationRecipesResponse>("/api/recipes/search", {
-      params: {
-        keyword: params.keyword?.trim() || undefined,
-        categoryType: params.categoryType,
-        categoryGrain: params.categoryGrain,
-        categoryMash: params.categoryMash,
-        season: params.season,
-        literatureId: params.literatureId,
-        page: params.page ?? 0,
-        size: params.size ?? 20,
-        sort: params.sort,
-      },
-    });
+    const { page, size, sort, ...condition } = params;
 
-    return response.data;
+    return recipesApi.searchRecipes(
+      {
+        ...condition,
+        keyword: condition.keyword?.trim() || undefined,
+      },
+      {
+        page: page ?? 0,
+        size: size ?? 20,
+        sort,
+      }
+    );
   },
 
-  getRecipeDetail: async (recipeId: number) => {
-    const response = await api.get<SimulationRecipeDetailResponse>(`/api/recipes/${recipeId}`);
+  getRecipeDetail: recipesApi.getRecipeDetail,
+
+  runSimulation: async (payload: RunSimulationRequest) => {
+    const response = await api.post<RunSimulationResponse>("/api/simulations", payload);
     return response.data;
   },
 };

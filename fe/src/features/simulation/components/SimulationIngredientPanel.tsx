@@ -15,7 +15,9 @@ const SimulationIngredientPanel = ({
   isLoading,
   onAmountChange,
 }: SimulationIngredientPanelProps) => {
-  const literatureTitles = recipeDetail?.literatureTitles ?? [];
+  const literatureTitles = (recipeDetail?.literatureTitles ?? []).map(
+    (literature) => literature.title
+  );
 
   return (
     <section className="rounded-[28px] bg-white/85 p-4 shadow-[0_14px_40px_rgba(67,40,24,0.08)] backdrop-blur">
