@@ -183,7 +183,7 @@ public class ChatbotService {
 
     // Map 타입 통신을 버리고, 객체(DTO) 기반의 안전한 통신으로 변경
     private FastApiChatResponseDto callFastApi(String sessionId, String question) {
-        String aiServerUrl = "https://yoomangju.kr/ai/api/v1/chat";
+        String aiServerUrl = "http://localhost:8000/ai/api/v1/chat";
         FastApiChatRequestDto requestDto = new FastApiChatRequestDto(sessionId, question);
 
         try {
