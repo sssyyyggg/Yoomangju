@@ -60,6 +60,7 @@ pipeline {
                 sshagent(['ec2-ssh-key']) {
                     sh '''
                     ssh -o StrictHostKeyChecking=no ubuntu@3.34.131.12 "
+                        sleep 20 &&
                         curl -k -f https://yoomangju.kr/api/health &&
                         curl -k -f https://yoomangju.kr/ai/health
                     "
