@@ -61,6 +61,22 @@ class RAGEngine:
         self.all_ingredients = sorted(ingredient_set, key=len, reverse=True)
         self.analyzer = QueryAnalyzer(self.all_ingredients)
 
+        # recipe_id → ingredients_flat 평탄화 캐시. 매 요청 중첩 dict 접근 제거용.
+        self._ingredients_by_recipe_id: dict[str, list[str]] = {
+            r_id: item.get("search_meta", {}).get("ingredients_flat", [])
+            for r_id, item in self.recipe_map.items()
+        }
+
+        # recipe_id → Document 리스트 매핑. init 시 한 번만 구성해 inject 시 O(1) 조회함.
+        self._docs_by_recipe_id: dict[str, list] = {}
+        try:
+            for doc in self.vectorstore.docstore._dict.values():
+                r_id = doc.metadata.get("recipe_id")
+                if r_id:
+                    self._docs_by_recipe_id.setdefault(r_id, []).append(doc)
+        except Exception:
+            pass
+
     @staticmethod
     def _resolve_faiss_load_args() -> tuple[Path, str]:
         """FAISS_INDEX_PATH/FAISS_INDEX_PKL_PATH에서 load_local 인자 추출함."""
@@ -275,20 +291,13 @@ class RAGEngine:
         }.get(intent, getattr(settings, "FINAL_TOP_K", 3))
 
     def _inject_exact_matches(self, initial_docs: list, target_recipe_ids: list[str] | None):
-        """매핑된 recipe_id를 docstore 메모리에서 직접 꺼내어 맨 앞에 주입함."""
+        """매핑된 recipe_id를 미리 구성된 인덱스에서 직접 꺼내어 맨 앞에 주입함."""
         if not target_recipe_ids:
             return initial_docs
 
         injected = []
-        try:
-            docstore_dict = self.vectorstore.docstore._dict
-            
-            for doc in docstore_dict.values():
-                if doc.metadata.get("recipe_id") in target_recipe_ids:
-                    injected.append(doc)
-                    
-        except Exception:
-            pass
+        for r_id in target_recipe_ids:
+            injected.extend(self._docs_by_recipe_id.get(r_id, []))
 
         return injected[:10] + initial_docs if injected else initial_docs
 
@@ -300,16 +309,12 @@ class RAGEngine:
         filtered = []
         for doc in docs:
             recipe_id = doc.metadata.get("recipe_id")
-            if not recipe_id or recipe_id not in self.recipe_map:
-                # 정보가 없으면 일단 유지
+            if not recipe_id or recipe_id not in self._ingredients_by_recipe_id:
                 filtered.append(doc)
                 continue
-
-            # 실제 레시피의 재료 목록 확인
-            real_ingredients = self.recipe_map[recipe_id].get("search_meta", {}).get("ingredients_flat", [])
+            real_ingredients = self._ingredients_by_recipe_id[recipe_id]
             if any(ing in real_ingredients for ing in excluded_ingredients):
                 continue
-
             filtered.append(doc)
         return filtered
 
@@ -317,10 +322,9 @@ class RAGEngine:
     def _doc_has_any_keyword(self, doc, keyword_boosts: list[str]):
         """문서의 실제 레시피 재료 목록에 추출 재료가 있는지 확인함."""
         recipe_id = doc.metadata.get("recipe_id")
-        if not recipe_id or recipe_id not in self.recipe_map:
+        if not recipe_id or recipe_id not in self._ingredients_by_recipe_id:
             return False
-        real_ingredients = self.recipe_map[recipe_id].get("search_meta", {}).get("ingredients_flat", [])
-        return any(kb in real_ingredients for kb in keyword_boosts)
+        return any(kb in self._ingredients_by_recipe_id[recipe_id] for kb in keyword_boosts)
 
     @staticmethod
     def _unique_by_content(docs: list):
