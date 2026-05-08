@@ -3,15 +3,16 @@ FROM node:20-alpine AS build
 WORKDIR /app
 
 COPY package*.json ./
-
 RUN npm ci --ignore-scripts
+
 COPY . .
+RUN rm -rf dist
 RUN npm run build
 
 # 🔥 build 검증 추가
+RUN ls -al dist
 RUN test -f dist/index.html
 RUN test -d dist/assets
-RUN ls dist/assets | head -5
 
 # serve
 FROM nginx:stable-alpine
