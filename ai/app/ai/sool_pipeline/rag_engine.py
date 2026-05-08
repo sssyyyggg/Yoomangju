@@ -108,7 +108,7 @@ class RAGEngine:
                 if any(neg in ingredients for neg in analysis["negative"])
             }
 
-        # 3. 검색어 정제 (부정 키워드 노이즈 제거)
+        # 3. 검색어 정제 및 보강 (부정 키워드 노이즈 제거 + 메타 키워드 추가)
         search_query = refined_query
         if analysis["negative"]:
             for neg in analysis["negative"]:
@@ -116,6 +116,10 @@ class RAGEngine:
             search_query = re.sub(r"(없이|안 들어가는|안들어가는|안 들어간|안들어간|제외|빼고|말고|없는|않은|않는|넣지)", "", search_query).strip()
             if not search_query: 
                 search_query = refined_query
+        
+        # mapping_map에서 추출된 대표 키워드(쉬움, 봄 등)를 검색어에 추가 
+        if analysis.get("features"):
+            search_query += " " + " ".join(analysis["features"])
 
         # 4. 검색 실행
         initial_docs = self.get_dynamic_retriever(intent).invoke(search_query) or []
@@ -127,7 +131,7 @@ class RAGEngine:
                 if doc.metadata.get("recipe_id") not in forbidden_ids
             ]
             
-            # 필터링 후 결과가 너무 적으면(5건 미만), 전체 레시피 중 금지되지 않은 것들로 보충
+            # 필터링 후 결과가 너무 적으면, 전체 레시피 중 금지되지 않은 것들로 보충
             if len(initial_docs) < 5:
                 all_allowed = [r_id for r_id in self.recipe_map.keys() if r_id not in forbidden_ids]
                 initial_docs = self._inject_exact_matches(initial_docs, all_allowed[:20])

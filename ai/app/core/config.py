@@ -57,6 +57,7 @@ class Settings(BaseSettings):
     FAISS_DOCS_PATH: str | None = None
     FAISS_INDEX_DIR: str | None = None
     BM25_PKL_PATH: str
+    MAPPING_MAP_PATH: str | None = None
 
     # Score
     FAISS_K: int = 30
@@ -132,6 +133,12 @@ class Settings(BaseSettings):
     @property
     def bm25_pkl_path(self) -> Path:
         return resolve_ai_path(self.BM25_PKL_PATH)
+
+    @property
+    def mapping_map_path(self) -> Path | None:
+        if not self.MAPPING_MAP_PATH:
+            return None
+        return resolve_ai_path(self.MAPPING_MAP_PATH)
 
 
 settings = Settings()

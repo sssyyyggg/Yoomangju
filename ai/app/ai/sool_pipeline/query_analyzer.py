@@ -1,52 +1,93 @@
 import re
+import json
+from pathlib import Path
 
 class QueryAnalyzer:
-    """질문을 분석하여 검색 조건(긍정/부정)을 추출하는 클래스."""
+    """질문을 분석하여 검색 조건(긍정/부정) 및 메타 특징을 추출하는 클래스."""
 
-    def __init__(self, all_ingredients: list[str]):
+    def __init__(self, all_ingredients: list[str], mapping_data: dict = None):
+        # 긴 단어 우선 매칭을 위해 정렬
         self.all_ingredients = sorted(all_ingredients, key=len, reverse=True)
         
-        # # 부정어 패턴 보강
-        # self.negation_patterns = [
-        #     # 1. 재료 + 없이/제외/빼고/말고 (예: "누룩 없이", "찹쌀 제외", "멥쌀 말고")
-        #     r"([가-힣\s,]+?)\s*(?:없이|제외|빼고|없는|말고|제외하고|건너뛰고|못\s*먹|안\s*먹)",
+        # 외부에서 주입받은 매핑 데이터 사용 (하드코딩 제거)
+        self.mapping_data = mapping_data or {}
 
-        #     # 2. 재료 + (이/가) 들어가지 않은/안 들어가는... (예: "누룩이 안 들어간", "밀가루가 들어가지 않는")
-        #     r"([가-힣\s,]+?)(?:이|가)?\s*(?:들어가지\s*않|안\s*들어|안들어|들어있지\s*않)",
-
-        #     # 3. 재료 + (을/를) 넣지 않은/안 넣는... (예: "누룩을 넣지 않은", "설탕 안넣는")
-        #     r"([가-힣\s,]+?)(?:을|를)?\s*(?:넣지\s*않|안\s*넣|안넣|사용하지\s*않|쓰지\s*않)",
-        # ]
         self.negation_patterns = [
-            # 재료 없이 / 제외 / 빼고 / 말고
+            # 1. 재료 없이 / 제외 / 빼고 / 말고
             r"(?P<ingredient>[가-힣A-Za-z0-9·]+(?:\s*,\s*[가-힣A-Za-z0-9·]+)*)\s*(?:없이|제외|빼고|말고|제외하고|건너뛰고)",
-
-            # 재료가/이 안 들어간 / 들어가지 않은 / 들어있지 않은
+            # 2. 재료가 안 들어간 / 들어가지 않은
             r"(?P<ingredient>[가-힣A-Za-z0-9·]+)(?:이|가)?\s*(?:안\s*들어|안들어|들어가지\s*않|들어있지\s*않)",
-
-            # 재료를/을 안 넣은 / 넣지 않은 / 사용하지 않은 / 쓰지 않은
+            # 3. 재료를 안 넣은 / 넣지 않은
             r"(?P<ingredient>[가-힣A-Za-z0-9·]+)(?:을|를)?\s*(?:안\s*넣|안넣|넣지\s*않|사용하지\s*않|쓰지\s*않)",
         ]
 
+        # 매핑 데이터를 미리 평탄화 및 정렬하여 저장
+        self.optimized_mappings = []
+        if self.mapping_data:
+            for category, mappings in self.mapping_data.items():
+                for canonical_key, keywords in mappings.items():
+                    all_syns = []
+                    if isinstance(keywords, list):
+                        all_syns = keywords
+                    elif isinstance(keywords, dict):
+                        for sub_list in keywords.values():
+                            all_syns.extend(sub_list)
+                    
+                    if all_syns:
+                        # 중복 제거 및 긴 단어 우선 정렬
+                        unique_syns = list(set(all_syns))
+                        sorted_syns = sorted(unique_syns, key=len, reverse=True)
+                        self.optimized_mappings.append({
+                            "canonical_key": canonical_key,
+                            "sorted_syns": sorted_syns,
+                            "all_syns": unique_syns
+                        })
+
     def analyze(self, query: str) -> dict:
-        """질문을 분석하여 긍정/부정 재료 목록 반환."""
+        """질문을 분석하여 긍정/부정 재료, 메타 특징 및 확장 쿼리 반환."""
         negative_ingredients = self._extract_negative(query)
-        # 부정어로 추출된 것은 긍정 대상에서 제외
         positive_ingredients = self._extract_positive(query, exclude=negative_ingredients)
+        
+        # 메타 특징(keys)과 검색 보강어(terms) 추출
+        meta_result = self._extract_meta_features(query)
 
         return {
             "positive": positive_ingredients,
-            "negative": negative_ingredients
+            "negative": negative_ingredients,
+            "features": meta_result["keys"],       
+            "expanded_terms": meta_result["terms"], 
+            "full_analysis_query": f"{query} {meta_result['terms']}".strip()
+        }
+
+    def _extract_meta_features(self, query: str) -> dict:
+        """최적화된 매핑 데이터를 기반으로 대표 키워드 및 검색어 확장용 동의어 추출."""
+        found_keys = set()
+        expansion_terms = set()
+        
+        if not self.optimized_mappings:
+            return {"keys": [], "terms": ""}
+
+        for item in self.optimized_mappings:
+            # 미리 정렬된 동의어들로 매칭 체크 
+            if any(kw in query for kw in item["sorted_syns"]):
+                found_keys.add(item["canonical_key"])
+                # 해당 카테고리의 모든 동의어를 확장 키워드로 추가
+                expansion_terms.update(item["all_syns"])
+        
+        return {
+            "keys": list(found_keys),
+            "terms": " ".join(list(expansion_terms))
         }
 
     def _extract_negative(self, query: str) -> list[str]:
+        """부정형 패턴을 분석하여 제외할 재료 목록 추출."""
         found = set()
         for pattern in self.negation_patterns:
-            matches = re.findall(pattern, query)
-            for m in matches:
-                # 추출된 어구 내에 실제 재료명이 있는지 확인
-                # 콤마로 구분된 경우도 처리하기 위해 분할
-                parts = [p.strip() for p in re.split(r"[,/]", m)]
+            matches = re.finditer(pattern, query)
+            for match in matches:
+                raw_ing = match.group("ingredient")
+                # 콤마나 슬래시로 구분된 재료 분리
+                parts = [p.strip() for p in re.split(r"[,/]", raw_ing)]
                 for part in parts:
                     for ing in self.all_ingredients:
                         if ing in part and ing.strip():
@@ -54,6 +95,7 @@ class QueryAnalyzer:
         return list(found)
 
     def _extract_positive(self, query: str, exclude: list[str] = None) -> list[str]:
+        """질문에서 긍정적으로 언급된 재료 추출 (부정어 제외)."""
         exclude = exclude or []
         found = []
         query_no_space = query.replace(" ", "")
@@ -63,22 +105,17 @@ class QueryAnalyzer:
                 continue
             
             ing_no_space = ing.replace(" ", "")
+            # 한 글자 재료는 조사와 함께 매칭하여 오매칭 방지
             if len(ing_no_space) == 1:
-                # 한 글자 재료는 공백이나 조사/용언(은,는,이,가,도,만,로,들,넣 등)이 바로 붙은 경우 허용
                 if re.search(rf"{re.escape(ing)}(?:[은는이가을를도만로와과랑들넣첨섞만빚띄술]|$|\s)", query):
                     found.append(ing)
             elif ing_no_space in query_no_space:
                 found.append(ing)
                 
-        # 오매칭(예: "고구마" 매칭 시 "마"까지 매칭) 방지를 위해 하위 문자열 필터링
+        # 중복 포함 관계 제거  ('찹쌀가루'가 있으면 '찹쌀'은 제거)
         filtered = []
         for f in found:
-            is_sub = False
-            for sf in found:
-                if f != sf and f in sf:
-                    is_sub = True
-                    break
-            if not is_sub:
+            if not any(f != sf and f in sf for sf in found):
                 filtered.append(f)
         
         return filtered
