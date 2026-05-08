@@ -3,7 +3,10 @@ package com.ssafy.yoomang.domain.simulation.service;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.*;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestTemplate;
 
@@ -28,39 +31,50 @@ public class OpenAiService {
     private String chatModel;
 
     public String getSimulationFeedback(String prompt) {
-        // 엔드포인트 조합 (보통 GMS URL 뒤에 /v1/chat/completions 가 붙습니다)
-        String apiUrl = baseUrl + "/chat/completions";
+        // GMS URL은 이미 전체 경로를 포함하고 있으므로 그대로 사용합니다.
+        String apiUrl = baseUrl;
 
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
-        headers.setBearerAuth(apiKey);
 
-        // OpenAI Chat Completions API 스펙에 맞춘 요청 바디 구성
+        // 클로드 전용 필수 헤더 설정
+        headers.set("x-api-key", apiKey);
+        headers.set("anthropic-version", "2023-06-01");
+
+        // Anthropic Messages API 스펙에 맞춘 요청 바디 구성
         Map<String, Object> requestBody = new HashMap<>();
         requestBody.put("model", chatModel);
-        requestBody.put("temperature", 0.3); // 너무 창의적이지 않게 조절
 
-        // 🌟 핵심: LLM에게 무조건 JSON으로만 대답하라고 강제하는 옵션
-        requestBody.put("response_format", Map.of("type", "json_object"));
+        // 클로드 모델은 max_tokens를 필수로 요구합니다.
+        requestBody.put("max_tokens", 1024);
+        requestBody.put("temperature", 0.3);
 
         Map<String, String> message = new HashMap<>();
         message.put("role", "user");
         message.put("content", prompt);
+
         requestBody.put("messages", List.of(message));
 
         HttpEntity<Map<String, Object>> entity = new HttpEntity<>(requestBody, headers);
 
         try {
+            // API 호출
             ResponseEntity<Map> response = restTemplate.postForEntity(apiUrl, entity, Map.class);
+            Map<String, Object> body = response.getBody();
 
-            // 응답 파싱: choices[0].message.content 추출
-            List<Map<String, Object>> choices = (List<Map<String, Object>>) response.getBody().get("choices");
-            Map<String, Object> responseMessage = (Map<String, Object>) choices.get(0).get("message");
+            // 클로드 응답 파싱: content[0].text 추출
+            if (body != null && body.containsKey("content")) {
+                List<Map<String, Object>> contents = (List<Map<String, Object>>) body.get("content");
+                if (!contents.isEmpty()) {
+                    return (String) contents.get(0).get("text");
+                }
+            }
 
-            return (String) responseMessage.get("content"); // 이 값이 바로 우리가 원하는 JSON 문자열입니다.
+            log.error("응답 데이터 구조가 예상과 다릅니다: {}", body);
+            throw new RuntimeException("AI 응답 데이터 파싱에 실패했습니다.");
 
         } catch (Exception e) {
-            log.error("OpenAI API 호출 에러: ", e);
+            log.error("AI 시뮬레이션 호출 에러: ", e);
             throw new RuntimeException("AI 시뮬레이션 결과를 가져오지 못했습니다.");
         }
     }
