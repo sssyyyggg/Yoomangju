@@ -14,6 +14,7 @@ class SoolChatSession:
         current_title: str | None = None,
         current_source: str | None = None,
         current_intent: str | None = None,
+        current_domain: str | None = None,
         last_query: str | None = None,
         last_results: list[dict] | None = None,
         current_filters: dict | None = None,
@@ -28,6 +29,7 @@ class SoolChatSession:
         self.current_title = current_title
         self.current_source = current_source
         self.current_intent = current_intent
+        self.current_domain = current_domain
         self.last_query = last_query
         self.last_results = last_results or []
         self.current_filters = current_filters or self._default_filters()
@@ -54,6 +56,7 @@ class SoolChatSession:
         source: str | None,
         intent: str | None,
         query: str | None,
+        domain: str | None = None,
     ):
         """현재 단일 술 연계 기준 갱신함."""
         if recipe_id:
@@ -64,6 +67,8 @@ class SoolChatSession:
             self.current_source = source
         if intent:
             self.current_intent = intent
+        if domain:
+            self.current_domain = domain
         if query:
             self.last_query = query
 
@@ -94,6 +99,7 @@ class SoolChatSession:
         self.current_title = None
         self.current_source = None
         self.current_intent = None
+        self.current_domain = None
         self.last_query = None
         self.last_results = []
         self.current_filters = self._default_filters()
@@ -115,6 +121,7 @@ class SoolChatSession:
             "current_title": self.current_title,
             "current_source": self.current_source,
             "current_intent": self.current_intent,
+            "current_domain": self.current_domain,
             "last_query": self.last_query,
             "last_results": self.last_results,
             "current_filters": self.current_filters,
@@ -136,6 +143,7 @@ class SoolChatSession:
             current_title=data.get("current_title") or current_recipe.get("title"),
             current_source=data.get("current_source") or current_recipe.get("source"),
             current_intent=data.get("current_intent"),
+            current_domain=data.get("current_domain"),
             last_query=data.get("last_query"),
             last_results=data.get("last_results") or [],
             current_filters=data.get("current_filters") or cls._default_filters(),

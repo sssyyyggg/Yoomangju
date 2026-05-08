@@ -19,12 +19,21 @@ from app.core.config import settings
 class RAGEngine:
     """RAG 전체 검색 엔진. FAISS + BM25 + CrossEncoder rerank 실행함."""
 
-    def __init__(self, recipes: list[dict[str, Any]], ingredients: list[str] | None = None):
+    def __init__(
+        self,
+        recipes: list[dict[str, Any]],
+        ingredients: list[str] | None = None,
+        faiss_index_dir: Path | None = None,
+        faiss_index_name: str | None = None,
+        bm25_pkl_path: Path | None = None,
+        domain: str = "traditional",
+    ):
         """인덱스, BM25, reranker, 원본 레시피 메타 로드함."""
         embeddings = GmsEmbeddings()
 
         # FAISS_INDEX_PATH 기준으로 LangChain FAISS 저장쌍 로드함.
-        faiss_index_dir, faiss_index_name = self._resolve_faiss_load_args()
+        self.domain = domain
+        faiss_index_dir, faiss_index_name = self._resolve_faiss_load_args(faiss_index_dir, faiss_index_name)
         self.vectorstore = FAISS.load_local(
             faiss_index_dir,
             embeddings,
@@ -34,7 +43,8 @@ class RAGEngine:
         self.faiss_retriever = self.vectorstore.as_retriever(search_kwargs={"k": settings.FAISS_K})
 
         # BM25 키워드 검색기 로드함.
-        with open(settings.bm25_pkl_path, "rb") as f:
+        self.bm25_pkl_path = bm25_pkl_path or settings.bm25_pkl_path
+        with open(self.bm25_pkl_path, "rb") as f:
             self.bm25 = pickle.load(f)
         self.bm25.k = settings.BM25_K
         self.retriever_cache = {}
@@ -78,8 +88,14 @@ class RAGEngine:
             pass
 
     @staticmethod
-    def _resolve_faiss_load_args() -> tuple[Path, str]:
+    def _resolve_faiss_load_args(
+        faiss_index_dir: Path | None = None,
+        faiss_index_name: str | None = None,
+    ) -> tuple[Path, str]:
         """FAISS_INDEX_PATH/FAISS_INDEX_PKL_PATH에서 load_local 인자 추출함."""
+        if faiss_index_dir and faiss_index_name:
+            return faiss_index_dir, faiss_index_name
+
         if settings.faiss_index_path:
             index_path = settings.faiss_index_path
             pkl_path = settings.faiss_index_pkl_path or index_path.with_suffix(".pkl")

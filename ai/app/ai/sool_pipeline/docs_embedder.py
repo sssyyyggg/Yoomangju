@@ -16,6 +16,10 @@ from langchain_text_splitters import RecursiveCharacterTextSplitter
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '../../../')))
 from app.core.config import settings
 
+# Traditional dataset embedder.
+# Keep this file on final_DB.json. Use docs_embedder_nowadays.py for the modern
+# product-catalog dataset so the two retrieval spaces remain isolated.
+
 CHUNK_SIZE = 400  
 CHUNK_OVERLAP = 50
 

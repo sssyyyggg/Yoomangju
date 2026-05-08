@@ -23,6 +23,12 @@ class ContextType:
     SELECTION = "SELECTION"
 
 
+class SoolDomain:
+    TRADITIONAL = "traditional"
+    MODERN = "modern"
+    UNKNOWN = "unknown"
+
+
 @dataclass
 class RouteResult:
     intent: str
