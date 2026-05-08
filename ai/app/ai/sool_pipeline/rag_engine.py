@@ -11,7 +11,7 @@ from langchain_community.vectorstores import FAISS
 from sentence_transformers import CrossEncoder
 
 from app.ai.sool_pipeline.embedder import GmsEmbeddings
-from app.ai.sool_pipeline.llm import rewrite_followup_question
+from app.ai.sool_pipeline.query_analyzer import QueryAnalyzer
 from app.ai.sool_pipeline.types import SoolIntent
 from app.core.config import settings
 
@@ -59,6 +59,7 @@ class RAGEngine:
                 if ingredient:
                     ingredient_set.add(ingredient)
         self.all_ingredients = sorted(ingredient_set, key=len, reverse=True)
+        self.analyzer = QueryAnalyzer(self.all_ingredients)
 
     @staticmethod
     def _resolve_faiss_load_args() -> tuple[Path, str]:
@@ -73,48 +74,26 @@ class RAGEngine:
         # 구버전 env 호환용. 가능하면 FAISS_INDEX_PATH 사용 권장함.
         return settings.faiss_index_dir, "index"
 
-    def rewrite_query(self, query: str, intent: str = SoolIntent.UNKNOWN, session=None):
-        """연계질문이면 이전 대화 기반 독립 질문으로 재작성함."""
-        if not self._should_rewrite_query(query, session):
-            return query
-
-        try:
-            return rewrite_followup_question(query, session.history)
-        except Exception:
-            return query
-
-    @staticmethod
-    def _should_rewrite_query(query: str, session=None):
-        """짧은 질문이나 지시어 포함 질문이면 재작성 대상으로 판단함."""
-        if not session or not getattr(session, "history", None):
-            return False
-
-        q = query.strip()
-        followup_markers = [
-            "그럼", "그러면", "그건", "그거", "이건", "이거", "저건", "저거",
-            "거기", "그 술", "그 레시피", "그 문헌", "앞에서", "방금", "아까",
-            "발효", "기간", "재료", "비율", "맛", "도수", "과정", "출처",
-        ]
-        if len(q) <= 18:
-            return True
-        return any(marker in q for marker in followup_markers)
-
     def retrieve_and_rerank(
         self,
         refined_query: str,
         intent: str = SoolIntent.UNKNOWN,
-        found_titles: list[str] | None = None,
-        found_sources: list[str] | None = None,
+        target_recipe_ids: list[str] | None = None,
     ):
         """검색부터 rerank까지 실행함. 최종 후보 문서 리스트 반환함."""
-        retriever = self.get_dynamic_retriever(intent)
-        initial_docs = retriever.invoke(refined_query) or []
+        # 룰 라우터가 매핑한 ID가 있으면 해당 문서를 docstore에서 우선 주입함.
+        initial_docs = self.get_dynamic_retriever(intent).invoke(refined_query) or []
+        initial_docs = self._inject_exact_matches(initial_docs, target_recipe_ids)
 
-        # 룰 라우터가 제목/출처를 찾았으면 해당 문서 우선 주입함.
-        initial_docs = self._inject_exact_matches(initial_docs, found_titles, found_sources)
+        # 질문 분석 (긍정/부정 조건 추출)
+        analysis = self.analyzer.analyze(refined_query)
+
+        # 부정 필터 적용
+        if analysis["negative"]:
+            initial_docs = self._apply_negative_filter(initial_docs, analysis["negative"])
 
         # 재료 검색이면 질문 속 재료명을 추출해서 실제 재료 매칭에 보정 줌.
-        keyword_boosts = self._extract_keyword_boosts(refined_query, intent)
+        keyword_boosts = analysis["positive"] if intent == SoolIntent.INGREDIENT_SEARCH else []
         if keyword_boosts:
             try:
                 keyword_only_docs = self.bm25.invoke(" ".join(keyword_boosts))
@@ -295,49 +274,45 @@ class RAGEngine:
             SoolIntent.UNKNOWN: 3,
         }.get(intent, getattr(settings, "FINAL_TOP_K", 3))
 
-    def _inject_exact_matches(self, initial_docs: list, found_titles: list[str] | None, found_sources: list[str] | None):
-        """룰 라우터가 찾은 제목/출처 문서를 검색 결과 앞에 강제 주입함."""
+    def _inject_exact_matches(self, initial_docs: list, target_recipe_ids: list[str] | None):
+        """매핑된 recipe_id를 docstore 메모리에서 직접 꺼내어 맨 앞에 주입함."""
+        if not target_recipe_ids:
+            return initial_docs
+
         injected = []
         try:
-            if found_titles and found_sources:
-                for title in found_titles:
-                    for source in found_sources:
-                        results = self.vectorstore.similarity_search(f"{source} {title}", k=30)
-                        injected.extend(
-                            d for d in results
-                            if d.metadata.get("title") == title and d.metadata.get("source") == source
-                        )
-            elif found_titles:
-                for title in found_titles:
-                    results = self.vectorstore.similarity_search(title, k=20)
-                    injected.extend(d for d in results if d.metadata.get("title") == title)
-            elif found_sources:
-                for source in found_sources:
-                    results = self.vectorstore.similarity_search(source, k=20)
-                    injected.extend(d for d in results if d.metadata.get("source") == source)
+            docstore_dict = self.vectorstore.docstore._dict
+            
+            for doc in docstore_dict.values():
+                if doc.metadata.get("recipe_id") in target_recipe_ids:
+                    injected.append(doc)
+                    
         except Exception:
-            injected = []
+            pass
 
         return injected[:10] + initial_docs if injected else initial_docs
 
-    def _extract_keyword_boosts(self, refined_query: str, intent: str):
-        """재료 검색 intent에서 질문에 들어간 재료명 추출함."""
-        if intent != SoolIntent.INGREDIENT_SEARCH:
-            return []
+    def _apply_negative_filter(self, docs: list, excluded_ingredients: list[str]) -> list:
+        """제외할 재료가 포함된 문서를 결과에서 제거함."""
+        if not excluded_ingredients:
+            return docs
 
-        boosts = []
-        query_no_space = refined_query.replace(" ", "")
-        for ingredient in self.all_ingredients:
-            ing_no_space = ingredient.replace(" ", "")
-            if not ing_no_space:
+        filtered = []
+        for doc in docs:
+            recipe_id = doc.metadata.get("recipe_id")
+            if not recipe_id or recipe_id not in self.recipe_map:
+                # 정보가 없으면 일단 유지
+                filtered.append(doc)
                 continue
-            if len(ing_no_space) == 1:
-                pattern = rf"(?:^|\s){re.escape(ing_no_space)}(?:\s|$)"
-                if re.search(pattern, refined_query):
-                    boosts.append(ingredient)
-            elif ing_no_space in query_no_space:
-                boosts.append(ingredient)
-        return boosts
+
+            # 실제 레시피의 재료 목록 확인
+            real_ingredients = self.recipe_map[recipe_id].get("search_meta", {}).get("ingredients_flat", [])
+            if any(ing in real_ingredients for ing in excluded_ingredients):
+                continue
+
+            filtered.append(doc)
+        return filtered
+
 
     def _doc_has_any_keyword(self, doc, keyword_boosts: list[str]):
         """문서의 실제 레시피 재료 목록에 추출 재료가 있는지 확인함."""

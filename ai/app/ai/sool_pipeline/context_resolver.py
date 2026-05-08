@@ -1,9 +1,7 @@
-"""Follow-up and session-context handling for the sool pipeline."""
 
 import re
 from collections.abc import Callable
 
-from app.ai.sool_pipeline.llm import rewrite_followup_question
 from app.ai.sool_pipeline.session import SoolChatSession
 from app.ai.sool_pipeline.types import ContextResolution, ContextType, RouteResult, SoolIntent
 
@@ -13,13 +11,26 @@ class ContextResolver:
         self.recipes = recipes
         self.recipe_titles = recipe_titles
         self.sources = sources
+        
+        #타이틀 캐싱
+        self._clean_titles = {
+            title: re.sub(r"\(.*?\)", "", title).strip() 
+            for title in self.recipe_titles if title
+        }
+        self._clean_sources = {
+            source: re.sub(r"\(.*?\)", "", source).strip() 
+            for source in self.sources if source
+        }
 
     def resolve_context(self, question: str, session: SoolChatSession) -> ContextResolution:
-        explicit_titles = self.find_titles_in_question(question)
-        explicit_sources = self.find_sources_in_question(question)
-        has_current_ref = self._has_current_recipe_reference(question, session)
+        q = question.strip()
+        explicit_titles = self.find_titles_in_question(q)
+        explicit_sources = self.find_sources_in_question(q)
+        
+        has_current_ref = self._has_current_recipe_reference(q, session)
+        is_comparison = self._is_comparison_question(q)
 
-        if session.last_action == "WAITING_FOR_SELECTION" and self._looks_like_selection_input(question, session):
+        if session.last_action == "WAITING_FOR_SELECTION" and self._looks_like_selection_input(q, session):
             return ContextResolution(
                 is_contextual=True,
                 context_type=ContextType.SELECTION,
@@ -27,13 +38,14 @@ class ContextResolver:
                 explicit_sources=explicit_sources,
             )
 
-        if has_current_ref and explicit_titles:
+        # 비교 질문이거나 명시적 참조가 있으면서 새로운 술 이름이 나온 경우 (연계 비교)
+        if (has_current_ref or (session.current_recipe_id and is_comparison)) and explicit_titles:
             return ContextResolution(
                 is_contextual=True,
                 context_type=ContextType.RECIPE,
-                route_question=question,
+                route_question=q,
                 search_question=self._with_current_and_explicit_context(
-                    question, session, explicit_titles, explicit_sources
+                    q, session, explicit_titles, explicit_sources
                 ),
                 target_recipe_id=session.current_recipe_id,
                 target_title=session.current_title,
@@ -48,8 +60,8 @@ class ContextResolver:
                 return ContextResolution(
                     is_contextual=False,
                     context_type=ContextType.RECIPE,
-                    route_question=question,
-                    search_question=question,
+                    route_question=q,
+                    search_question=q,
                     target_recipe_id=recipe.get("recipe_id"),
                     target_title=recipe.get("title"),
                     target_source=recipe.get("source") or recipe.get("book_name"),
@@ -57,20 +69,20 @@ class ContextResolver:
                     explicit_sources=explicit_sources,
                 )
 
-        if self._looks_like_result_scope_question(question, session):
+        if self._looks_like_result_scope_question(q, session):
             return ContextResolution(
                 is_contextual=True,
                 context_type=ContextType.RESULT_LIST,
-                route_question=question,
-                search_question=self._with_last_results_context(question, session),
+                route_question=q,
+                search_question=self._with_last_results_context(q, session),
                 explicit_titles=explicit_titles,
                 explicit_sources=explicit_sources,
                 last_results=session.last_results,
             )
 
-        if self._looks_like_recipe_context_question(question, session):
-            route_question = self._rewrite_before_route(question, session, True)
-            search_question = self._with_current_recipe_context(route_question, session)
+        if self._looks_like_recipe_context_question(q, session):
+            route_question = q
+            search_question = self._with_current_recipe_context(q, session)
             return ContextResolution(
                 is_contextual=True,
                 context_type=ContextType.RECIPE,
@@ -83,7 +95,7 @@ class ContextResolver:
                 explicit_sources=explicit_sources,
             )
 
-        return ContextResolution(route_question=question, search_question=question)
+        return ContextResolution(route_question=q, search_question=q)
 
     def adjust_context_route(self, question: str, route: RouteResult, context: ContextResolution) -> RouteResult:
         if route.intent == "FOLLOWUP":
@@ -205,10 +217,10 @@ class ContextResolver:
         return sources
 
     def find_titles_in_question(self, question: str) -> list[str]:
-        return self._find_matches(question, self.recipe_titles)
+        return self._find_matches_fast(question, self.recipe_titles, self._clean_titles)
 
     def find_sources_in_question(self, question: str) -> list[str]:
-        return self._find_matches(question, self.sources)
+        return self._find_matches_fast(question, self.sources, self._clean_sources)
 
     def find_recipe_by_title(self, title: str, sources: list[str] | None = None) -> dict | None:
         matches = [item for item in self.recipes if item.get("title") == title]
@@ -218,15 +230,19 @@ class ContextResolver:
                 item for item in matches
                 if (item.get("source") or item.get("book_name")) in source_set
             ]
-            if specific:
+            if len(specific) == 1:
                 return specific[0]
-        return matches[0] if matches else None
+            return None
+        return matches[0] if len(matches) == 1 else None
 
     def question_has_known_title(self, question: str) -> bool:
         return bool(self.find_titles_in_question(question))
 
     def _looks_like_selection_input(self, question: str, session: SoolChatSession) -> bool:
         q = question.strip()
+        # 취소 명령어는 선택 입력으로 인정하여 handle_selection에서 처리
+        if any(w in q for w in ["취소", "그만", "아니", "처음", "종료"]):
+            return True
         if re.fullmatch(r"\d+", q):
             return True
         for recipe in session.pending_results:
@@ -235,24 +251,41 @@ class ContextResolver:
                 return True
         return False
 
+    def _is_comparison_question(self, q: str) -> bool:
+        comp_markers = ["차이", "비교", "다른점", "다름", "비슷", "공통"]
+        return any(m in q for m in comp_markers)
+
     def _looks_like_recipe_context_question(self, question: str, session: SoolChatSession) -> bool:
         if not session.current_recipe_id:
             return False
         if self.question_has_known_title(question):
             return False
         q = question.strip()
+        
+        #  명시적인 연계 마커
         markers = [
             "이거", "그거", "얘", "이 술", "그 술", "이 레시피", "그 레시피",
             "여기", "해당", "앞에서", "방금", "재료", "과정", "방법", "출처",
-            "얼마나", "비율", "도수", "발효", "숙성",
+            "얼마나", "비율", "도수", "발효", "숙성", "이 책", "그 책", "저 책", "이 문헌", "그 문헌", "저 문헌",
+            "차이", "비교", "비슷", "공통"
         ]
-        return any(marker in q for marker in markers) or len(q) <= 18
+        has_marker = any(marker in q for marker in markers)
+
+        if has_marker:
+            return True
+
+        # 마커가 없는데 새로운 검색 키워드(부정어 포함)가 있는 경우는 연계 제외
+        if any(m in q for m in ["추천", "알려줘", "안들", "안 들", "빼고", "제외", "넣지", "없는"]):
+            return False
+
+        #너무 짧은 질문은 마커가 없어도 연계로 추측
+        return len(q) <= 12 and not any(m in q for m in ["술", "레시피"])
 
     def _has_current_recipe_reference(self, question: str, session: SoolChatSession) -> bool:
         if not session.current_recipe_id:
             return False
         q = question.strip()
-        markers = ["이거", "그거", "얘", "이 술", "그 술", "이 레시피", "그 레시피", "해당", "방금"]
+        markers = ["이거", "그거", "얘", "이 술", "그 술", "이 레시피", "그 레시피", "해당", "방금", "이 책", "그 책", "저 책", "이 문헌", "그 문헌", "저 문헌"]
         return any(marker in q for marker in markers)
 
     def _looks_like_result_scope_question(self, question: str, session: SoolChatSession) -> bool:
@@ -285,22 +318,6 @@ class ContextResolver:
         return " ".join(titles + [question])
 
     @staticmethod
-    def _rewrite_before_route(question: str, session: SoolChatSession, is_context_followup: bool) -> str:
-        if session.last_action == "WAITING_FOR_SELECTION" or not is_context_followup:
-            return question
-        try:
-            rewritten = rewrite_followup_question(
-                question,
-                session.history,
-                current_title=session.current_title,
-                current_source=session.current_source,
-                current_recipe_id=session.current_recipe_id,
-            )
-            return rewritten or question
-        except Exception:
-            return question
-
-    @staticmethod
     def _infer_followup_intent(question: str) -> str:
         if any(word in question for word in ["비교", "차이", "다른 점"]):
             return SoolIntent.COMPARE
@@ -309,20 +326,20 @@ class ContextResolver:
         return SoolIntent.RECIPE_DETAIL
 
     @staticmethod
-    def _find_matches(query: str, candidates: list[str]) -> list[str]:
+    def _find_matches_fast(query: str, original_list: list[str], clean_map: dict[str, str]) -> list[str]:
         found = []
-        for value in candidates:
-            base = re.sub(r"\(.*?\)", "", value).strip()
+        for value in original_list:
+            base = clean_map.get(value, "")
             if base and base in query and value not in found:
                 found.append(value)
 
         filtered = []
         for value in found:
-            base = re.sub(r"\(.*?\)", "", value).strip()
+            base = clean_map.get(value, "")
             is_sub = any(
                 value != other
-                and base in re.sub(r"\(.*?\)", "", other).strip()
-                and len(base) < len(re.sub(r"\(.*?\)", "", other).strip())
+                and base in clean_map.get(other, "")
+                and len(base) < len(clean_map.get(other, ""))
                 for other in found
             )
             if not is_sub:

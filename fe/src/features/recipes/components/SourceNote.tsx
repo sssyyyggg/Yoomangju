@@ -12,7 +12,10 @@ interface SourceNoteProps {
 
 const SourceNote: React.FC<SourceNoteProps> = ({ recipe }) => {
   const sourceName = recipe?.literatureTitles?.length > 0
-    ? recipe.literatureTitles.join(', ')
+    ? recipe.literatureTitles
+        .map((lit: any) => (typeof lit === 'object' ? (lit.title || lit.name || '') : lit))
+        .filter(Boolean)
+        .join(', ')
     : '알 수 없음';
 
   return (

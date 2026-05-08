@@ -1,14 +1,13 @@
 """실서비스와 디버그 API에서 쓰는 전체 파이프라인 실행기."""
 
 import asyncio
-import re
 import time
 
 from app.ai.sool_pipeline.context_resolver import ContextResolver
 from app.ai.sool_pipeline.data_repository import PipelineData, load_pipeline_data
 from app.ai.sool_pipeline.direct_lookup import DirectLookupService
 from app.ai.sool_pipeline.intent_router import SoolRouter
-from app.ai.sool_pipeline.llm import generate_answer, rewrite_followup_question
+from app.ai.sool_pipeline.llm import generate_answer
 from app.ai.sool_pipeline.rag_engine import RAGEngine
 from app.ai.sool_pipeline.response_formatter import ResponseFormatter
 from app.ai.sool_pipeline.semantic_router import SemanticRouter
@@ -89,19 +88,47 @@ class SoolMasterEngine:
         question: str,
         route: RouteResult | None = None,
         session: SoolChatSession | None = None,
+        context: "ContextResolution | None" = None,
     ) -> tuple[str, list]:
         """질문을 검색용 query로 정리하고 RAG 검색 실행함."""
         if not self.rag_engine:
             self.rag_engine = self._create_rag_engine()
         intent = route.intent if route else SoolIntent.UNKNOWN
-        refined_query = self.rag_engine.rewrite_query(question, intent=intent, session=session)
+        
+        target_recipe_ids = set()
+        if context and context.target_recipe_id:
+            target_recipe_ids.add(context.target_recipe_id)
+            
+        found_titles = route.found_titles if route else None
+        found_sources = route.found_sources if route else None
+        
+        if found_titles or found_sources:
+            for recipe in self.raw_data:
+                r_id = recipe.get("recipe_id")
+                if not r_id: continue
+                
+                r_title = recipe.get("title")
+                r_source = recipe.get("source") or recipe.get("book_name")
+                
+                t_match = bool(found_titles) and (r_title in found_titles)
+                s_match = bool(found_sources) and (r_source in found_sources)
+                
+                if found_titles and found_sources:
+                    if t_match and s_match: target_recipe_ids.add(r_id)
+                elif found_titles and t_match:
+                    target_recipe_ids.add(r_id)
+                elif found_sources and s_match:
+                    target_recipe_ids.add(r_id)
+                    
+        # 아무 조건도 없었다면 None, 조건이 있었는데 매칭된 게 없다면 빈 리스트 전달
+        target_ids_list = list(target_recipe_ids) if (target_recipe_ids or found_titles or found_sources or (context and context.target_recipe_id)) else None
+        
         docs = self.rag_engine.retrieve_and_rerank(
-            refined_query,
+            question,
             intent=intent,
-            found_titles=route.found_titles if route else None,
-            found_sources=route.found_sources if route else None,
+            target_recipe_ids=target_ids_list,
         )
-        return refined_query, docs
+        return question, docs
 
     def answer_from_docs(
         self,
@@ -201,7 +228,7 @@ class SoolMasterEngine:
         search_question = context.search_question or routing_question
 
         t1 = time.perf_counter()
-        refined_query, docs = self.retrieve(search_question, route, session=None)
+        refined_query, docs = self.retrieve(search_question, route, session=None, context=context)
         refined_query, docs = self.context_resolver.realign_context_docs(
             refined_query=refined_query,
             docs=docs,
@@ -229,8 +256,10 @@ class SoolMasterEngine:
             "refined_query": refined_query,
             "is_followup": context.is_contextual,
             "context_type": context.context_type,
-            "reference_titles": self.context_resolver.context_reference_titles(context),
-            "reference_sources": self.context_resolver.context_reference_sources(context),
+            "followup_reason": self._followup_reason(context, session),
+            "route_question": routing_question,
+            "search_question": search_question,
+            "reference_recipe_ids": self._reference_recipe_ids(context, docs),
             "target_recipe_id": context.target_recipe_id,
             "docs": self.rag_engine.docs_to_payload(docs) if self.rag_engine else [],
         }
@@ -244,355 +273,6 @@ class SoolMasterEngine:
             timings=timings,
             retrieval=retrieval,
         )
-
-    def _resolve_context(self, question: str, session: SoolChatSession) -> ContextResolution:
-        """Redis 세션을 참고해 질문 문맥을 해석하되 intent는 바꾸지 않음."""
-        explicit_titles = self._find_titles_in_question(question)
-        explicit_sources = self._find_sources_in_question(question)
-        has_current_ref = self._has_current_recipe_reference(question, session)
-
-        if session.last_action == "WAITING_FOR_SELECTION" and self._looks_like_selection_input(question, session):
-            return ContextResolution(
-                is_contextual=True,
-                context_type=ContextType.SELECTION,
-                explicit_titles=explicit_titles,
-                explicit_sources=explicit_sources,
-            )
-
-        if has_current_ref and explicit_titles:
-            return ContextResolution(
-                is_contextual=True,
-                context_type=ContextType.RECIPE,
-                route_question=question,
-                search_question=self._with_current_and_explicit_context(question, session, explicit_titles, explicit_sources),
-                target_recipe_id=session.current_recipe_id,
-                target_title=session.current_title,
-                target_source=session.current_source,
-                explicit_titles=explicit_titles,
-                explicit_sources=explicit_sources,
-            )
-
-        if explicit_titles:
-            recipe = self._find_recipe_by_title(explicit_titles[0], explicit_sources)
-            if recipe:
-                return ContextResolution(
-                    is_contextual=False,
-                    context_type=ContextType.RECIPE,
-                    route_question=question,
-                    search_question=question,
-                    target_recipe_id=recipe.get("recipe_id"),
-                    target_title=recipe.get("title"),
-                    target_source=recipe.get("source") or recipe.get("book_name"),
-                    explicit_titles=explicit_titles,
-                    explicit_sources=explicit_sources,
-                )
-
-        if self._looks_like_result_scope_question(question, session):
-            return ContextResolution(
-                is_contextual=True,
-                context_type=ContextType.RESULT_LIST,
-                route_question=question,
-                search_question=self._with_last_results_context(question, session),
-                explicit_titles=explicit_titles,
-                explicit_sources=explicit_sources,
-                last_results=session.last_results,
-            )
-
-        if self._looks_like_recipe_context_question(question, session):
-            route_question = self._rewrite_before_route(question, session, True)
-            search_question = self._with_current_recipe_context(route_question, session)
-            return ContextResolution(
-                is_contextual=True,
-                context_type=ContextType.RECIPE,
-                route_question=route_question,
-                search_question=search_question,
-                target_recipe_id=session.current_recipe_id,
-                target_title=session.current_title,
-                target_source=session.current_source,
-                explicit_titles=explicit_titles,
-                explicit_sources=explicit_sources,
-            )
-
-        return ContextResolution(route_question=question, search_question=question)
-
-    def _adjust_context_route(
-        self,
-        question: str,
-        route: RouteResult,
-        context: ContextResolution,
-    ) -> RouteResult:
-        """문맥 플래그를 바탕으로 UNKNOWN이나 과거 FOLLOWUP 값을 실제 작업 intent로 보정함."""
-        if route.intent == "FOLLOWUP":
-            route = RouteResult(
-                intent=SoolIntent.UNKNOWN,
-                confidence=route.confidence,
-                target_title=route.target_title,
-                target_source=route.target_source,
-                found_titles=route.found_titles,
-                found_sources=route.found_sources,
-            )
-        if context.context_type == ContextType.NONE:
-            return route
-
-        if context.context_type == ContextType.RESULT_LIST:
-            if route.intent in [SoolIntent.UNKNOWN, SoolIntent.SIMPLE_LOOKUP, SoolIntent.RECIPE_DETAIL]:
-                return RouteResult(
-                    intent=SoolIntent.RECOMMEND,
-                    confidence=max(route.confidence, 0.75),
-                    found_titles=route.found_titles,
-                    found_sources=route.found_sources,
-                )
-            return route
-
-        if context.context_type == ContextType.RECIPE and context.is_contextual:
-            if route.intent in [
-                SoolIntent.UNKNOWN,
-                SoolIntent.SIMPLE_LOOKUP,
-                SoolIntent.RECOMMEND,
-                SoolIntent.INGREDIENT_SEARCH,
-            ]:
-                adjusted_intent = self._infer_followup_intent(question)
-                return RouteResult(
-                    intent=adjusted_intent,
-                    confidence=max(route.confidence, 0.75),
-                    target_title=route.target_title,
-                    target_source=route.target_source,
-                    found_titles=route.found_titles,
-                    found_sources=route.found_sources,
-                )
-        return route
-
-    def _merge_context_matches(self, route: RouteResult, context: ContextResolution) -> RouteResult:
-        """문맥으로 확정한 술/문헌명을 RAG exact match 후보에 합침."""
-        if context.context_type == ContextType.NONE:
-            return route
-
-        found_titles = list(route.found_titles or [])
-        found_sources = list(route.found_sources or [])
-        for title in [context.target_title, *context.explicit_titles]:
-            if title and title not in found_titles:
-                found_titles.append(title)
-        for source in [context.target_source, *context.explicit_sources]:
-            if source and source not in found_sources:
-                found_sources.append(source)
-
-        return RouteResult(
-            intent=route.intent,
-            confidence=route.confidence,
-            target_title=route.target_title or context.target_title,
-            target_source=route.target_source or context.target_source,
-            found_titles=found_titles,
-            found_sources=found_sources,
-        )
-
-    def _looks_like_selection_input(self, question: str, session: SoolChatSession) -> bool:
-        """선택 대기 상태에서 번호나 문헌명이 들어왔는지 확인함."""
-        q = question.strip()
-        if re.fullmatch(r"\d+", q):
-            return True
-        for recipe in session.pending_results:
-            source = recipe.get("source") or recipe.get("book_name")
-            if source and source in q:
-                return True
-        return False
-
-    def _looks_like_recipe_context_question(self, question: str, session: SoolChatSession) -> bool:
-        """현재 술을 가리키는 연계질문인지 판단함."""
-        if not session.current_recipe_id:
-            return False
-        if self._question_has_known_title(question):
-            return False
-        q = question.strip()
-        recipe_markers = [
-            "이 술", "그 술", "이 레시피", "그 레시피", "이건", "그건", "이거", "그거",
-            "레시피", "발효", "기간", "재료", "비율", "맛", "도수", "과정", "출처",
-        ]
-        return any(marker in q for marker in recipe_markers) or len(q) <= 18
-
-    def _has_current_recipe_reference(self, question: str, session: SoolChatSession) -> bool:
-        """이 술/그 술 같은 표현이 현재 세션 술을 가리키는지 확인함."""
-        if not session.current_recipe_id:
-            return False
-        q = question.strip()
-        markers = [
-            "이 술",
-            "그 술",
-            "이거",
-            "그거",
-            "얘",
-            "이 레시피",
-            "그 레시피",
-            "이 술이랑",
-            "그 술이랑",
-        ]
-        return any(marker in q for marker in markers)
-
-    def _looks_like_result_scope_question(self, question: str, session: SoolChatSession) -> bool:
-        """직전 결과 목록을 가리키는 연계질문인지 판단함."""
-        if not session.last_results:
-            return False
-        if self._question_has_known_title(question):
-            return False
-        q = question.strip()
-        result_markers = ["그중", "그 중", "거기서", "그 안에서", "그 목록", "위에", "추천한 것", "후보"]
-        return any(marker in q for marker in result_markers)
-
-    def _with_current_recipe_context(self, question: str, session: SoolChatSession) -> str:
-        """현재 술 정보를 검색 query 앞에 붙임."""
-        parts = []
-        if session.current_source:
-            parts.append(session.current_source)
-        if session.current_title:
-            parts.append(session.current_title)
-        parts.append(question)
-        return " ".join(part for part in parts if part)
-
-    def _with_current_and_explicit_context(
-        self,
-        question: str,
-        session: SoolChatSession,
-        titles: list[str],
-        sources: list[str],
-    ) -> str:
-        """현재 술과 질문에 나온 술을 함께 넣어 비교/대조 검색 질의를 만듦."""
-        parts = []
-        if session.current_source:
-            parts.append(session.current_source)
-        if session.current_title:
-            parts.append(session.current_title)
-        parts.extend(source for source in sources if source)
-        parts.extend(title for title in titles if title)
-        parts.append(question)
-        return " ".join(part for part in parts if part)
-
-    def _context_reference_titles(self, context: ContextResolution) -> list[str]:
-        """디버깅용 참조 술 이름 목록을 만듦."""
-        titles = []
-        for title in [context.target_title, *context.explicit_titles]:
-            if title and title not in titles:
-                titles.append(title)
-        return titles
-
-    def _context_reference_sources(self, context: ContextResolution) -> list[str]:
-        """디버깅용 참조 문헌 이름 목록을 만듦."""
-        sources = []
-        for source in [context.target_source, *context.explicit_sources]:
-            if source and source not in sources:
-                sources.append(source)
-        return sources
-
-    def _with_last_results_context(self, question: str, session: SoolChatSession) -> str:
-        """직전 결과 목록 제목을 검색 query에 힌트로 붙임."""
-        titles = [
-            item.get("title")
-            for item in session.last_results[:5]
-            if item.get("title")
-        ]
-        return " ".join(titles + [question])
-
-    def _find_titles_in_question(self, question: str) -> list[str]:
-        """질문에 직접 등장한 술 제목을 찾음."""
-        found = []
-        for title in self.recipe_titles:
-            base_title = re.sub(r"\(.*?\)", "", title).strip()
-            if base_title and base_title in question and title not in found:
-                found.append(title)
-        return found
-
-    def _find_sources_in_question(self, question: str) -> list[str]:
-        """질문에 직접 등장한 문헌명을 찾음."""
-        found = []
-        for source in self.sources:
-            base_source = re.sub(r"\(.*?\)", "", source).strip()
-            if base_source and base_source in question and source not in found:
-                found.append(source)
-        return found
-
-    def _find_recipe_by_title(self, title: str, sources: list[str] | None = None) -> dict | None:
-        """제목과 문헌 조건으로 원본 recipe를 찾음."""
-        matches = [item for item in self.raw_data if item.get("title") == title]
-        if sources:
-            source_set = set(sources)
-            specific = [
-                item for item in matches
-                if (item.get("source") or item.get("book_name")) in source_set
-            ]
-            if specific:
-                return specific[0]
-        return matches[0] if matches else None
-
-    def _rewrite_before_route(
-        self,
-        question: str,
-        session: SoolChatSession,
-        is_context_followup: bool,
-    ) -> str:
-        """연계질문이면 intent 분류 전에 독립 질문으로 재작성함."""
-        if session.last_action == "WAITING_FOR_SELECTION":
-            return question
-        if not is_context_followup:
-            return question
-
-        try:
-            rewritten = rewrite_followup_question(
-                question,
-                session.history,
-                current_title=session.current_title,
-                current_source=session.current_source,
-                current_recipe_id=session.current_recipe_id,
-            )
-            return rewritten or question
-        except Exception:
-            return question
-
-    def _realign_context_docs(
-        self,
-        refined_query: str,
-        docs: list,
-        route: RouteResult,
-        context: ContextResolution,
-    ) -> tuple[str, list]:
-        """문맥 대상 recipe_id가 있으면 해당 문서를 우선함."""
-        if context.context_type == ContextType.RESULT_LIST:
-            result_ids = {item.get("recipe_id") for item in context.last_results if item.get("recipe_id")}
-            if not result_ids:
-                return refined_query, docs
-            scoped_docs = [
-                doc for doc in docs
-                if getattr(doc, "metadata", {}).get("recipe_id") in result_ids
-            ]
-            other_docs = [
-                doc for doc in docs
-                if getattr(doc, "metadata", {}).get("recipe_id") not in result_ids
-            ]
-            return refined_query, scoped_docs + other_docs
-
-        if context.context_type != ContextType.RECIPE or not context.target_recipe_id:
-            return refined_query, docs
-
-        reference_titles = set(self._context_reference_titles(context))
-        same_recipe_docs = [
-            doc for doc in docs
-            if (
-                getattr(doc, "metadata", {}).get("recipe_id") == context.target_recipe_id
-                or getattr(doc, "metadata", {}).get("title") in reference_titles
-            )
-        ]
-        if same_recipe_docs:
-            other_docs = [
-                doc for doc in docs
-                if (
-                    getattr(doc, "metadata", {}).get("recipe_id") != context.target_recipe_id
-                    and getattr(doc, "metadata", {}).get("title") not in reference_titles
-                )
-            ]
-            return refined_query, same_recipe_docs + other_docs
-
-        if not context.search_question:
-            return refined_query, docs
-
-        retry_refined_query, retry_docs = self.retrieve(context.search_question, route, session=None)
-        return retry_refined_query, retry_docs or docs
 
     def _update_current_from_recipe(
         self,
@@ -609,6 +289,34 @@ class SoolMasterEngine:
             intent=intent,
             query=query,
         )
+
+    @staticmethod
+    def _followup_reason(context: ContextResolution, session: SoolChatSession) -> str:
+        if context.context_type == ContextType.SELECTION:
+            return "WAITING_FOR_SELECTION"
+        if context.context_type == ContextType.RESULT_LIST and context.is_contextual:
+            return "LAST_RESULTS_SCOPE"
+        if context.context_type == ContextType.RECIPE and context.is_contextual and session.current_recipe_id:
+            return "CURRENT_RECIPE_CONTEXT"
+        if context.context_type == ContextType.RECIPE and not context.is_contextual and context.target_recipe_id:
+            return "EXPLICIT_RECIPE_IN_QUESTION"
+        return "NONE"
+
+    @staticmethod
+    def _reference_recipe_ids(context: ContextResolution, docs: list) -> list[str]:
+        recipe_ids = []
+
+        def add_recipe_id(value):
+            if value is None:
+                return
+            recipe_id = str(value)
+            if recipe_id and recipe_id not in recipe_ids:
+                recipe_ids.append(recipe_id)
+
+        add_recipe_id(context.target_recipe_id)
+        for doc in docs or []:
+            add_recipe_id(getattr(doc, "metadata", {}).get("recipe_id"))
+        return recipe_ids
 
     def _update_current_from_context(
         self,
@@ -655,23 +363,6 @@ class SoolMasterEngine:
             intent=intent,
             query=query,
         )
-
-    def _question_has_known_title(self, question: str) -> bool:
-        """질문에 새 술 제목이 직접 들어있는지 확인함."""
-        for title in self.recipe_titles:
-            base_title = re.sub(r"\(.*?\)", "", title).strip()
-            if base_title and base_title in question:
-                return True
-        return False
-
-    @staticmethod
-    def _infer_followup_intent(question: str) -> str:
-        """연계질문 문장 키워드로 보정 intent 결정함."""
-        if any(word in question for word in ["차이", "비교", "다른 점", "공통점"]):
-            return SoolIntent.COMPARE
-        if any(word in question for word in ["추천", "어울려", "안주"]):
-            return SoolIntent.RECOMMEND
-        return SoolIntent.RECIPE_DETAIL
 
     def _update_last_results_from_docs(
         self,

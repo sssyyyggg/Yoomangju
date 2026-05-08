@@ -43,6 +43,7 @@ export type BrewingRecord = {
   stages: BrewingStage[];
   logs: BrewingLogEntry[];
   createdAt: string;
+  mappingKey?: string;
 };
 
 // ────────────────────────────────────────────────────────────────
@@ -69,7 +70,7 @@ export type BrewingFormData = {
 /** 양조 일지 등록 요청 (POST /api/log/regist) */
 export interface BrewingLogRegistRequest {
   recipeId: number;
-  literatureId: number;
+  literatureId?: number;
   title: string;
   startDate: string;         // YYYY-MM-DD
   expectedEndDate: string;   // YYYY-MM-DD
@@ -80,7 +81,7 @@ export interface BrewingLogRegistRequest {
 /** 양조 일지 수정 요청 (PATCH /api/log/{logId}) */
 export interface BrewingLogUpdateRequest {
   recipeId: number;
-  literatureId: number;
+  literatureId?: number;
   title: string;
   startDate: string;
   expectedEndDate: string;
@@ -99,6 +100,7 @@ export interface BrewingLogRegistResponse {
   expectedEndDate: string;
   status: string;
   memo: string;
+  mappingKey: string;
 }
 
 /** 양조 일지 상세 조회 응답 (200 OK) */
@@ -112,11 +114,12 @@ export interface BrewingLogDetailResponse {
   expectedEndDate: string;
   status: string;
   memo: string;
+  mappingKey: string;
   updatedAt?: string; // 최근 수정일 (서버에서 추가될 경우 대응)
 }
 
 /** 양조 일지 목록 조회 응답 (200 OK) */
-export type BrewingLogListResponse = BrewingLogDetailResponse[];
+export type BrewingLogListResponse = BrewingApiResponse<BrewingLogDetailResponse[]>;
 
 /** 공통 API 응답 구조 */
 export interface BrewingApiResponse<T> {

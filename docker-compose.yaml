@@ -35,7 +35,7 @@ services:
       TZ: ${TZ}
     networks:
       - yoomang-net
-    profiles: ["dev"]
+    profiles: [ "dev" ]
 
   # 3. Redis
   yoomang-redis:
@@ -44,7 +44,7 @@ services:
     restart: always
     env_file:
       - .env
-    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD}"]
+    command: [ "redis-server", "--requirepass", "${REDIS_PASSWORD}" ]
     volumes:
       - yoomang-redis-data:/data
     networks:
@@ -80,10 +80,10 @@ services:
       - yoomang-net
     env_file:
       - .env
-    profiles: ["dev"]
+    profiles: [ "dev" ]
 
   yoomang-fastapi:
-    build: ai
+    image: jylee102/yoomang-ai:latest
     container_name: yoomang-fastapi
     ports:
       - "8000:8000"
@@ -94,13 +94,15 @@ services:
       - yoomang-redis
     networks:
       - yoomang-net
+    volumes:
+      - yoomang-fastapi-data:/app/data
     healthcheck:
       test: [ "CMD", "curl", "-f", "http://localhost:8000/health" ]
       interval: 10s
       retries: 5
 
   yoomang-backend:
-    build: be
+    image: jylee102/yoomang-be:latest
     container_name: yoomang_backend
     ports:
       - "8080:8080"
@@ -113,16 +115,16 @@ services:
         condition: service_healthy
     networks:
       - yoomang-net
-    profiles: ["prod"]
+    profiles: [ "prod" ]
 
-#  yoomang-frontend:
-#    build: fe
-#    container_name: yoomang_frontend
-#    networks:
-#      - yoomang-net
+  #  yoomang-frontend:
+  #    build: fe
+  #    container_name: yoomang_frontend
+  #    networks:
+  #      - yoomang-net
 
   nginx:
-    build: fe
+    image: jylee102/yoomang-fe:latest
     container_name: yoomang_nginx
     ports:
       - "80:80"
@@ -130,17 +132,18 @@ services:
     volumes:
       - /etc/letsencrypt:/etc/letsencrypt:ro
     depends_on:
-#      - yoomang-frontend
+      #      - yoomang-frontend
       - yoomang-backend
       - yoomang-fastapi
     networks:
       - yoomang-net
-    profiles: ["prod"]
+    profiles: [ "prod" ]
 
 volumes:
   yoomang-mysql-data:
   yoomang-redis-data:
   yoomang-mongodb-data:
+  yoomang-fastapi-data:
 
 networks:
   yoomang-net:

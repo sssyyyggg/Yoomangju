@@ -15,6 +15,7 @@ export const QUERY_KEYS = {
     DETAIL: (recipeId: number) =>
       [...QUERY_KEYS.RECIPES.ALL, "detail", recipeId] as const,
     LITERATURES: () => [...QUERY_KEYS.RECIPES.ALL, "literatures"] as const,
+    CLUSTER: (recipeId: string) => [...QUERY_KEYS.RECIPES.ALL, "cluster", recipeId] as const,
   },
   ingredients: {
     ALL: () => ["ingredients"] as const,

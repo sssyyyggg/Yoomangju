@@ -1,5 +1,13 @@
 import { api } from "@/shared/lib/axios";
-import type { RecipeListResponse, RecipeSearchCondition, Pageable, RecipeSearchResponse, RecipeDetailResponse, LiteratureListResponse } from "./types";
+import type { 
+  RecipeListResponse, 
+  RecipeSearchCondition, 
+  Pageable, 
+  RecipeSearchResponse, 
+  RecipeDetailResponse, 
+  LiteratureListResponse,
+  RecipeClusterResponse 
+} from "./types";
 
 export const recipesApi = {
   /**
@@ -40,6 +48,15 @@ export const recipesApi = {
    */
   getLiteratures: async () => {
     const response = await api.get<LiteratureListResponse>("/api/recipes/literatures");
+    return response.data;
+  },
+
+  /**
+   * 특정 레시피의 군집 조회
+   * GET /api/recipes/cluster/{recipe_id}
+   */
+  getRecipeCluster: async (recipeId: string) => {
+    const response = await api.get<RecipeClusterResponse>(`/api/recipes/cluster/${recipeId}`);
     return response.data;
   },
 };

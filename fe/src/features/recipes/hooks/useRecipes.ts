@@ -62,3 +62,14 @@ export const useLiteratures = () => {
     queryFn: recipesApi.getLiteratures,
   });
 };
+
+/**
+ * 레시피 군집(유사 레시피) 조회 훅
+ */
+export const useRecipeCluster = (recipeId: string | undefined) => {
+  return useQuery({
+    queryKey: QUERY_KEYS.RECIPES.CLUSTER(recipeId ?? ''),
+    queryFn: () => recipesApi.getRecipeCluster(recipeId!),
+    enabled: !!recipeId,
+  });
+};

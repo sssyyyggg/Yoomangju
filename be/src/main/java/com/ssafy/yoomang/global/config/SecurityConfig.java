@@ -6,6 +6,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.data.redis.core.RedisTemplate;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -42,11 +43,12 @@ public class SecurityConfig {
 
                 // 2. 기존 권한 설정 유지
                 .authorizeHttpRequests(auth -> auth
+                        .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers(
                                 "/api/auth/signup",
                                 "/api/auth/login",
                                 "/swagger-ui/**", "/v3/api-docs/**",
-                                "/docs/**", "/health"
+                                "/docs/**", "/api/health"
                         ).permitAll()
                         .requestMatchers("/api/auth/password/reset-request").permitAll()
                         .requestMatchers("/api/auth/password/reset").permitAll()
@@ -70,9 +72,8 @@ public class SecurityConfig {
         CorsConfiguration config = new CorsConfiguration();
 
         // CorsConfig에 있던 주소와 동일하게 맞춤
-        config.setAllowedOrigins(List.of(
-                "http://localhost:5173",
-                "http://localhost:3000",
+        config.setAllowedOriginPatterns(List.of(
+                "http://localhost:*",
                 "https://yoomangju.kr"
         ));
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"));

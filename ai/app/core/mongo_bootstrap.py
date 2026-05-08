@@ -50,6 +50,28 @@ async def bootstrap_mongo_data():
         inserted_count = await _insert_documents(collection_name, documents)
         print(f"MongoDB bootstrap inserted: {collection_name} {inserted_count} documents.")
 
+    await ensure_mongo_indexes()
+
+
+async def ensure_mongo_indexes():
+    """Ensure indexes used by runtime recipe lookup and diagnostics."""
+    if db_client.db is None:
+        return
+
+    recipe = db_client.db["recipe"]
+    ai_logs = db_client.db["ai_logs"]
+    chat_lists = db_client.db["chat_lists"]
+    await recipe.create_index("recipe_id", name="recipe_id_idx")
+    await recipe.create_index("title", name="title_idx")
+    await recipe.create_index("source", name="source_idx")
+    await recipe.create_index([("title", 1), ("source", 1)], name="title_source_idx")
+    await recipe.create_index("search_meta.ingredients_flat", name="ingredients_flat_idx")
+    await ai_logs.create_index("session_id", name="ai_logs_session_id_idx")
+    await ai_logs.create_index("created_at", name="ai_logs_created_at_idx")
+    await chat_lists.create_index("session_id", name="chat_lists_session_id_idx")
+    await chat_lists.create_index("user_id", name="chat_lists_user_id_idx")
+    await chat_lists.create_index("recipe_id", name="chat_lists_recipe_id_idx")
+
 
 async def _has_collection_data(collection_name: str, existing_collections: set[str]) -> bool:
     """컬렉션이 있고 문서가 하나라도 있으면 True 반환함."""

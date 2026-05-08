@@ -1,8 +1,9 @@
 # FastAPI 엔드포인트에서 사용할 요청(Request) 및 응답(Response) 스키마 정의
 from pydantic import BaseModel, Field
-from typing import Optional, List, Dict, Any
+from typing import Optional, List
 
 class ChatRequest(BaseModel):
+    user_id: int | None = None
     session_id: str
     question: str
 
@@ -15,5 +16,4 @@ class ChatResponse(BaseModel):
     llm_generated: bool
     is_followup: bool = False
     context_type: Optional[str] = None
-    reference_titles: List[str] = Field(default_factory=list)
-    reference_sources: List[str] = Field(default_factory=list)
+    reference_recipe_ids: List[str] = Field(default_factory=list)

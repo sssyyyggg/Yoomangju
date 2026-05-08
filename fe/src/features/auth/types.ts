@@ -1,4 +1,4 @@
-import type { ApiMessageResponse, ApiResponse } from "@/shared/types/commonApiType";
+import type { ApiResponse } from "@/shared/types/commonApiType";
 
 export interface AuthUser {
   userId: number;
@@ -43,12 +43,12 @@ export type SignupResponse = ApiResponse<AuthUser>;
 
 export type LoginResponse = ApiResponse<TokenUser>;
 
-export type LogoutResponse = ApiMessageResponse;
+export type LogoutResponse = ApiResponse<null>;
 
 export type UserInfoResponse = ApiResponse<UserInfo>;
 
 export type UpdateMyInfoResponse = ApiResponse<UserInfo>;
 
-export type PasswordResetRequestResponse = ApiMessageResponse;
+export type PasswordResetRequestResponse = ApiResponse<null>;
 
-export type PasswordResetConfirmResponse = ApiMessageResponse;
+export type PasswordResetConfirmResponse = ApiResponse<null>;

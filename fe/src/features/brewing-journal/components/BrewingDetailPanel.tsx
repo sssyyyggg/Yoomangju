@@ -5,29 +5,11 @@ import { Badge, Button } from '@/shared/components/common';
 import BrewingLogFormModal from './BrewingLogFormModal';
 import BrewingLogTimeline from './BrewingLogTimeline';
 import IconButton from './IconButton';
-import SimilarLiquorMindMap, { type SimilarLiquor } from './SimilarLiquorMindMap';
 import { calcElapsedDays, calcRemainDays, formatDate } from '../utils';
 
-// ────────────────────────────────────────────────────────────────
-// 임시 유사 전통주 목업 데이터 (추후 AI 추천 API로 교체)
-// ────────────────────────────────────────────────────────────────
-const MOCK_SIMILAR_LIQUORS: Record<string, SimilarLiquor[]> = {
-  '한산 소곡주': [
-    { id: 'sim-1', name: '동정춘', similarity: 88, keyword: '찹쌀 베이스', reason: '발효 기간과 당도 유사' },
-    { id: 'sim-2', name: '호산춘', similarity: 75, keyword: '밑술/덧술 비율', reason: '비슷한 양조 기법' },
-    { id: 'sim-3', name: '이화주', similarity: 62, keyword: '고농도 발효', reason: '누룩 사용 방식' },
-  ],
-  '감홍로': [
-    { id: 'sim-4', name: '이강주', similarity: 92, keyword: '전통 소주', reason: '약재 혼합 증류' },
-    { id: 'sim-5', name: '죽력고', similarity: 85, keyword: '조선 3대 명주', reason: '특수 부재료 사용' },
-    { id: 'sim-6', name: '진도 홍주', similarity: 78, keyword: '붉은 빛깔', reason: '지초/홍국 사용' },
-  ],
-  'default': [
-    { id: 'sim-7', name: '백하주', similarity: 80, keyword: '찹쌀 베이스', reason: '효모 특성' },
-    { id: 'sim-8', name: '석탄주', similarity: 72, keyword: '풍부한 향', reason: '발효 공정' },
-    { id: 'sim-9', name: '삼양주', similarity: 65, keyword: '세 번 덧술', reason: '숙성 방식' },
-  ]
-};
+// 레시피 군집(AI 추천) 연동을 위한 Import
+import { useRecipeCluster } from '../../recipes/hooks';
+import SimilarRecipeSection from '../../recipes/components/SimilarRecipeSection';
 
 // ────────────────────────────────────────────────────────────────
 // 뱃지 색상 매핑
@@ -69,6 +51,9 @@ const BrewingDetailPanel: React.FC<BrewingDetailPanelProps> = ({
   const [logs, setLogs] = useState<BrewingLogEntry[]>(record?.logs ?? []);
   const [modal, setModal] = useState<ModalState>({ open: false });
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
+
+  // AI 군집 추천 데이터 패치 (record 변경 시 hook 호출이 보장되도록 최상단 배치)
+  const { data: clusterData, isLoading: isClusterLoading } = useRecipeCluster(record?.mappingKey);
 
   // record 변경 시 로컬 상태 초기화
   React.useEffect(() => {
@@ -173,11 +158,10 @@ const BrewingDetailPanel: React.FC<BrewingDetailPanelProps> = ({
         onDeleteCancel={() => setDeleteConfirmId(null)}
       />
 
-      {/* ── 유사 전통주 추천 (Mind Map) ── */}
-      <SimilarLiquorMindMap
-        currentLiquorName={record.name}
-        similarLiquors={MOCK_SIMILAR_LIQUORS[record.name] || MOCK_SIMILAR_LIQUORS['default']}
-        onNodeClick={(liquor) => console.log('Clicked similar liquor:', liquor)}
+      {/* ── 유사 전통주 추천 (AI 연동) ── */}
+      <SimilarRecipeSection
+        items={clusterData?.data?.result ?? (clusterData as any)?.result ?? []}
+        isLoading={isClusterLoading}
       />
 
       {/* ── 완성 처리 배너 (미완성 상태일 때만 표시) ── */}

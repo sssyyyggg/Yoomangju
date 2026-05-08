@@ -1,12 +1,18 @@
 package com.ssafy.yoomang.domain.chat.service;
 
-import com.ssafy.yoomang.domain.chat.dto.request.ChatbotRequestDto;
-import com.ssafy.yoomang.domain.chat.dto.response.ChatbotResponseDto;
+// 🌟 [수정된 부분 1] 새롭게 분리한 Request / Response DTO 임포트
+import com.ssafy.yoomang.domain.chat.dto.request.ChatbotAskRequestDto;
+import com.ssafy.yoomang.domain.chat.dto.request.FastApiChatRequestDto;
+import com.ssafy.yoomang.domain.chat.dto.response.ChatMessageResponseDto;
+import com.ssafy.yoomang.domain.chat.dto.response.ChatSessionListResponseDto;
+import com.ssafy.yoomang.domain.chat.dto.response.FastApiChatResponseDto;
+
 import com.ssafy.yoomang.domain.chat.entity.ChatSession;
-import com.ssafy.yoomang.domain.chat.entity.mongo.ChatHistory;
 import com.ssafy.yoomang.domain.chat.entity.mongo.ChatMessage;
 import com.ssafy.yoomang.domain.chat.repository.ChatSessionRepository;
-import com.ssafy.yoomang.domain.chat.repository.mongo.ChatHistoryRepository;
+
+// 🌟 [수정된 부분 2] ChatHistoryRepository 대신 ChatMessageRepository 사용
+import com.ssafy.yoomang.domain.chat.repository.mongo.ChatMessageRepository;
 import com.ssafy.yoomang.domain.user.entity.User;
 import com.ssafy.yoomang.domain.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
@@ -16,9 +22,9 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.client.RestTemplate;
 
 import java.time.LocalDateTime;
-import java.util.HashMap;
-import java.util.Map;
+import java.util.List;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Slf4j
 @Service
@@ -26,79 +32,150 @@ import java.util.UUID;
 public class ChatbotService {
 
     private final ChatSessionRepository chatSessionRepository;
-    private final ChatHistoryRepository chatHistoryRepository;
+    private final ChatMessageRepository chatMessageRepository; // 🌟 ChatHistory 대체
     private final UserRepository userRepository;
 
-    @Transactional
-    public ChatbotResponseDto routeAndRespond(ChatbotRequestDto request, Long userId) {
-        String prompt = request.getUserPrompt();
-        String sessionId = request.getSessionId();
+    // 빈 등록된 RestTemplate이 있다면 생성자 주입을 받는 것이 더 좋지만, 현재 구조 유지
+    private final RestTemplate restTemplate = new RestTemplate();
 
-        // 1. 세션 확인 및 생성 (MySQL)
-        ChatSession chatSession = chatSessionRepository.findById(sessionId)
-                .orElseGet(() -> createNewChatSession(sessionId, userId, prompt));
+    // 채팅방 생성 (MySQL 전용) -> 첫 채팅시 채팅방 생성이기에 사용하지 않음
+//    @Transactional
+//    public String createSession(Long userId) {
+//        User user = userRepository.findById(userId)
+//                .orElseThrow(() -> new IllegalArgumentException("사용자를 찾을 수 없습니다."));
+//
+//        ChatSession newSession = ChatSession.builder()
+//                .sessionId(UUID.randomUUID().toString())
+//                .user(user)
+//                .title("새로운 대화")
+//                .lastMessagePreview("대화를 시작해보세요.")
+//                .build();
+//
+//        chatSessionRepository.save(newSession);
+//        return newSession.getSessionId();
+//    }
 
-        // 2. 채팅 히스토리 확인 및 유저 메시지 추가 (MongoDB)
-        ChatHistory chatHistory = chatHistoryRepository.findBySessionId(sessionId)
-                .orElseGet(() -> ChatHistory.builder().sessionId(sessionId).build());
-        chatHistory.addMessage(createMessage("user", prompt));
+    // 채팅방 목록 조회 (MySQL 전용)
+    @Transactional(readOnly = true)
+    public List<ChatSessionListResponseDto> getSessionList(Long userId) {
+        // TODO: 향후 레포지토리에 findByUser_IdOrderByUpdatedAtDesc 쿼리 메서드 추가 권장
+        List<ChatSession> sessions = chatSessionRepository.findAll();
 
-        // 3. AI 서버(FastAPI) 호출
-        ChatbotResponseDto responseDto = callAiServer(sessionId, prompt);
-
-        // 4. AI 응답 히스토리에 추가 및 저장
-        chatHistory.addMessage(createMessage("assistant", responseDto.getAnswer()));
-        chatHistoryRepository.save(chatHistory);
-
-        // 5. 세션 요약 업데이트 및 저장 (MySQL)
-        chatSession.updateSessionSummary(responseDto.getAnswer());
-        chatSessionRepository.save(chatSession);
-
-        return responseDto;
+        return sessions.stream().map(session -> ChatSessionListResponseDto.builder()
+                .sessionId(session.getSessionId())
+                .title(session.getTitle())
+                .lastMessagePreview(session.getLastMessagePreview())
+                .updatedAt(session.getUpdatedAt())
+                .build()
+        ).collect(Collectors.toList());
     }
 
-    private ChatbotResponseDto callAiServer(String sessionId, String prompt) {
-        try {
-            RestTemplate restTemplate = new RestTemplate();
-            // Docker 환경: yoomang-fastapi / 로컬 개발 환경: localhost
-            String aiServerUrl = "http://yoomang-fastapi:8000/api/ai/route";
+    // 무한 스크롤 커서 페이징 조회 (MongoDB 전용)
+    @Transactional(readOnly = true)
+    public List<ChatMessageResponseDto> getMessages(String sessionId, String cursorId) {
+        List<ChatMessage> messages;
 
-            Map<String, String> requestBody = new HashMap<>();
-            requestBody.put("prompt", prompt);
+        if (cursorId == null || cursorId.isEmpty()) {
+            // 첫 진입 시 가장 최근 메시지 조회
+            messages = chatMessageRepository.findTop20BySessionIdOrderByIdDesc(sessionId);
+        } else {
+            // 스크롤 시 커서 기준 이전 메시지 조회
+            messages = chatMessageRepository.findTop20BySessionIdAndIdLessThanOrderByIdDesc(sessionId, cursorId);
+        }
 
-            // FastAPI로부터 ai_answer를 포함한 응답을 받음
-            Map<String, Object> aiResponse = restTemplate.postForObject(aiServerUrl, requestBody, Map.class);
-            String aiAnswer = (aiResponse != null) ? (String) aiResponse.get("ai_answer") : "AI 서버 응답이 비어있습니다.";
+        return messages.stream().map(msg -> ChatMessageResponseDto.builder()
+                .messageId(msg.getId())
+                .role(msg.getRole())
+                .content(msg.getContent())
+                .timestamp(msg.getTimestamp())
+                .relatedRecipeIds(msg.getRelatedRecipeIds())
+                .build()
+        ).collect(Collectors.toList());
+    }
 
-            return ChatbotResponseDto.builder()
+    // 2번 패턴: 세션이 없으면 즉석에서 만들고, 바로 FastAPI로 전송!
+    @Transactional
+    public ChatMessageResponseDto askChatbot(Long userId, ChatbotAskRequestDto request) {
+        String sessionId = request.getSessionId();
+        ChatSession chatSession;
+        String userQuestion = request.getQuestion();
+
+        // 1. 세션 ID가 비어있으면 즉시 "새 채팅방" 생성 (Lazy Creation)
+        if (sessionId == null || sessionId.trim().isEmpty()) {
+            sessionId = UUID.randomUUID().toString(); // 방금 만든 따끈따끈한 ID!
+
+            User user = userRepository.findById(userId)
+                    .orElseThrow(() -> new IllegalArgumentException("사용자를 찾을 수 없습니다."));
+
+            chatSession = ChatSession.builder()
                     .sessionId(sessionId)
-                    .answer(aiAnswer)
+                    .user(user)
+                    .title(userQuestion.length() > 15 ? userQuestion.substring(0, 15) + "..." : userQuestion)
+                    .lastMessagePreview("")
+                    .messageCount(0)
                     .build();
+            chatSessionRepository.save(chatSession);
+        } else {
+            // 이미 방이 있다면 기존 방 불러오기
+            chatSession = chatSessionRepository.findById(sessionId)
+                    .orElseThrow(() -> new IllegalArgumentException("유효하지 않은 세션입니다."));
+        }
+
+        // 2. 유저의 질문을 몽고DB에 저장 (위에서 생성한 sessionId 사용)
+        ChatMessage userMessage = ChatMessage.builder()
+                .sessionId(sessionId)
+                .userId(userId)
+                .role("user")
+                .content(userQuestion)
+                .timestamp(LocalDateTime.now())
+                .build();
+        chatMessageRepository.save(userMessage);
+
+        // 3. FastAPI 호출 (방금 생성한 sessionId가 즉시 넘어감)
+        FastApiChatResponseDto aiResponse = callFastApi(sessionId, userQuestion);
+
+        // 4. AI 답변 몽고DB 저장
+        ChatMessage aiMessage = ChatMessage.builder()
+                .sessionId(sessionId)
+                .userId(userId)
+                .role("assistant")
+                .content(aiResponse.getAnswer())
+                .timestamp(LocalDateTime.now())
+                .relatedRecipeIds(aiResponse.getReferenceRecipeIds())
+                .build();
+        chatMessageRepository.save(aiMessage);
+
+        // 5. 채팅방(MySQL) 요약 및 메시지 카운트 업데이트
+        chatSession.updateSessionSummary(aiResponse.getAnswer());
+        chatSessionRepository.save(chatSession);
+
+        // 6. 프론트엔드에게 새로 만들어진 sessionId와 응답 내용을 반환
+        return ChatMessageResponseDto.builder()
+                .sessionId(sessionId) // 프론트는 이걸 받아서 다음 질문 때 써야 함!
+                .messageId(aiMessage.getId())
+                .role(aiMessage.getRole())
+                .content(aiMessage.getContent())
+                .timestamp(aiMessage.getTimestamp())
+                .relatedRecipeIds(aiMessage.getRelatedRecipeIds())
+                .build();
+    }
+
+    // Map 타입 통신을 버리고, 객체(DTO) 기반의 안전한 통신으로 변경
+    private FastApiChatResponseDto callFastApi(String sessionId, String question) {
+        try {
+            // Docker 환경: http://yoomang-fastapi:8000/api/ai/route
+            // 로컬 테스트 환경: http://127.0.0.1:8000/api/ai/route
+            String aiServerUrl = "https://yoomangju.kr/ai/api/v1/chat";
+
+            // Map 대신 명확한 Request DTO 사용
+            FastApiChatRequestDto requestDto = new FastApiChatRequestDto(sessionId, question);
+
+            // Map 대신 명확한 Response DTO로 파싱
+            return restTemplate.postForObject(aiServerUrl, requestDto, FastApiChatResponseDto.class);
 
         } catch (Exception e) {
             log.error("AI 서버(FastAPI) 통신 중 오류 발생: ", e);
-            return ChatbotResponseDto.builder()
-                    .sessionId(sessionId)
-                    .answer("죄송합니다. 현재 AI 서버와 통신할 수 없습니다.")
-                    .build();
+            throw new RuntimeException("AI 챗봇 서버와 통신할 수 없습니다. 잠시 후 다시 시도해주세요.");
         }
-    }
-
-    private ChatSession createNewChatSession(String sessionId, Long userId, String firstMessage) {
-        User user = userRepository.findById(userId).orElseThrow();
-        return ChatSession.builder()
-                .sessionId(sessionId)
-                .user(user)
-                .title(firstMessage.length() > 15 ? firstMessage.substring(0, 15) + "..." : firstMessage)
-                .build();
-    }
-
-    private ChatMessage createMessage(String role, String content) {
-        return ChatMessage.builder()
-                .messageId(UUID.randomUUID().toString())
-                .role(role)
-                .content(content)
-                .timestamp(LocalDateTime.now())
-                .build();
     }
 }

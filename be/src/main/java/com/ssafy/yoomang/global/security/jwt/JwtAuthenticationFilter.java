@@ -62,7 +62,15 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         filterChain.doFilter(request, response);
     }
 
+    // 🌟 수정된 토큰 추출 로직 (헤더와 쿠키 모두 검사)
     private String resolveToken(HttpServletRequest request) {
+        // 1. 헤더에서 추출 시도 (스웨거, 포스트맨, 앱 클라이언트용)
+        String bearerToken = request.getHeader("Authorization");
+        if (StringUtils.hasText(bearerToken) && bearerToken.startsWith("Bearer ")) {
+            return bearerToken.substring(7); // "Bearer " 이후의 찐 토큰만 잘라서 반환
+        }
+
+        // 2. 헤더에 없다면 쿠키에서 추출 시도 (웹 프론트엔드용)
         Cookie[] cookies = request.getCookies();
         if (cookies != null) {
             for (Cookie cookie : cookies) {
@@ -71,6 +79,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 }
             }
         }
+
+        // 둘 다 없으면 토큰이 없는 것
         return null;
     }
 
@@ -83,6 +93,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 || path.startsWith("/swagger-resources")
                 || path.startsWith("/webjars")
                 || path.contains("swagger")
-                || path.contains("api-docs");
+                || path.contains("api-docs")
+                || path.startsWith("/api/auth/signup")
+                || path.startsWith("/api/auth/login");
     }
 }
