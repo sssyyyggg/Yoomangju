@@ -8,6 +8,7 @@ from app.ai.sool_pipeline.context_resolver import ContextResolver
 from app.ai.sool_pipeline.data_repository import PipelineData, load_pipeline_data
 from app.ai.sool_pipeline.direct_lookup import DirectLookupService
 from app.ai.sool_pipeline.domain_router import resolve_domain
+from app.ai.sool_pipeline.index_manager import ensure_indices
 from app.ai.sool_pipeline.intent_router import SoolRouter
 from app.ai.sool_pipeline.llm import generate_answer
 from app.ai.sool_pipeline.rag_engine import RAGEngine
@@ -88,6 +89,7 @@ class SoolMasterEngine:
                 self._ids_by_source.setdefault(source, set()).add(r_id)
 
     def _create_rag_engine(self) -> RAGEngine:
+        ensure_indices(SoolDomain.TRADITIONAL)
         return RAGEngine(
             recipes=self.raw_data,
             ingredients=self.pipeline_data.ingredients,
@@ -105,6 +107,7 @@ class SoolMasterEngine:
         return self.modern_raw_data
 
     def _create_modern_rag_engine(self) -> RAGEngine:
+        ensure_indices(SoolDomain.MODERN)
         recipes = self._load_modern_data()
         return RAGEngine(
             recipes=recipes,

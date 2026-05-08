@@ -60,6 +60,7 @@ class Settings(BaseSettings):
     MODERN_FAISS_INDEX_PATH: str
     MODERN_FAISS_INDEX_PKL_PATH: str | None = None
     MODERN_BM25_PKL_PATH: str
+    AUTO_BUILD_MISSING_INDICES: bool = False
 
     # Score
     FAISS_K: int = 30

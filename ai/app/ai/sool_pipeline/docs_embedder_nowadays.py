@@ -32,14 +32,14 @@ from app.ai.sool_pipeline.embedder import GmsEmbeddings
 from app.core.config import settings
 
 
-LABEL_PRODUCT_NAME = "\uc81c\ud488\uba85"
-LABEL_BREWERY = "\uc591\uc870\uc7a5"
-LABEL_DESCRIPTION = "\uc81c\ud488 \uc124\uba85"
-LABEL_INGREDIENTS = "\uc131\ubd84"
-LABEL_ALCOHOL = "\ub3c4\uc218"
-LABEL_SPECIAL_NOTE = "\ud2b9\uc774 \uc0ac\ud56d"
-LABEL_DATASET = "\ub370\uc774\ud130\uc14b"
-UNKNOWN_SOURCE = "\uc81c\uc870\uc0ac \ubbf8\uc0c1"
+LABEL_PRODUCT_NAME = "제품명"
+LABEL_BREWERY = "양조장"
+LABEL_DESCRIPTION = "제품 설명"
+LABEL_INGREDIENTS = "성분"
+LABEL_ALCOHOL = "도수"
+LABEL_SPECIAL_NOTE = "특이 사항"
+LABEL_DATASET = "데이터셋"
+UNKNOWN_SOURCE = "제조사 미상"
 
 
 def make_hash(text: str) -> str:

@@ -4,7 +4,7 @@ from app.ai.sool_pipeline.session import SoolChatSession
 from app.ai.sool_pipeline.types import SoolDomain
 
 
-MODERN_KEYWORD = "\ud604\ub300"
+MODERN_KEYWORD = "현대"
 
 
 def resolve_domain(question: str, session: SoolChatSession | None = None) -> str:
