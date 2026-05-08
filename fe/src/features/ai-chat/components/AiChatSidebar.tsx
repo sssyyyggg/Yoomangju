@@ -29,7 +29,7 @@ function AiChatSidebar({
 
   return (
     <aside className="fixed inset-y-0 left-0 z-30 flex h-screen w-[320px] flex-col border-r border-[#e9dfd5] bg-white/94 backdrop-blur-xl">
-      <div className="flex shrink-0 items-center justify-between px-7 pb-6 pt-8">
+      <div className="flex shrink-0 items-center justify-between px-7 pb-6 pt-4">
         <div className="grid size-12 place-items-center rounded-2xl text-um-chocoBrown">
           <img src={liquorSvg} alt="전통주 아이콘" className="size-6" />
         </div>

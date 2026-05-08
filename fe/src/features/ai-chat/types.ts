@@ -1,6 +1,7 @@
 import type { ApiResponse } from "@/shared/types/commonApiType";
 
 export type ChatRole = "user" | "assistant";
+export type ChatMessageStatus = "sending" | "pending" | "sent" | "error" | "canceled";
 
 export type AskChatRequest = {
   sessionId?: string | null;
@@ -31,6 +32,7 @@ export type ChatMessage = {
   timestamp: string;
   relatedRecipeIds: string[];
   isPending?: boolean;
+  status?: ChatMessageStatus;
 };
 
 export type ChatRoom = {
