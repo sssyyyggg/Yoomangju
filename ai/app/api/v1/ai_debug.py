@@ -50,39 +50,6 @@ async def full_pipeline(request: DebugFullPipelineRequest):
     total_start = time.perf_counter()
     timings: list[DebugTimingItem] = []
     try:
-        t0 = time.perf_counter()
-        session = await _load_session(request.session_id)
-        timings.append(DebugTimingItem(stage="load_session", ms=_elapsed_ms(t0)))
-
-        session_before = session.to_dict()
-        preview_session = SoolChatSession.from_dict(_clone_dict(session_before))
-
-        engine = await get_engine_async()
-
-        t1 = time.perf_counter()
-        context = engine.context_resolver.resolve_context(request.question, preview_session)
-        timings.append(DebugTimingItem(stage="context_resolution", ms=_elapsed_ms(t1)))
-        followup_reason = _followup_reason(context, preview_session)
-
-        semantic_router_used = False
-        route_question = context.route_question or request.question
-        if context.context_type != "SELECTION":
-            t2 = time.perf_counter()
-            preview_rule_route = engine.rule_route(route_question, session=preview_session)
-            rule_route_ms = _elapsed_ms(t2)
-            timings.append(DebugTimingItem(stage="rule_route_preview", ms=rule_route_ms))
-
-            if preview_rule_route.intent == SoolIntent.UNKNOWN:
-                t3 = time.perf_counter()
-                engine.route(route_question, session=preview_session)
-                semantic_route_ms = _elapsed_ms(t3)
-                semantic_router_used = True
-                timings.append(DebugTimingItem(stage="semantic_route_preview", ms=semantic_route_ms))
-
-        t4 = time.perf_counter()
-        result = await engine.handle_request(session, request.question, run_llm=request.run_llm)
-        timings.append(DebugTimingItem(stage="handle_request", ms=_elapsed_ms(t4)))
-
         if request.save_session:
             async with session_lock(request.session_id):
                 return await _run_full_pipeline(request, total_start, timings)
@@ -133,7 +100,7 @@ async def _run_full_pipeline(
             timings.append(DebugTimingItem(stage="semantic_route_preview", ms=semantic_route_ms))
 
     t4 = time.perf_counter()
-    result = await engine.handle_request(session, request.question, run_llm=request.run_llm)
+    result = engine.handle_request(session, request.question, run_llm=request.run_llm)
     timings.append(DebugTimingItem(stage="handle_request", ms=_elapsed_ms(t4)))
 
     if request.save_session:
@@ -223,7 +190,7 @@ async def batch(request: DebugBatchRequest):
 
         for item in questions:
             try:
-                result = await engine.handle_request(SoolChatSession(), item.question, run_llm=request.run_llm)
+                result = engine.handle_request(SoolChatSession(), item.question, run_llm=request.run_llm)
                 predicted = result.route.intent
                 correct = None
                 if item.expected_intent:

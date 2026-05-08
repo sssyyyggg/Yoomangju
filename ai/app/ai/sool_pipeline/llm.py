@@ -1,18 +1,18 @@
 """LLM 답변 생성, 토큰 사용량 수집, 연계질문 재작성."""
 
-from openai import AsyncOpenAI
+from openai import OpenAI
 
 from app.ai.sool_pipeline.types import LLMResult, TokenUsage
 from app.core.config import settings
 
 
-client = AsyncOpenAI(
+client = OpenAI(
     api_key=settings.OPENAI_API_KEY,
     base_url=settings.OPENAI_BASE_URL,
 )
 
 
-async def generate_answer(question: str, context: str, intent: str = "UNKNOWN") -> LLMResult:
+def generate_answer(question: str, context: str, intent: str = "UNKNOWN") -> LLMResult:
     """검색 context 기반 최종 답변 생성함."""
     intent_guide = {
         "RECIPE_DETAIL": "제조법, 재료, 과정 중심으로 답변함.",
@@ -40,7 +40,7 @@ async def generate_answer(question: str, context: str, intent: str = "UNKNOWN") 
 {question}
 """.strip()
 
-    response = await client.chat.completions.create(
+    response = client.chat.completions.create(
         model=settings.OPENAI_CHAT_MODEL,
         messages=[
             {
