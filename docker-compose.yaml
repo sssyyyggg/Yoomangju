@@ -101,7 +101,8 @@ services:
     networks:
       - yoomang-net
     volumes:
-      - yoomang-fastapi-data:/app/data
+      - ./ai/data:/app/data # JSON/전처리 데이터 유지
+      - yoomang-hf-cache:/root/.cache # 모델 다운로드 캐시 유지
     healthcheck:
       test: [ "CMD", "curl", "-f", "http://localhost:8000/health" ]
       interval: 10s
@@ -149,7 +150,7 @@ volumes:
   yoomang-mysql-data:
   yoomang-redis-data:
   yoomang-mongodb-data:
-  yoomang-fastapi-data:
+  yoomang-hf-cache:
 
 networks:
   yoomang-net:
