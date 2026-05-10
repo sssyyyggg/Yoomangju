@@ -27,12 +27,18 @@ pipeline {
                 script {
                     docker.withRegistry('', REGISTRY_CREDENTIALS) {
 
-                        def be = docker.build("${REGISTRY}/yoomang-be:latest", "./be")
+                        def be = docker.build(
+                            "${REGISTRY}/yoomang-be:latest",
+                            "./be"
+                        )
                         def fe = docker.build(
                             "${REGISTRY}/yoomang-fe:latest",
                             "--no-cache --pull ./fe"
                         )
-                        def ai = docker.build("${REGISTRY}/yoomang-ai:latest", "./ai")
+                        def ai = docker.build(
+                            "${REGISTRY}/yoomang-ai:latest",
+                            "-f ./ai/Dockerfile ."
+                        )
 
                         be.push()
                         fe.push()
@@ -67,13 +73,16 @@ pipeline {
                     ssh -o StrictHostKeyChecking=no ubuntu@3.34.131.12 "
                         set -e
 
+                        echo 'Waiting for FastAPI container...'
+                        sleep 15
+
                         echo 'Running cluster recipe...'
-                        cd ~/S14P31S102/be/scripts/cluster
-                        python3 cluster_recipe.py
+                         docker exec yoomang-fastapi \
+                            python /app/scripts/cluster/cluster_recipe.py
 
                         echo 'Running ingredient check...'
-                        cd ~/S14P31S102/be/scripts/simulation
-                        python3 ingredient_check.py
+                        docker exec yoomang-fastapi \
+                            python /app/scripts/simulation/ingredient_check.py
                     "
                     '''
                 }
