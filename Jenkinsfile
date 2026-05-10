@@ -60,6 +60,26 @@ pipeline {
             }
         }
 
+        stage('Run Data Scripts') {
+            steps {
+                sshagent(['ec2-ssh-key']) {
+                    sh '''
+                    ssh -o StrictHostKeyChecking=no ubuntu@3.34.131.12 "
+                        set -e
+
+                        echo 'Running cluster recipe...'
+                        cd ~/S14P31S102/be/scripts/cluster
+                        python3 cluster_recipe.py
+
+                        echo 'Running ingredient check...'
+                        cd ~/S14P31S102/be/scripts/simulation
+                        python3 ingredient_check.py
+                    "
+                    '''
+                }
+            }
+        }
+
         stage('Health Check') {
             steps {
                 sshagent(['ec2-ssh-key']) {
