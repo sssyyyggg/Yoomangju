@@ -3,14 +3,23 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
 import pandas as pd
 import json
+import os
 
 # ==========================================
 # 1. MongoDB 설정 및 데이터 로드
 # ==========================================
+MONGO_HOST = os.getenv("MONGO_HOST", "localhost")
+MONGO_PORT = os.getenv("MONGO_PORT", "27017")
+MONGO_USER = os.getenv("MONGO_ROOT_USERNAME")
+MONGO_PASSWORD = os.getenv("MONGO_ROOT_PASSWORD")
+
 # TODO: 실제 MongoDB 주소, DB명, 컬렉션명으로 변경하세요!
 # mongodb://[아이디]:[비밀번호]@localhost:27017/ 형식으로 작성합니다.
 # 예시: 아이디가 root, 비밀번호가 1234 인 경우
-MONGO_URI = "mongodb://user:yoo1234@localhost:27017/"
+MONGO_URI = (
+    f"mongodb://{MONGO_USER}:{MONGO_PASSWORD}"
+    f"@{MONGO_HOST}:{MONGO_PORT}/"
+)
 DB_NAME = "chatbot_db"
 COLLECTION_NAME = "recipes"
 
