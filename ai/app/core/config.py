@@ -32,6 +32,7 @@ class Settings(BaseSettings):
     OPENAI_EMBEDDING_DIM: int | None = None
     EMBEDDING_BATCH_SIZE: int = 100
     EMBEDDING_MAX_RETRIES: int = 3
+    ADMIN_API_KEY: str | None = None
 
     # Redis
     REDIS_HOST: str = "localhost"

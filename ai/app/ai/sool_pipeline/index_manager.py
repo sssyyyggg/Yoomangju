@@ -18,14 +18,15 @@ def ensure_indices(domain: str) -> None:
     if not missing:
         return
 
-    if not settings.AUTO_BUILD_MISSING_INDICES:
-        missing_list = ", ".join(str(path) for path in missing)
-        raise FileNotFoundError(
-            f"{domain} RAG index files are missing: {missing_list}. "
-            "Run the embedder manually or set AUTO_BUILD_MISSING_INDICES=true for local development."
-        )
+    missing_list = ", ".join(str(path) for path in missing)
+    raise FileNotFoundError(
+        f"{domain} RAG index files are missing: {missing_list}. "
+        "Build them through the admin index endpoint before serving traffic."
+    )
 
-    log.info("Missing %s RAG index files detected. Building indices now.", domain)
+
+def build_domain_indices(domain: str) -> None:
+    log.info("Building %s RAG index files.", domain)
     if domain == SoolDomain.MODERN:
         from app.ai.sool_pipeline.docs_embedder_nowadays import build_indices
 
