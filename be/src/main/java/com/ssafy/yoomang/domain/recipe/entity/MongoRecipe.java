@@ -19,6 +19,8 @@ public class MongoRecipe {
 
     private String title;
 
+    private String source;
+
     @Field("raw_text.trs_text")
     private String trsText;
 
@@ -33,6 +35,9 @@ public class MongoRecipe {
 
     @Field("search_meta.categories")
     private List<String> categories; // 발효주, 약용주 등 카테고리 정보
+
+    @Field("search_meta.facets.category_grain")
+    private String categoryGrain;
 
     // ==========================================
     // 여기 아래부터 군집 필드
