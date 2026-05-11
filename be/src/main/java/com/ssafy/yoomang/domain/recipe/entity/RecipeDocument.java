@@ -7,7 +7,7 @@ import org.springframework.data.mongodb.core.mapping.Field;
 import java.util.List;
 
 @Getter
-@Document(collection = "recipes") // 실제 몽고DB 컬렉션 이름
+@Document(collection = "recipe") // 실제 몽고DB 컬렉션 이름
 public class RecipeDocument {
 
     @Id

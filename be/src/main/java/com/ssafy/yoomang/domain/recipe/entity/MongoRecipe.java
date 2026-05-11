@@ -8,7 +8,7 @@ import java.util.List; // 🌟 추가
 
 @Getter
 @Setter
-@Document(collection = "recipes")
+@Document(collection = "recipe")
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class MongoRecipe {
     @Id
