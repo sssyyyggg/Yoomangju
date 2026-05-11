@@ -87,7 +87,7 @@ services:
     profiles: [ "dev" ]
 
   yoomang-fastapi:
-    image: jylee102/yoomang-ai:latest
+    image: jylee102/yoomang-ai:${TAG}
     container_name: yoomang-fastapi
     ports:
       - "8000:8000"
@@ -109,7 +109,7 @@ services:
       retries: 5
 
   yoomang-backend:
-    image: jylee102/yoomang-be:latest
+    image: jylee102/yoomang-be:${TAG}
     container_name: yoomang_backend
     ports:
       - "8080:8080"
@@ -131,7 +131,7 @@ services:
   #      - yoomang-net
 
   nginx:
-    image: jylee102/yoomang-fe:latest
+    image: jylee102/yoomang-fe:${TAG}
     container_name: yoomang_nginx
     ports:
       - "80:80"
