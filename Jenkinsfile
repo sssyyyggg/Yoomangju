@@ -1,6 +1,15 @@
+def notify = { msg ->
+    withCredentials([string(credentialsId: 'mattermost-webhook', variable: 'MM_WEBHOOK')]) {
+        sh """
+        curl -X POST -H 'Content-Type: application/json' \
+        --data '{"text":"${msg.replace('"','\\"').replace('\n','\\n')}"}' \
+        ${MM_WEBHOOK}
+        """
+    }
+}
+
 pipeline {
     agent any
-    def notify = null
 
     environment {
         REGISTRY = 'jylee102'
@@ -9,7 +18,6 @@ pipeline {
     }
 
     stages {
-
         stage('Checkout') {
             steps {
                 script {
@@ -51,16 +59,6 @@ pipeline {
         stage('Build & Push Images') {
             steps {
                 script {
-                    notify = { msg ->
-                        withCredentials([string(credentialsId: 'mattermost-webhook', variable: 'MM_WEBHOOK')]) {
-                            sh """
-                            curl -X POST -H 'Content-Type: application/json' \
-                            -d '{"text": "${msg.replace("\n", "\\n")}"}' \
-                            ${MM_WEBHOOK}
-                            """
-                        }
-                    }
-
                     try {
                         docker.withRegistry('', REGISTRY_CREDENTIALS) {
 
@@ -180,11 +178,11 @@ pipeline {
                     def buildUrl = env.BUILD_URL
                     def buildNumber = env.BUILD_NUMBER
 
-                    def repoUrl = env.GIT_REPO.replace(".git", "")
+                    def repoUrl = (env.GIT_REPO ?: "").replace(".git", "")
 
                     def mrLink = "N/A"
                     if (env.MR_NUMBER != "unknown") {
-                        mrLink = "${env.GIT_REPO.replace('.git','')}/-/merge_requests/${env.MR_NUMBER}"
+                        mrLink = "${repoUrl}/-/merge_requests/${env.MR_NUMBER}"
                     }
 
                     def message = """
@@ -196,18 +194,14 @@ pipeline {
                     🌿 브랜치: `${branch}`
                     🔖 커밋: `${commit}`
 
-                    🔀 MR: [${env.MR_NUMBER}](${mrLink})
+                    🔀 MR: ${env.MR_NUMBER}
                     🔗 MR 링크: ${mrLink}
 
                     🔢 빌드 번호: #${buildNumber}
                     🔗 Jenkins: ${buildUrl}
                     """.stripIndent()
 
-                    sh """
-                    curl -X POST -H 'Content-Type: application/json' \
-                    -d '{"text": "${message.replace("\n", "\\n")}"}' \
-                    ${MM_WEBHOOK}
-                    """
+                    notify(message)
                 }
             }
         }
