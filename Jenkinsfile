@@ -28,10 +28,7 @@ pipeline {
                         returnStdout: true
                     ).trim()
 
-                    env.GIT_BRANCH_NAME = sh(
-                        script: "git rev-parse --abbrev-ref HEAD",
-                        returnStdout: true
-                    ).trim()
+                    env.GIT_BRANCH_NAME = env.GIT_BRANCH ?: "unknown"
 
                     env.GIT_REPO = sh(
                         script: "git config --get remote.origin.url",
@@ -194,11 +191,11 @@ pipeline {
                     🌿 브랜치: `${branch}`
                     🔖 커밋: `${commit}`
 
-                    🔀 MR: ${env.MR_NUMBER}
-                    🔗 MR 링크: ${mrLink}
+                    ---
 
-                    🔢 빌드 번호: #${buildNumber}
-                    🔗 Jenkins: ${buildUrl}
+                    - MR: [${env.MR_NUMBER}](${mrLink})
+
+                    - 빌드 번호: [#${buildNumber}](${buildUrl})
                     """.stripIndent()
 
                     notify(message)
