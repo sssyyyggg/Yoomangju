@@ -51,6 +51,7 @@ class DomainResources:
     context_resolver: ContextResolver
     ids_by_title: dict[str, set[str]]
     ids_by_source: dict[str, set[str]]
+    semantic_router: SemanticRouter
     rag_engine: RAGEngine | None = None
 
 
@@ -65,19 +66,18 @@ class SoolMasterEngine:
         load_rag: bool = False,
     ):
         """원본 데이터와 파이프라인 구성요소 초기화함."""
-        self.semantic_router = SemanticRouter() if load_semantic else None
         self.formatter = ResponseFormatter()
         self.template_service = TemplateAnswerService(self.formatter)
 
         self.resources_by_domain = {
-            SoolDomain.TRADITIONAL: self._build_resources(traditional_pipeline_data),
-            SoolDomain.MODERN: self._build_resources(modern_pipeline_data),
+            SoolDomain.TRADITIONAL: self._build_resources(SoolDomain.TRADITIONAL, traditional_pipeline_data),
+            SoolDomain.MODERN: self._build_resources(SoolDomain.MODERN, modern_pipeline_data),
         }
         if load_rag:
             for domain in self.resources_by_domain:
                 self.resources_by_domain[domain].rag_engine = self._create_rag_engine(domain)
 
-    def _build_resources(self, pipeline_data: PipelineData) -> DomainResources:
+    def _build_resources(self, domain: str, pipeline_data: PipelineData) -> DomainResources:
         raw_data = pipeline_data.recipes
         recipe_titles = sorted({
             item.get("title", "")
@@ -102,6 +102,8 @@ class SoolMasterEngine:
             if source:
                 ids_by_source.setdefault(source, set()).add(recipe_id)
 
+        semantic_router = SemanticRouter(domain=domain)
+
         return DomainResources(
             pipeline_data=pipeline_data,
             raw_data=raw_data,
@@ -110,12 +112,13 @@ class SoolMasterEngine:
             router=SoolRouter(
                 recipe_titles=recipe_titles,
                 sources=sources,
-                semantic_router=self.semantic_router,
+                semantic_router=semantic_router,
             ),
             direct_lookup=DirectLookupService(raw_data),
             context_resolver=ContextResolver(raw_data, recipe_titles, sources),
             ids_by_title=ids_by_title,
             ids_by_source=ids_by_source,
+            semantic_router=semantic_router,
         )
 
     def _get_resources(self, domain: str) -> DomainResources:
@@ -166,11 +169,9 @@ class SoolMasterEngine:
         domain: str | None = None,
     ) -> RouteResult:
         """시멘틱 라우팅만 실행함."""
-        if not self.semantic_router:
-            self.semantic_router = SemanticRouter()
-            for resources in self.resources_by_domain.values():
-                resources.router.semantic_router = self.semantic_router
-        return self.semantic_router.route(question)
+        target_domain = domain or resolve_domain(question, session)
+        resources = self._get_resources(target_domain)
+        return resources.semantic_router.route(question)
 
     def route(
         self,
@@ -179,10 +180,6 @@ class SoolMasterEngine:
         domain: str | None = None,
     ) -> RouteResult:
         """룰 라우터 후 필요하면 시멘틱 라우터까지 실행함."""
-        if not self.semantic_router:
-            self.semantic_router = SemanticRouter()
-            for resources in self.resources_by_domain.values():
-                resources.router.semantic_router = self.semantic_router
         target_domain = domain or resolve_domain(question, session)
         resources = self._get_resources(target_domain)
         return resources.router.route(question, session=session, use_semantic=True)
@@ -244,18 +241,18 @@ class SoolMasterEngine:
     ) -> AnswerResult:
         """검색 문서 기반으로 템플릿 또는 LLM 답변 생성함."""
         if not docs:
-            return self.template_service.fallback_answer(docs, route.intent)
+            return self.template_service.fallback_answer(docs, route.intent, domain=domain)
 
-        template_answer = self.template_service.try_template_answer(refined_query, docs, route.intent)
+        template_answer = self.template_service.try_template_answer(refined_query, docs, route.intent, domain=domain)
         if template_answer:
             return template_answer
 
         if not run_llm or not self.template_service.should_call_llm(route.intent, refined_query, docs):
-            return self.template_service.fallback_answer(docs, route.intent)
+            return self.template_service.fallback_answer(docs, route.intent, domain=domain)
 
         rag_engine = self._get_rag_engine(domain)
         context = rag_engine.build_context(docs, intent=route.intent)
-        llm_result = generate_answer(refined_query, context, intent=route.intent)
+        llm_result = generate_answer(refined_query, context, intent=route.intent, domain=domain)
         return AnswerResult(
             answer=llm_result.answer,
             answer_type="llm",
@@ -298,19 +295,19 @@ class SoolMasterEngine:
         timings["route_ms"] = self._elapsed_ms(t0)
 
         if route.intent == SoolIntent.GREETING:
-            answer = self.formatter.greeting()
+            answer = self.formatter.greeting(domain=domain)
             timings["total_ms"] = self._elapsed_ms(total_start)
             session.update(question, answer)
             return PipelineResult(question, answer, route, False, "greeting", timings=timings)
 
         if route.intent == SoolIntent.HELP:
-            answer = self.formatter.help()
+            answer = self.formatter.help(domain=domain)
             timings["total_ms"] = self._elapsed_ms(total_start)
             session.update(question, answer)
             return PipelineResult(question, answer, route, False, "help", timings=timings)
 
         if route.intent == SoolIntent.OUT_OF_DOMAIN:
-            answer = self.formatter.out_of_domain()
+            answer = self.formatter.out_of_domain(domain=domain)
             timings["total_ms"] = self._elapsed_ms(total_start)
             session.update(question, answer)
             return PipelineResult(question, answer, route, False, "out_of_domain", timings=timings)

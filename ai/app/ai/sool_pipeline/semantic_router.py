@@ -7,47 +7,26 @@ from pathlib import Path
 import numpy as np
 
 from app.ai.sool_pipeline.embedder import GmsEmbeddings
-from app.ai.sool_pipeline.types import RouteResult, SoolIntent
+from app.ai.sool_pipeline.types import RouteResult, SoolDomain, SoolIntent
 from app.core.config import AI_DIR
 
 
 class SemanticRouter:
-    def __init__(self, threshold: float = 0.5, cache_dir: str | Path | None = None):
+    def __init__(
+        self,
+        threshold: float = 0.5,
+        cache_dir: str | Path | None = None,
+        domain: str = SoolDomain.TRADITIONAL,
+    ):
         self.embedder = GmsEmbeddings()
         self.threshold = threshold
+        self.domain = domain
         self.cache_dir = Path(cache_dir) if cache_dir else AI_DIR / "cache"
-        self.vectors_file = self.cache_dir / "router_vectors.npy"
-        self.intents_file = self.cache_dir / "router_intents.json"
-        self.hash_file = self.cache_dir / "router_hash.json"
-        self.intent_examples = {
-            SoolIntent.RECOMMEND: [
-                "여름에 어울리는 시원한 전통주 추천해줘",
-                "부모님 선물용으로 좋은 술 찾아줘",
-                "초보자가 마시기 좋은 술 추천해줘",
-                "어떤 술이 좋을지 추천해줘",
-                "빠르게 만들 수 있는 술 알려줘",
-                "금방 완성되는 전통주 뭐 있어?",
-                "쉽게 빚을 수 있는 술 추천",
-                "시간이 오래 걸리는 술은 뭐야?",
-            ],
-            SoolIntent.COMPARE: [
-                "이화주랑 백하주의 차이가 뭐야",
-                "두 술의 공통점과 차이점을 비교해줘",
-                "A랑 B 중에 뭐가 더 만들기 쉬워",
-            ],
-            SoolIntent.INGREDIENT_SEARCH: [
-                "찹쌀 들어가는 술 찾아줘",
-                "물만 들어가는 레시피 있어",
-                "꿀 들어가는 술 알려줘",
-                "과일 들어가는 전통주 추천해줘",
-            ],
-            SoolIntent.RECIPE_DETAIL: [
-                "이화주 빚는 방법 자세히 알려줘",
-                "밑술이랑 덧술 비율이 어떻게 돼",
-                "발효 기간은 며칠 정도 걸려",
-                "제조 과정 설명해줘",
-            ],
-        }
+        suffix = "modern" if domain == SoolDomain.MODERN else "traditional"
+        self.vectors_file = self.cache_dir / f"router_vectors_{suffix}.npy"
+        self.intents_file = self.cache_dir / f"router_intents_{suffix}.json"
+        self.hash_file = self.cache_dir / f"router_hash_{suffix}.json"
+        self.intent_examples = self._intent_examples()
         self.vectors = []
         self.intents = []
         self._initialize_vectors()
@@ -100,6 +79,68 @@ class SemanticRouter:
     def _get_examples_hash(self):
         examples_str = json.dumps(self.intent_examples, sort_keys=True, ensure_ascii=False)
         return hashlib.md5(examples_str.encode("utf-8")).hexdigest()
+
+    def _intent_examples(self) -> dict[str, list[str]]:
+        if self.domain == SoolDomain.MODERN:
+            return {
+                SoolIntent.RECOMMEND: [
+                    "가을이랑 어울리는 현대주 추천해줘",
+                    "맵쌀 느낌이 잘 드는 현대주 뭐 있어?",
+                    "선물하기 좋은 현대주 찾아줘",
+                    "초보자도 마시기 편한 현대주 추천해줘",
+                    "한식이랑 잘 어울리는 현대주 뭐가 있어?",
+                    "도수가 너무 높지 않은 현대주 추천",
+                    "향이 산뜻한 현대주로 골라줘",
+                    "요즘 감성으로 마시기 좋은 현대주 추천해줘",
+                ],
+                SoolIntent.COMPARE: [
+                    "현대주 두 개 차이 비교해줘",
+                    "A랑 B 현대주 중 뭐가 더 가볍게 마시기 좋아?",
+                    "두 현대주의 공통점과 차이점 알려줘",
+                ],
+                SoolIntent.INGREDIENT_SEARCH: [
+                    "맵쌀 들어간 현대주 찾아줘",
+                    "과일 향 나는 현대주 뭐 있어?",
+                    "국산 재료 강조한 현대주 알려줘",
+                    "쌀 원료가 들어간 현대주 추천해줘",
+                ],
+                SoolIntent.RECIPE_DETAIL: [
+                    "이 현대주 특징 자세히 알려줘",
+                    "이 제품 맛 설명해줘",
+                    "도수랑 재료 정보 자세히 보여줘",
+                    "어떤 스타일의 현대주인지 설명해줘",
+                ],
+            }
+
+        return {
+            SoolIntent.RECOMMEND: [
+                "여름에 어울리는 시원한 전통주 추천해줘",
+                "부모님 선물용으로 좋은 술 찾아줘",
+                "초보자가 마시기 좋은 술 추천해줘",
+                "어떤 술이 좋을지 추천해줘",
+                "빠르게 만들 수 있는 술 알려줘",
+                "금방 완성되는 전통주 뭐 있어?",
+                "쉽게 빚을 수 있는 술 추천",
+                "시간이 오래 걸리는 술은 뭐야?",
+            ],
+            SoolIntent.COMPARE: [
+                "이화주랑 백하주의 차이가 뭐야",
+                "두 술의 공통점과 차이점을 비교해줘",
+                "A랑 B 중에 뭐가 더 만들기 쉬워",
+            ],
+            SoolIntent.INGREDIENT_SEARCH: [
+                "찹쌀 들어가는 술 찾아줘",
+                "물만 들어가는 레시피 있어",
+                "꿀 들어가는 술 알려줘",
+                "과일 들어가는 전통주 추천해줘",
+            ],
+            SoolIntent.RECIPE_DETAIL: [
+                "이화주 빚는 방법 자세히 알려줘",
+                "밑술이랑 덧술 비율이 어떻게 돼",
+                "발효 기간은 며칠 정도 걸려",
+                "제조 과정 설명해줘",
+            ],
+        }
 
     @staticmethod
     def cosine_similarity(v1: np.ndarray, v2: np.ndarray) -> float:

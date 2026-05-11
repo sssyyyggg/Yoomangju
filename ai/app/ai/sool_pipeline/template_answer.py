@@ -1,14 +1,14 @@
 """RAG 검색과 분리된 템플릿/fallback 답변 생성."""
 
 from app.ai.sool_pipeline.response_formatter import ResponseFormatter
-from app.ai.sool_pipeline.types import AnswerResult, SoolIntent
+from app.ai.sool_pipeline.types import AnswerResult, SoolDomain, SoolIntent
 
 
 class TemplateAnswerService:
     def __init__(self, formatter: ResponseFormatter | None = None):
         self.formatter = formatter or ResponseFormatter()
 
-    def try_template_answer(self, query: str, docs: list, intent: str) -> AnswerResult | None:
+    def try_template_answer(self, query: str, docs: list, intent: str, domain: str = SoolDomain.TRADITIONAL) -> AnswerResult | None:
         if intent not in [SoolIntent.RECOMMEND, SoolIntent.INGREDIENT_SEARCH]:
             return None
 
@@ -16,7 +16,8 @@ class TemplateAnswerService:
         if not any(marker in query for marker in list_markers):
             return None
 
-        lines = ["조건에 맞는 전통주 후보는 아래와 같습니다."]
+        subject = "현대주 후보" if domain == SoolDomain.MODERN else "전통주 후보"
+        lines = [f"조건에 맞는 {subject}는 아래와 같습니다."]
         lines.extend(self._doc_lines(docs[:4], preview_len=170))
         evidence = self.formatter.evidence(docs)
         return AnswerResult(
@@ -26,20 +27,22 @@ class TemplateAnswerService:
             evidence=evidence,
         )
 
-    def fallback_answer(self, docs: list, intent: str) -> AnswerResult:
+    def fallback_answer(self, docs: list, intent: str, domain: str = SoolDomain.TRADITIONAL) -> AnswerResult:
         if not docs:
+            missing = "관련 현대주 정보를 찾지 못했습니다." if domain == SoolDomain.MODERN else "관련 정보를 찾지 못했습니다."
             return AnswerResult(
-                answer="관련 정보를 찾지 못했습니다.",
+                answer=missing,
                 answer_type="no_result",
                 llm_called=False,
                 evidence="검색 근거: 없음",
             )
 
         if intent in [SoolIntent.RECOMMEND, SoolIntent.INGREDIENT_SEARCH]:
-            lines = ["조건에 맞는 전통주 후보는 아래와 같습니다."]
+            subject = "현대주 후보" if domain == SoolDomain.MODERN else "전통주 후보"
+            lines = [f"조건에 맞는 {subject}는 아래와 같습니다."]
             lines.extend(self._doc_lines(docs[:4], preview_len=160))
         else:
-            lines = ["관련성이 높은 정보를 찾았습니다."]
+            lines = ["관련성이 높은 현대주 정보를 찾았습니다." if domain == SoolDomain.MODERN else "관련성이 높은 정보를 찾았습니다."]
             for i, doc in enumerate(docs[:3], 1):
                 metadata = getattr(doc, "metadata", {})
                 title = metadata.get("title", "제목 없음")
