@@ -4,6 +4,7 @@ from fastapi import FastAPI
 
 from app.api.v1.router import api_router
 from app.core.database import close_mongo_connection, connect_to_mongo, db_client
+from app.core.exception_handlers import register_exception_handlers
 from app.core.mongo_bootstrap import bootstrap_mongo_data
 from app.core.redis import close_redis_connection, connect_to_redis, redis_cache
 
@@ -34,6 +35,7 @@ app = FastAPI(
     root_path="/ai",
 )
 
+register_exception_handlers(app)
 app.include_router(api_router, prefix="/api/v1")
 
 

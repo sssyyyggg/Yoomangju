@@ -1,9 +1,10 @@
 """LLM 답변 생성, 토큰 사용량 수집, 연계질문 재작성."""
 
-from openai import OpenAI
+from openai import OpenAI, OpenAIError
 
 from app.ai.sool_pipeline.types import LLMResult, TokenUsage
 from app.core.config import settings
+from app.core.errors import AIServiceError, ErrorCode
 
 
 client = OpenAI(
@@ -40,17 +41,20 @@ def generate_answer(question: str, context: str, intent: str = "UNKNOWN") -> LLM
 {question}
 """.strip()
 
-    response = client.chat.completions.create(
-        model=settings.OPENAI_CHAT_MODEL,
-        messages=[
-            {
-                "role": "system",
-                "content": "You are a helpful assistant specialized in traditional Korean liquor.",
-            },
-            {"role": "user", "content": prompt},
-        ],
-        temperature=settings.OPENAI_TEMPERATURE,
-    )
+    try:
+        response = client.chat.completions.create(
+            model=settings.OPENAI_CHAT_MODEL,
+            messages=[
+                {
+                    "role": "system",
+                    "content": "You are a helpful assistant specialized in traditional Korean liquor.",
+                },
+                {"role": "user", "content": prompt},
+            ],
+            temperature=settings.OPENAI_TEMPERATURE,
+        )
+    except OpenAIError as exc:
+        raise AIServiceError(ErrorCode.UPSTREAM_LLM_ERROR) from exc
 
     return LLMResult(
         answer=response.choices[0].message.content or "",

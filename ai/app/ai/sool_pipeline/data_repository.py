@@ -5,8 +5,10 @@ from datetime import date, datetime
 from typing import Any
 
 from bson import ObjectId
+from pymongo.errors import PyMongoError
 
 from app.core.database import db_client
+from app.core.errors import AIServiceError, ErrorCode
 
 
 @dataclass(frozen=True)
@@ -19,9 +21,12 @@ class PipelineData:
 async def load_pipeline_data() -> PipelineData:
     """Load runtime pipeline data from MongoDB recipe documents."""
     if db_client.db is None:
-        raise RuntimeError("MongoDB is not connected. Pipeline data cannot be loaded.")
+        raise AIServiceError(ErrorCode.MONGO_UNAVAILABLE)
 
-    recipes = await _load_collection_documents("recipe")
+    try:
+        recipes = await _load_collection_documents("recipe")
+    except (PyMongoError, OSError) as exc:
+        raise AIServiceError(ErrorCode.MONGO_UNAVAILABLE) from exc
 
     if not recipes:
         raise RuntimeError("MongoDB recipe collection is empty. Pipeline data cannot be loaded.")

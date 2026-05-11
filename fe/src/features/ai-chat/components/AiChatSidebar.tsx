@@ -7,15 +7,17 @@ import { twMerge } from "tailwind-merge";
 
 type AiChatSidebarProps = {
   rooms: ChatRoom[];
-  activeRoomId: string;
-  onSelectRoom: (roomId: string) => void;
+  activeSessionId: string | null;
+  isLoading: boolean;
+  onSelectRoom: (sessionId: string) => void;
   onCreateRoom: () => void;
   onToggleSidebar: () => void;
 };
 
 function AiChatSidebar({
   rooms,
-  activeRoomId,
+  activeSessionId,
+  isLoading,
   onSelectRoom,
   onCreateRoom,
   onToggleSidebar,
@@ -27,15 +29,15 @@ function AiChatSidebar({
 
   return (
     <aside className="fixed inset-y-0 left-0 z-30 flex h-screen w-[320px] flex-col border-r border-[#e9dfd5] bg-white/94 backdrop-blur-xl">
-      <div className="flex shrink-0 items-center justify-between px-7 pb-6 pt-8">
+      <div className="flex shrink-0 items-center justify-between px-7 pb-6 pt-4">
         <div className="grid size-12 place-items-center rounded-2xl text-um-chocoBrown">
-          <img src={liquorSvg} alt="전통주 아이콘" className="size-7" />
+          <img src={liquorSvg} alt="전통주 아이콘" className="size-6" />
         </div>
 
         <button
           type="button"
           onClick={onToggleSidebar}
-          className="grid size-11 place-items-center rounded-2xl text-um-lilacAsh transition hover:bg-um-rice hover:text-um-chocoBrown"
+          className="grid size-7 place-items-center rounded-2xl text-um-lilacAsh transition hover:bg-um-rice hover:text-um-chocoBrown"
           aria-label="사이드바 닫기"
         >
           <PanelLeftClose className="size-6 stroke-[1.7]" />
@@ -44,17 +46,20 @@ function AiChatSidebar({
 
       <div className="min-h-0 flex-1 overflow-hidden px-4 pb-4">
         <div className="flex h-full min-h-0 flex-col rounded-[28px] bg-white">
-          <div className="shrink-0 px-3 pb-6">
-            <div className="mb-8">
-              <p className="mb-6 title6 text-um-lilacAsh">기능</p>
-              <div className="space-y-3">
+          <div className="shrink-0 px-3 pb-4">
+            <div className="mb-6">
+              <p className="mb-4 title6 text-um-lilacAsh">메뉴</p>
+              <div>
                 <button
                   type="button"
                   onClick={onCreateRoom}
-                  className="flex w-full items-center gap-3 rounded-2xl px-3 py-2 text-left text-um-chocoBrown transition hover:bg-um-rice"
+                  className={twMerge(
+                    "flex w-full items-center gap-3 rounded-2xl px-3 py-2 text-left text-um-chocoBrown transition hover:bg-um-rice",
+                    !activeSessionId && "bg-um-rice"
+                  )}
                 >
                   <MessageCirclePlus className="size-5 stroke-[1.8]" />
-                  <span className="title5">새 채팅</span>
+                  <span className="body2">새 대화</span>
                 </button>
 
                 <button
@@ -63,32 +68,43 @@ function AiChatSidebar({
                   onClick={() => navigate("/")}
                 >
                   <Home className="size-5 stroke-[1.8]" />
-                  <span className="title5">홈으로</span>
+                  <span className="body2">홈으로</span>
                 </button>
               </div>
             </div>
 
-            <p className="mb-4 title6 text-um-lilacAsh">대화 기록</p>
+            <p className="title6 text-um-lilacAsh">최근 대화</p>
           </div>
 
           <div className="min-h-0 flex-1 overflow-y-auto px-3">
-            <div className="space-y-2 pb-4">
+            <div className="pb-4">
+              {isLoading && (
+                <div className="space-y-2 px-2">
+                  <div className="h-10 animate-pulse rounded-3xl bg-um-rice" />
+                  <div className="h-10 animate-pulse rounded-3xl bg-um-rice" />
+                </div>
+              )}
+
+              {!isLoading && rooms.length === 0 && (
+                <p className="px-5 py-3 body3 text-um-lilacAsh">아직 저장된 대화가 없습니다.</p>
+              )}
+
               {rooms.map((room) => {
-                const isActive = room.id === activeRoomId;
+                const isActive = room.sessionId === activeSessionId;
 
                 return (
                   <button
-                    key={room.id}
+                    key={room.sessionId}
                     type="button"
-                    onClick={() => onSelectRoom(room.id)}
+                    onClick={() => onSelectRoom(room.sessionId)}
                     className={twMerge(
-                      "w-full rounded-3xl px-5 py-3 text-left body2 transition",
+                      "w-full rounded-3xl px-5 py-2.5 text-left body2 transition",
                       isActive
                         ? "bg-[#f4e9dd] text-um-txtblack"
                         : "text-um-txtblack hover:bg-um-rice"
                     )}
                   >
-                    <p className="truncate">{room.title}</p>
+                    <p className="truncate">{room.title || "제목 없는 대화"}</p>
                   </button>
                 );
               })}
@@ -98,23 +114,31 @@ function AiChatSidebar({
       </div>
 
       <div className="shrink-0 border-t border-[#e9dfd5] bg-white px-7 py-5">
-        <div className="relative overflow-hidden rounded-[24px]">
-          <div className={twMerge("flex items-center gap-3 transition", !isAuthenticated && "blur-[3px]")}>
+        <div className="relative overflow-hidden rounded-3xl">
+          <div
+            className={twMerge(
+              "flex items-center gap-3 transition",
+              !isAuthenticated && "blur-[3px]"
+            )}
+          >
             <div className="grid size-12 place-items-center rounded-full border border-[#e7ddd0] bg-[radial-gradient(circle_at_30%_30%,#fff,#efe6db)] text-um-lilacAsh">
               <span className="footnote3">{userInitial}</span>
             </div>
 
             <div className="min-w-0 flex-1">
-              <p className="body3 truncate text-um-txtblack">{user?.nickname ?? "로그인 필요"}</p>
+              <p className="body3 truncate text-um-txtblack">
+                {user?.nickname ?? "로그인이 필요합니다"}
+              </p>
               <p className="footnote2 truncate text-um-lilacAsh">
-                {user?.email ?? "회원 로그인 후 AI 챗을 이용할 수 있습니다."}
+                {user?.email ?? "로그인 후 AI 대화를 저장할 수 있습니다."}
               </p>
             </div>
 
             <button
               type="button"
               className="grid size-9 place-items-center rounded-full text-um-lilacAsh transition hover:bg-um-rice hover:text-um-chocoBrown"
-              aria-label="설정"
+              aria-label="마이페이지"
+              onClick={() => navigate("/mypage")}
               disabled={!isAuthenticated}
             >
               <Settings className="size-4 stroke-[1.8]" />
@@ -122,8 +146,10 @@ function AiChatSidebar({
           </div>
 
           {!isAuthenticated ? (
-            <div className="absolute inset-0 flex items-center justify-center rounded-[24px] bg-white/70 px-4 text-center backdrop-blur-[2px]">
-              <p className="body3 text-um-chocoBrown">로그인 해야 AI 챗 활용이 가능합니다.</p>
+            <div className="absolute inset-0 flex items-center justify-center rounded-3xl bg-white/70 px-4 text-center backdrop-blur-[2px]">
+              <p className="body3 text-um-chocoBrown">
+                로그인하면 AI 추천 대화를 이어서 볼 수 있습니다.
+              </p>
             </div>
           ) : null}
         </div>
