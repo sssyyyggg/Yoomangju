@@ -7,12 +7,15 @@ from app.ai.sool_pipeline.types import SoolDomain
 MODERN_KEYWORD = "현대"
 
 
+def has_explicit_modern_keyword(question: str) -> bool:
+    """질문에 현대주 도메인 명시 키워드가 있는지 확인함."""
+    return MODERN_KEYWORD in (question or "")
+
+
 def resolve_domain(question: str, session: SoolChatSession | None = None) -> str:
-    """Route to the modern dataset when the user explicitly says 'modern'."""
-    if MODERN_KEYWORD in (question or ""):
+    """질문의 명시적 도메인 신호만으로 기본 도메인 결정함."""
+    if has_explicit_modern_keyword(question):
         return SoolDomain.MODERN
-    if session and session.current_domain:
-        return session.current_domain
     return SoolDomain.TRADITIONAL
 
 

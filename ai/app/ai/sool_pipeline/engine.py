@@ -1,6 +1,7 @@
 """실서비스와 디버그 API에서 쓰는 전체 파이프라인 실행기."""
 
 import asyncio
+import copy
 import logging
 import time
 from dataclasses import dataclass
@@ -8,7 +9,7 @@ from dataclasses import dataclass
 from app.ai.sool_pipeline.context_resolver import ContextResolver
 from app.ai.sool_pipeline.data_repository import PipelineData, load_pipeline_data, recipe_collection_name
 from app.ai.sool_pipeline.direct_lookup import DirectLookupService
-from app.ai.sool_pipeline.domain_router import resolve_domain, strip_domain_keyword
+from app.ai.sool_pipeline.domain_router import has_explicit_modern_keyword, strip_domain_keyword
 from app.ai.sool_pipeline.index_manager import ensure_indices
 from app.ai.sool_pipeline.intent_router import SoolRouter
 from app.ai.sool_pipeline.llm import generate_answer
@@ -127,6 +128,71 @@ class SoolMasterEngine:
     def get_context_resolver(self, domain: str) -> ContextResolver:
         return self._get_resources(domain).context_resolver
 
+    def resolve_domain(
+        self,
+        question: str,
+        session: SoolChatSession | None = None,
+    ) -> str:
+        """명시적 신호를 우선하고, 진짜 연계 질문일 때만 세션 도메인을 유지함."""
+        if has_explicit_modern_keyword(question):
+            return SoolDomain.MODERN
+
+        entity_domains = self._detect_entity_domains(question)
+        if len(entity_domains) == 1:
+            return next(iter(entity_domains))
+
+        if session and session.current_domain:
+            if session.last_action == "WAITING_FOR_SELECTION":
+                return session.current_domain
+
+            scoped_session = self._scoped_session(session, session.current_domain)
+            context = self.get_context_resolver(session.current_domain).resolve_context(
+                question,
+                scoped_session,
+            )
+            if context.context_type in [ContextType.SELECTION, ContextType.RESULT_LIST]:
+                return session.current_domain
+            if context.context_type == ContextType.RECIPE and context.is_contextual:
+                return session.current_domain
+
+        return SoolDomain.TRADITIONAL
+
+    def _detect_entity_domains(self, question: str) -> set[str]:
+        matched_domains: set[str] = set()
+        for domain, resources in self.resources_by_domain.items():
+            if resources.context_resolver.find_titles_in_question(question):
+                matched_domains.add(domain)
+                continue
+            if resources.context_resolver.find_sources_in_question(question):
+                matched_domains.add(domain)
+        return matched_domains
+
+    def scope_session(self, session: SoolChatSession, domain: str) -> SoolChatSession:
+        """도메인 판정용으로 세션 상태를 현재 도메인 범위로 제한한 복사본 반환함."""
+        return self._scoped_session(session, domain)
+
+    def _scoped_session(self, session: SoolChatSession, domain: str) -> SoolChatSession:
+        """다른 도메인 상태가 현재 질문 판정에 섞이지 않도록 세션을 도메인 범위로 제한함."""
+        scoped = SoolChatSession.from_dict(copy.deepcopy(session.to_dict()))
+
+        if scoped.current_domain != domain:
+            scoped.pending_results = []
+            scoped.current_recipe_id = None
+            scoped.current_title = None
+            scoped.current_source = None
+            scoped.current_intent = None
+            scoped.last_query = None
+            scoped.last_results = []
+            scoped.current_filters = scoped._default_filters()
+            scoped.summary = None
+            return scoped
+
+        scoped.last_results = [
+            item for item in scoped.last_results
+            if item.get("domain") in [None, domain]
+        ]
+        return scoped
+
     def _create_rag_engine(self, domain: str) -> RAGEngine:
         ensure_indices(domain)
         resources = self._get_resources(domain)
@@ -158,7 +224,7 @@ class SoolMasterEngine:
         domain: str | None = None,
     ) -> RouteResult:
         """룰 기반 라우팅만 실행함."""
-        target_domain = domain or resolve_domain(question, session)
+        target_domain = domain or self.resolve_domain(question, session)
         resources = self._get_resources(target_domain)
         return resources.router.route(question, session=session, use_semantic=False)
 
@@ -169,7 +235,7 @@ class SoolMasterEngine:
         domain: str | None = None,
     ) -> RouteResult:
         """시멘틱 라우팅만 실행함."""
-        target_domain = domain or resolve_domain(question, session)
+        target_domain = domain or self.resolve_domain(question, session)
         resources = self._get_resources(target_domain)
         return resources.semantic_router.route(question)
 
@@ -180,7 +246,7 @@ class SoolMasterEngine:
         domain: str | None = None,
     ) -> RouteResult:
         """룰 라우터 후 필요하면 시멘틱 라우터까지 실행함."""
-        target_domain = domain or resolve_domain(question, session)
+        target_domain = domain or self.resolve_domain(question, session)
         resources = self._get_resources(target_domain)
         return resources.router.route(question, session=session, use_semantic=True)
 
@@ -272,24 +338,30 @@ class SoolMasterEngine:
         timings = {}
         total_start = time.perf_counter()
 
-        domain = resolve_domain(question, session)
+        domain = self.resolve_domain(question, session)
         resources = self._get_resources(domain)
-        context = resources.context_resolver.resolve_context(question, session)
+        scoped_session = self._scoped_session(session, domain)
+        context = resources.context_resolver.resolve_context(question, scoped_session)
         log.info("Dataset domain resolved: domain=%s question=%s", domain, question)
         if context.context_type == ContextType.SELECTION:
             recipe, message = resources.direct_lookup.handle_selection(session, question)
             answer = message or self.formatter.direct_recipe(recipe)
             timings["total_ms"] = self._elapsed_ms(total_start)
             if recipe:
-                update_current_from_recipe(session, recipe, SoolIntent.SIMPLE_LOOKUP, question)
-                session.current_domain = domain
+                update_current_from_recipe(
+                    session,
+                    recipe,
+                    SoolIntent.SIMPLE_LOOKUP,
+                    question,
+                    domain=domain,
+                )
             session.update(question, answer)
             return PipelineResult(question, answer, RouteResult(SoolIntent.SIMPLE_LOOKUP, 1.0), False, "direct_lookup", timings=timings)
 
         routing_question = context.route_question or question
 
         t0 = time.perf_counter()
-        route = self.route(routing_question, session=session, domain=domain)
+        route = self.route(routing_question, session=scoped_session, domain=domain)
         route = resources.context_resolver.adjust_context_route(question, route, context)
         route = resources.context_resolver.merge_context_matches(route, context)
         timings["route_ms"] = self._elapsed_ms(t0)
@@ -326,8 +398,7 @@ class SoolMasterEngine:
             if recipe:
                 answer = self.formatter.direct_recipe(recipe)
                 timings["total_ms"] = self._elapsed_ms(total_start)
-                update_current_from_recipe(session, recipe, route.intent, question)
-                session.current_domain = domain
+                update_current_from_recipe(session, recipe, route.intent, question, domain=domain)
                 session.update(question, answer)
                 return PipelineResult(question, answer, route, False, "direct_lookup", timings=timings)
 
@@ -354,9 +425,9 @@ class SoolMasterEngine:
             final_answer = f"{final_answer}\n\n---\n응답 방식: {answer_result.answer_type}\n{answer_result.evidence}"
         final_answer = f"{final_answer}\n\n---\n질문 분류: {route.intent} (confidence={route.confidence:.2f})"
 
-        update_current_from_context(session, context, route.intent, refined_query)
-        update_current_from_docs(session, docs, route.intent, refined_query)
-        update_last_results_from_docs(session, docs, route.intent, refined_query)
+        update_current_from_context(session, context, route.intent, refined_query, domain=domain)
+        update_current_from_docs(session, docs, route.intent, refined_query, domain=domain)
+        update_last_results_from_docs(session, docs, route.intent, refined_query, domain=domain)
         session.current_domain = domain
         session.update(question, final_answer)
         rag_engine = self._get_rag_engine(domain)

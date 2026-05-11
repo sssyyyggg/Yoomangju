@@ -72,11 +72,19 @@ class SoolChatSession:
         if query:
             self.last_query = query
 
-    def update_last_results(self, results: list[dict], intent: str | None, query: str | None):
+    def update_last_results(
+        self,
+        results: list[dict],
+        intent: str | None,
+        query: str | None,
+        domain: str | None = None,
+    ):
         """직전 추천/검색 결과 목록 저장함."""
         self.last_results = results
         if intent:
             self.current_intent = intent
+        if domain:
+            self.current_domain = domain
         if query:
             self.last_query = query
 

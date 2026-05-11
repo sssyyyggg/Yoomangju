@@ -10,7 +10,6 @@ from bson import ObjectId
 from fastapi import APIRouter, Query
 
 from app.ai.sool_pipeline.engine import get_engine_async
-from app.ai.sool_pipeline.domain_router import resolve_domain
 from app.ai.sool_pipeline.session import SoolChatSession
 from app.ai.sool_pipeline.types import RouteResult, SoolIntent
 from app.core.config import AI_DIR, resolve_ai_path
@@ -79,8 +78,9 @@ async def _run_full_pipeline(
     preview_session = SoolChatSession.from_dict(_clone_dict(session_before))
 
     engine = await get_engine_async()
-    domain = resolve_domain(request.question, preview_session)
+    domain = engine.resolve_domain(request.question, preview_session)
     context_resolver = engine.get_context_resolver(domain)
+    preview_session = engine.scope_session(preview_session, domain)
 
     t1 = time.perf_counter()
     context = context_resolver.resolve_context(request.question, preview_session)
