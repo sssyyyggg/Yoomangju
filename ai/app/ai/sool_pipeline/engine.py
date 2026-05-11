@@ -116,7 +116,7 @@ class SoolMasterEngine:
                 semantic_router=semantic_router,
             ),
             direct_lookup=DirectLookupService(raw_data),
-            context_resolver=ContextResolver(raw_data, recipe_titles, sources),
+            context_resolver=ContextResolver(raw_data, recipe_titles, sources, domain=domain),
             ids_by_title=ids_by_title,
             ids_by_source=ids_by_source,
             semantic_router=semantic_router,

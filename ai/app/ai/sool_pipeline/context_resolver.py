@@ -3,14 +3,21 @@ import re
 from collections.abc import Callable
 
 from app.ai.sool_pipeline.session import SoolChatSession
-from app.ai.sool_pipeline.types import ContextResolution, ContextType, RouteResult, SoolIntent
+from app.ai.sool_pipeline.types import ContextResolution, ContextType, RouteResult, SoolDomain, SoolIntent
 
 
 class ContextResolver:
-    def __init__(self, recipes: list[dict], recipe_titles: list[str], sources: list[str]):
+    def __init__(
+        self,
+        recipes: list[dict],
+        recipe_titles: list[str],
+        sources: list[str],
+        domain: str = SoolDomain.TRADITIONAL,
+    ):
         self.recipes = recipes
         self.recipe_titles = recipe_titles
         self.sources = sources
+        self.domain = domain
         
         #타이틀 캐싱
         self._clean_titles = {
@@ -274,8 +281,15 @@ class ContextResolver:
         if has_marker:
             return True
 
+        if self._looks_like_new_search_question(q):
+            return False
+
         # 마커가 없는데 새로운 검색 키워드(부정어 포함)가 있는 경우는 연계 제외
         if any(m in q for m in ["추천", "알려줘", "안들", "안 들", "빼고", "제외", "넣지", "없는"]):
+            return False
+
+        # 현대주는 짧은 질문 휴리스틱을 끄고, 전통주만 기존 보수 규칙 유지
+        if self.domain == SoolDomain.MODERN:
             return False
 
         #너무 짧은 질문은 마커가 없어도 연계로 추측
@@ -296,6 +310,54 @@ class ContextResolver:
         q = question.strip()
         markers = ["이 중", "그 중", "목록", "결과", "추천한", "위에", "앞에서", "방금"]
         return any(marker in q for marker in markers)
+
+    def _looks_like_new_search_question(self, question: str) -> bool:
+        """연계보다 새 검색으로 봐야 하는 탐색형/조건형 질문 패턴을 판단함."""
+        q = question.strip()
+        common_markers = [
+            "추천",
+            "알려줘",
+            "찾아줘",
+            "뭐 있어",
+            "리스트",
+            "목록",
+            "빼고",
+            "제외",
+            "없는",
+            "안 들",
+            "안들",
+            "넣지",
+            "들어간",
+            "들어가는",
+            "어울리는",
+            "잘 맞는",
+            "같이 마시기 좋은",
+            "먹기 좋은",
+            "마시기 좋은",
+            "페어링",
+        ]
+        if any(marker in q for marker in common_markers):
+            return True
+
+        if self.domain != SoolDomain.MODERN:
+            return False
+
+        modern_markers = [
+            "도수 낮",
+            "도수 높",
+            "도수 이하",
+            "도수 이상",
+            "초보",
+            "선물",
+            "가벼운",
+            "달달",
+            "상큼",
+            "깔끔",
+            "과일 향",
+            "탄산",
+            "안주",
+        ]
+        return any(marker in q for marker in modern_markers)
 
     @staticmethod
     def _with_current_recipe_context(question: str, session: SoolChatSession) -> str:
