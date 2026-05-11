@@ -1,5 +1,6 @@
 pipeline {
     agent any
+    def notify = null
 
     environment {
         REGISTRY = 'jylee102'
@@ -29,7 +30,10 @@ pipeline {
                         returnStdout: true
                     ).trim()
 
-                    env.MR_NUMBER = env.CHANGE_ID ?: "unknown"
+                    env.MR_NUMBER = sh(
+                        script: "git log -1 --pretty=%s | grep -oE '#[0-9]+' | tr -d '#' || echo 'unknown'",
+                        returnStdout: true
+                    ).trim()
 
                     env.TAG = "${env.BUILD_NUMBER}-${env.GIT_COMMIT_SHORT}"
                 }
@@ -47,6 +51,15 @@ pipeline {
         stage('Build & Push Images') {
             steps {
                 script {
+                    notify = { msg ->
+                        withCredentials([string(credentialsId: 'mattermost-webhook', variable: 'MM_WEBHOOK')]) {
+                            sh """
+                            curl -X POST -H 'Content-Type: application/json' \
+                            -d '{"text": "${msg.replace("\n", "\\n")}"}' \
+                            ${MM_WEBHOOK}
+                            """
+                        }
+                    }
 
                     try {
                         docker.withRegistry('', REGISTRY_CREDENTIALS) {
@@ -71,7 +84,7 @@ pipeline {
                             ai.push("${TAG}")
                         }
                     } catch (e) {
-                        notifyMattermost("❌ Build 실패\n```" + e.toString() + "```")
+                        notify("❌ Build 실패\n```" + e.toString() + "```")
                         error("Build failed")
                     }
                 }
@@ -81,21 +94,18 @@ pipeline {
         stage('Deploy to EC2') {
             steps {
                 script {
-                    def tag = env.TAG
-
-
                     sshagent(['ec2-ssh-key']) {
-                        sh '''
+                        sh """
                         scp -o StrictHostKeyChecking=no .env ubuntu@3.34.131.12:~/S14P31S102/.env
 
-                        ssh -o StrictHostKeyChecking=no ubuntu@3.34.131.12 "
+                        ssh -o StrictHostKeyChecking=no ubuntu@3.34.131.12 '
                             cd ~/S14P31S102 &&
-                            TAG=${tag} docker compose -f docker-compose.yaml --profile prod pull &&
-                            TAG=${tag} docker compose -f docker-compose.yaml --profile prod up -d --force-recreate --remove-orphans &&
+                            TAG=${env.TAG} docker compose -f docker-compose.yaml --profile prod pull &&
+                            TAG=${env.TAG} docker compose -f docker-compose.yaml --profile prod up -d --force-recreate --remove-orphans &&
 
                             docker image prune -f
-                        "
-                        '''
+                        '
+                        """
                     }
                 }
             }
@@ -126,31 +136,23 @@ pipeline {
 
         stage('Health Check') {
             steps {
-                try {
-                    sshagent(['ec2-ssh-key']) {
-                        sh '''
-                        ssh -o StrictHostKeyChecking=no ubuntu@3.34.131.12 "
-                            sleep 40 &&
-                            curl -k -f https://yoomangju.kr/api/health &&
-                            curl -k -f https://yoomangju.kr/ai/health
-                        "
-                        '''
+                script {
+                    try {
+                        sshagent(['ec2-ssh-key']) {
+                            sh '''
+                            ssh -o StrictHostKeyChecking=no ubuntu@3.34.131.12 "
+                                sleep 40 &&
+                                curl -k -f https://yoomangju.kr/api/health &&
+                                curl -k -f https://yoomangju.kr/ai/health
+                            "
+                            '''
+                        }
+                    } catch (e) {
+                        notify("🔴 HealthCheck 실패\n```" + e.toString() + "```")
+                        error("Health check failed")
                     }
-                } catch (e) {
-                    notifyMattermost("🔴 HealthCheck 실패\n```" + e.toString() + "```")
-                    error("Health check failed")
                 }
             }
-        }
-    }
-
-    def notifyMattermost(msg) {
-        withCredentials([string(credentialsId: 'mattermost-webhook', variable: 'MM_WEBHOOK')]) {
-            sh """
-            curl -X POST -H 'Content-Type: application/json' \
-            -d '{"text": "${msg.replace("\n", "\\n")}"}' \
-            ${MM_WEBHOOK}
-            """
         }
     }
 
