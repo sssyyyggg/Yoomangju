@@ -1,12 +1,12 @@
 """실서비스와 디버그 API에서 쓰는 전체 파이프라인 실행기."""
 
 import asyncio
-import json
 import logging
 import time
+from dataclasses import dataclass
 
 from app.ai.sool_pipeline.context_resolver import ContextResolver
-from app.ai.sool_pipeline.data_repository import PipelineData, load_pipeline_data
+from app.ai.sool_pipeline.data_repository import PipelineData, load_pipeline_data, recipe_collection_name
 from app.ai.sool_pipeline.direct_lookup import DirectLookupService
 from app.ai.sool_pipeline.domain_router import resolve_domain, strip_domain_keyword
 from app.ai.sool_pipeline.index_manager import ensure_indices
@@ -40,123 +40,149 @@ from app.core.config import settings
 log = logging.getLogger("uvicorn.error")
 
 
+@dataclass
+class DomainResources:
+    pipeline_data: PipelineData
+    raw_data: list[dict]
+    recipe_titles: list[str]
+    sources: list[str]
+    router: SoolRouter
+    direct_lookup: DirectLookupService
+    context_resolver: ContextResolver
+    ids_by_title: dict[str, set[str]]
+    ids_by_source: dict[str, set[str]]
+    rag_engine: RAGEngine | None = None
+
+
 class SoolMasterEngine:
     """질문 라우팅, 검색, 답변 생성을 순서대로 실행함."""
 
-    def __init__(self, pipeline_data: PipelineData, load_semantic: bool = False, load_rag: bool = False):
+    def __init__(
+        self,
+        traditional_pipeline_data: PipelineData,
+        modern_pipeline_data: PipelineData,
+        load_semantic: bool = False,
+        load_rag: bool = False,
+    ):
         """원본 데이터와 파이프라인 구성요소 초기화함."""
-        self.pipeline_data = pipeline_data
-        self.raw_data = pipeline_data.recipes
-        self.recipe_map = {
-            item.get("recipe_id"): item
-            for item in self.raw_data
-            if item.get("recipe_id")
-        }
-
-        self.recipe_titles = sorted({
-            item.get("title", "")
-            for item in self.raw_data
-            if item.get("title")
-        })
-        self.sources = pipeline_data.sources or sorted({
-            item.get("source") or item.get("book_name")
-            for item in self.raw_data
-            if item.get("source") or item.get("book_name")
-        })
-
         self.semantic_router = SemanticRouter() if load_semantic else None
-        self.router = SoolRouter(
-            recipe_titles=self.recipe_titles,
-            sources=self.sources,
-            semantic_router=self.semantic_router,
-        )
-        self.direct_lookup = DirectLookupService(self.raw_data)
-        self.rag_engine = self._create_rag_engine() if load_rag else None
-        self.modern_raw_data: list[dict] | None = None
-        self.modern_rag_engine: RAGEngine | None = None
-        self.context_resolver = ContextResolver(self.raw_data, self.recipe_titles, self.sources)
         self.formatter = ResponseFormatter()
         self.template_service = TemplateAnswerService(self.formatter)
 
-        # title/source → recipe_id 역인덱스. retrieve() 시 O(n) raw_data 순회 제거용.
-        self._ids_by_title: dict[str, set[str]] = {}
-        self._ids_by_source: dict[str, set[str]] = {}
-        for item in self.raw_data:
-            r_id = item.get("recipe_id")
-            if not r_id:
+        self.resources_by_domain = {
+            SoolDomain.TRADITIONAL: self._build_resources(traditional_pipeline_data),
+            SoolDomain.MODERN: self._build_resources(modern_pipeline_data),
+        }
+        if load_rag:
+            for domain in self.resources_by_domain:
+                self.resources_by_domain[domain].rag_engine = self._create_rag_engine(domain)
+
+    def _build_resources(self, pipeline_data: PipelineData) -> DomainResources:
+        raw_data = pipeline_data.recipes
+        recipe_titles = sorted({
+            item.get("title", "")
+            for item in raw_data
+            if item.get("title")
+        })
+        sources = pipeline_data.sources or sorted({
+            item.get("source") or item.get("book_name")
+            for item in raw_data
+            if item.get("source") or item.get("book_name")
+        })
+        ids_by_title: dict[str, set[str]] = {}
+        ids_by_source: dict[str, set[str]] = {}
+        for item in raw_data:
+            recipe_id = item.get("recipe_id")
+            if not recipe_id:
                 continue
             title = item.get("title")
             source = item.get("source") or item.get("book_name")
             if title:
-                self._ids_by_title.setdefault(title, set()).add(r_id)
+                ids_by_title.setdefault(title, set()).add(recipe_id)
             if source:
-                self._ids_by_source.setdefault(source, set()).add(r_id)
+                ids_by_source.setdefault(source, set()).add(recipe_id)
 
-    def _create_rag_engine(self) -> RAGEngine:
-        ensure_indices(SoolDomain.TRADITIONAL)
+        return DomainResources(
+            pipeline_data=pipeline_data,
+            raw_data=raw_data,
+            recipe_titles=recipe_titles,
+            sources=sources,
+            router=SoolRouter(
+                recipe_titles=recipe_titles,
+                sources=sources,
+                semantic_router=self.semantic_router,
+            ),
+            direct_lookup=DirectLookupService(raw_data),
+            context_resolver=ContextResolver(raw_data, recipe_titles, sources),
+            ids_by_title=ids_by_title,
+            ids_by_source=ids_by_source,
+        )
+
+    def _get_resources(self, domain: str) -> DomainResources:
+        return self.resources_by_domain.get(domain, self.resources_by_domain[SoolDomain.TRADITIONAL])
+
+    def _create_rag_engine(self, domain: str) -> RAGEngine:
+        ensure_indices(domain)
+        resources = self._get_resources(domain)
+        if domain == SoolDomain.MODERN:
+            return RAGEngine(
+                recipes=resources.raw_data,
+                ingredients=resources.pipeline_data.ingredients,
+                faiss_index_dir=settings.modern_faiss_index_dir,
+                faiss_index_name=settings.modern_faiss_index_name,
+                bm25_pkl_path=settings.modern_bm25_pkl_path,
+                domain=SoolDomain.MODERN,
+            )
         return RAGEngine(
-            recipes=self.raw_data,
-            ingredients=self.pipeline_data.ingredients,
+            recipes=resources.raw_data,
+            ingredients=resources.pipeline_data.ingredients,
             domain=SoolDomain.TRADITIONAL,
         )
 
-    def _load_modern_data(self) -> list[dict]:
-        if self.modern_raw_data is not None:
-            return self.modern_raw_data
-        with open(settings.modern_dataset_path, "r", encoding="utf-8") as f:
-            data = json.load(f)
-        if not isinstance(data, list):
-            raise ValueError(f"Modern dataset must be a list: {settings.modern_dataset_path}")
-        self.modern_raw_data = data
-        return self.modern_raw_data
-
-    def _create_modern_rag_engine(self) -> RAGEngine:
-        ensure_indices(SoolDomain.MODERN)
-        recipes = self._load_modern_data()
-        return RAGEngine(
-            recipes=recipes,
-            ingredients=self._modern_ingredients(recipes),
-            faiss_index_dir=settings.modern_faiss_index_dir,
-            faiss_index_name=settings.modern_faiss_index_name,
-            bm25_pkl_path=settings.modern_bm25_pkl_path,
-            domain=SoolDomain.MODERN,
-        )
-
     def _get_rag_engine(self, domain: str) -> RAGEngine:
-        if domain == SoolDomain.MODERN:
-            if not self.modern_rag_engine:
-                self.modern_rag_engine = self._create_modern_rag_engine()
-            return self.modern_rag_engine
-        if not self.rag_engine:
-            self.rag_engine = self._create_rag_engine()
-        return self.rag_engine
+        resources = self._get_resources(domain)
+        if not resources.rag_engine:
+            resources.rag_engine = self._create_rag_engine(domain)
+        return resources.rag_engine
 
-    @staticmethod
-    def _modern_ingredients(recipes: list[dict]) -> list[str]:
-        values: set[str] = set()
-        for item in recipes:
-            for ingredient in item.get("search_meta", {}).get("ingredients_flat", []):
-                if ingredient:
-                    values.add(ingredient)
-        return sorted(values, key=len, reverse=True)
-
-    def rule_route(self, question: str, session: SoolChatSession | None = None) -> RouteResult:
+    def rule_route(
+        self,
+        question: str,
+        session: SoolChatSession | None = None,
+        domain: str | None = None,
+    ) -> RouteResult:
         """룰 기반 라우팅만 실행함."""
-        return self.router.route(question, session=session, use_semantic=False)
+        target_domain = domain or resolve_domain(question, session)
+        resources = self._get_resources(target_domain)
+        return resources.router.route(question, session=session, use_semantic=False)
 
-    def semantic_route(self, question: str) -> RouteResult:
+    def semantic_route(
+        self,
+        question: str,
+        session: SoolChatSession | None = None,
+        domain: str | None = None,
+    ) -> RouteResult:
         """시멘틱 라우팅만 실행함."""
         if not self.semantic_router:
             self.semantic_router = SemanticRouter()
-            self.router.semantic_router = self.semantic_router
+            for resources in self.resources_by_domain.values():
+                resources.router.semantic_router = self.semantic_router
         return self.semantic_router.route(question)
 
-    def route(self, question: str, session: SoolChatSession | None = None) -> RouteResult:
+    def route(
+        self,
+        question: str,
+        session: SoolChatSession | None = None,
+        domain: str | None = None,
+    ) -> RouteResult:
         """룰 라우터 후 필요하면 시멘틱 라우터까지 실행함."""
         if not self.semantic_router:
             self.semantic_router = SemanticRouter()
-            self.router.semantic_router = self.semantic_router
-        return self.router.route(question, session=session, use_semantic=True)
+            for resources in self.resources_by_domain.values():
+                resources.router.semantic_router = self.semantic_router
+        target_domain = domain or resolve_domain(question, session)
+        resources = self._get_resources(target_domain)
+        return resources.router.route(question, session=session, use_semantic=True)
 
     def retrieve(
         self,
@@ -168,30 +194,31 @@ class SoolMasterEngine:
     ) -> tuple[str, list]:
         """질문을 검색용 query로 정리하고 RAG 검색 실행함."""
         rag_engine = self._get_rag_engine(domain)
+        resources = self._get_resources(domain)
         intent = route.intent if route else SoolIntent.UNKNOWN
 
         target_recipe_ids = set()
-        if domain == SoolDomain.TRADITIONAL and context and context.target_recipe_id:
+        if context and context.target_recipe_id:
             target_recipe_ids.add(context.target_recipe_id)
 
-        found_titles = route.found_titles if route and domain == SoolDomain.TRADITIONAL else None
-        found_sources = route.found_sources if route and domain == SoolDomain.TRADITIONAL else None
+        found_titles = route.found_titles if route else None
+        found_sources = route.found_sources if route else None
 
         # 역인덱스 O(1) 조회로 title/source → recipe_id 매핑
         if found_titles and found_sources:
             title_ids = set()
             for t in found_titles:
-                title_ids |= self._ids_by_title.get(t, set())
+                title_ids |= resources.ids_by_title.get(t, set())
             source_ids = set()
             for s in found_sources:
-                source_ids |= self._ids_by_source.get(s, set())
+                source_ids |= resources.ids_by_source.get(s, set())
             target_recipe_ids |= title_ids & source_ids
         elif found_titles:
             for t in found_titles:
-                target_recipe_ids |= self._ids_by_title.get(t, set())
+                target_recipe_ids |= resources.ids_by_title.get(t, set())
         elif found_sources:
             for s in found_sources:
-                target_recipe_ids |= self._ids_by_source.get(s, set())
+                target_recipe_ids |= resources.ids_by_source.get(s, set())
 
         # 아무 조건도 없었다면 None, 조건이 있었는데 매칭 없다면 빈 리스트
         target_ids_list = list(target_recipe_ids) if (target_recipe_ids or found_titles or found_sources or (context and context.target_recipe_id)) else None
@@ -245,24 +272,26 @@ class SoolMasterEngine:
         timings = {}
         total_start = time.perf_counter()
 
-        context = self.context_resolver.resolve_context(question, session)
         domain = resolve_domain(question, session)
+        resources = self._get_resources(domain)
+        context = resources.context_resolver.resolve_context(question, session)
         log.info("Dataset domain resolved: domain=%s question=%s", domain, question)
         if context.context_type == ContextType.SELECTION:
-            recipe, message = self.direct_lookup.handle_selection(session, question)
+            recipe, message = resources.direct_lookup.handle_selection(session, question)
             answer = message or self.formatter.direct_recipe(recipe)
             timings["total_ms"] = self._elapsed_ms(total_start)
             if recipe:
                 update_current_from_recipe(session, recipe, SoolIntent.SIMPLE_LOOKUP, question)
+                session.current_domain = domain
             session.update(question, answer)
             return PipelineResult(question, answer, RouteResult(SoolIntent.SIMPLE_LOOKUP, 1.0), False, "direct_lookup", timings=timings)
 
         routing_question = context.route_question or question
 
         t0 = time.perf_counter()
-        route = self.route(routing_question, session=session)
-        route = self.context_resolver.adjust_context_route(question, route, context)
-        route = self.context_resolver.merge_context_matches(route, context)
+        route = self.route(routing_question, session=session, domain=domain)
+        route = resources.context_resolver.adjust_context_route(question, route, context)
+        route = resources.context_resolver.merge_context_matches(route, context)
         timings["route_ms"] = self._elapsed_ms(t0)
 
         if route.intent == SoolIntent.GREETING:
@@ -283,20 +312,22 @@ class SoolMasterEngine:
             session.update(question, answer)
             return PipelineResult(question, answer, route, False, "out_of_domain", timings=timings)
 
-        if route.intent == SoolIntent.SIMPLE_LOOKUP and domain != SoolDomain.MODERN:
-            recipe, message = self.direct_lookup.lookup(
+        if route.intent == SoolIntent.SIMPLE_LOOKUP:
+            recipe, message = resources.direct_lookup.lookup(
                 session=session,
                 title=route.target_title,
                 source=route.found_sources,
             )
             if message:
                 timings["total_ms"] = self._elapsed_ms(total_start)
+                session.current_domain = domain
                 session.update(question, message)
                 return PipelineResult(question, message, route, False, "selection_required", timings=timings)
             if recipe:
                 answer = self.formatter.direct_recipe(recipe)
                 timings["total_ms"] = self._elapsed_ms(total_start)
-                self._update_current_from_recipe(session, recipe, route.intent, question)
+                update_current_from_recipe(session, recipe, route.intent, question)
+                session.current_domain = domain
                 session.update(question, answer)
                 return PipelineResult(question, answer, route, False, "direct_lookup", timings=timings)
 
@@ -304,7 +335,7 @@ class SoolMasterEngine:
 
         t1 = time.perf_counter()
         refined_query, docs = self.retrieve(search_question, route, session=None, context=context, domain=domain)
-        refined_query, docs = self.context_resolver.realign_context_docs(
+        refined_query, docs = resources.context_resolver.realign_context_docs(
             refined_query=refined_query,
             docs=docs,
             route=route,
@@ -333,6 +364,7 @@ class SoolMasterEngine:
             "refined_query": refined_query,
             "is_followup": context.is_contextual,
             "domain": domain,
+            "collection": recipe_collection_name(domain),
             "rag_used": True,
             "selected_index": settings.modern_faiss_index_name if domain == SoolDomain.MODERN else "index",
             "context_type": context.context_type,
@@ -381,8 +413,9 @@ async def get_engine_async() -> SoolMasterEngine:
 
     async with _engine_lock:
         if _engine is None:
-            pipeline_data = await load_pipeline_data()
-            _engine = SoolMasterEngine(pipeline_data)
+            traditional_pipeline_data = await load_pipeline_data(SoolDomain.TRADITIONAL)
+            modern_pipeline_data = await load_pipeline_data(SoolDomain.MODERN)
+            _engine = SoolMasterEngine(traditional_pipeline_data, modern_pipeline_data)
     return _engine
 
 
@@ -391,6 +424,6 @@ def reset_rag_engine_cache(domain: str | None = None) -> None:
     if _engine is None:
         return
     if domain in (None, SoolDomain.TRADITIONAL):
-        _engine.rag_engine = None
+        _engine.resources_by_domain[SoolDomain.TRADITIONAL].rag_engine = None
     if domain in (None, SoolDomain.MODERN):
-        _engine.modern_rag_engine = None
+        _engine.resources_by_domain[SoolDomain.MODERN].rag_engine = None
