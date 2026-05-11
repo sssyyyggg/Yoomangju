@@ -190,64 +190,91 @@ public class ChatbotService {
     private String aiServerUrl;
 
     // Map 타입 통신을 버리고, 객체(DTO) 기반의 안전한 통신으로 변경
+    // ... 상단 코드 생략 ...
+
     private FastApiChatResponseDto callFastApi(String sessionId, String question) {
         FastApiChatRequestDto requestDto = new FastApiChatRequestDto(sessionId, question);
+        var responseType = new ParameterizedTypeReference<FastApiApiResponse<FastApiChatResponseDto>>() {};
 
-        try {
-            // FastAPI의 공통 규격인 FastApiApiResponse 타입으로 먼저 받습니다.
-            // 성공 시 data 안에 FastApiChatResponseDto 가 들어있게 됩니다.
-            var responseType = new ParameterizedTypeReference<FastApiApiResponse<FastApiChatResponseDto>>() {};
+        int maxRetries = 3; // 최대 재시도 횟수
 
-            ResponseEntity<FastApiApiResponse<FastApiChatResponseDto>> responseEntity =
-                    restTemplate.exchange(
-                            aiServerUrl + "/api/v1/chat",
-                            HttpMethod.POST,
-                            new HttpEntity<>(requestDto),
-                            responseType
-                    );
-
-            FastApiApiResponse<FastApiChatResponseDto> body = responseEntity.getBody();
-
-            // [추가된 디버깅 로그] FastAPI가 도대체 뭐라고 보냈는지 텍스트로 찍어봅니다.
-            log.info("FastAPI에서 넘어온 원본 응답: {}", body);
-
-            // 성공/실패 여부를 body.success()로 아주 우아하게 판별!
-            if (body != null && body.success() && body.data() != null) {
-                return body.data(); // 성공했으니 데이터만 쏙 빼서 리턴
-            } else {
-                // success가 true인데 data가 없는 기현상 대응
-                return new FastApiChatResponseDto("AI 서버 응답 형식이 올바르지 않습니다.", null);
-            }
-
-        } catch (HttpStatusCodeException e) {
-            // 2. FastAPI에서 4xx, 5xx 에러 코드를 던졌을 때 (409, 503 등)
-            log.warn("FastAPI HTTP 에러 발생 - 상태코드: {}, 상태값: {}", e.getStatusCode(), e.getStatusText());
-
-            String errorBodyString = e.getResponseBodyAsString();
+        for (int attempt = 1; attempt <= maxRetries; attempt++) {
             try {
-                // 에러 바디를 FastApiApiResponse 구조로 역직렬화
-                FastApiApiResponse<?> errorResponse = objectMapper.readValue(errorBodyString, FastApiApiResponse.class);
+                ResponseEntity<FastApiApiResponse<FastApiChatResponseDto>> responseEntity =
+                        restTemplate.exchange(
+                                aiServerUrl + "/api/v1/chat",
+                                HttpMethod.POST,
+                                new HttpEntity<>(requestDto),
+                                responseType
+                        );
 
-                if (errorResponse != null && errorResponse.error() != null) {
-                    var errorDetail = errorResponse.error();
+                FastApiApiResponse<FastApiChatResponseDto> body = responseEntity.getBody();
 
-                    // 로그에 상세 정보 기록 (디버깅용)
-                    log.error("[AI 에러 상세] 코드: {}, 재시도 가능여부: {}, 메시지: {}",
-                            errorDetail.code(), errorDetail.retryable(), errorDetail.message());
-
-                    // 사용자에게는 명인이 안내하는 것처럼 부드럽게 메시지 전달
-                    return new FastApiChatResponseDto("AI 서버 안내: " + errorDetail.message(), null);
+                if (body != null && body.success() && body.data() != null) {
+                    return body.data(); // 성공하면 즉시 리턴하고 루프 탈출!
+                } else {
+                    throw new CustomException(ErrorCode.AI_INTERNAL_ERROR);
                 }
-            } catch (JsonProcessingException parseException) {
-                log.error("에러 바디 파싱 실패: {}", errorBodyString);
+
+            } catch (HttpStatusCodeException e) {
+                String errorBodyString = e.getResponseBodyAsString();
+                try {
+                    FastApiApiResponse<?> errorResponse = objectMapper.readValue(errorBodyString, FastApiApiResponse.class);
+
+                    if (errorResponse != null && errorResponse.error() != null) {
+                        var errorDetail = errorResponse.error();
+                        String aiErrorCode = errorDetail.code();
+
+                        log.error("[AI 에러 발생] 시도 횟수: {}/{}, 코드: {}, 메시지: {}",
+                                attempt, maxRetries, aiErrorCode, errorDetail.message());
+
+                        // 🌟 핵심 로직: retryable이 true이고, 아직 최대 시도 횟수가 남았다면 재시도!
+                        if (errorDetail.retryable() && attempt < maxRetries) {
+                            log.info("⏳ 1초 후 AI 서버에 요청을 재시도합니다...");
+                            try {
+                                Thread.sleep(1000); // 1초 대기 (백오프)
+                            } catch (InterruptedException ie) {
+                                Thread.currentThread().interrupt();
+                            }
+                            continue; // 🔄 다음 루프로 넘어가서 통신을 다시 시도함
+                        }
+
+                        // 재시도가 불가능(false)하거나, 최대 횟수를 다 썼다면 예외를 던짐
+                        switch (aiErrorCode) {
+                            case "SESSION_LOCKED": throw new CustomException(ErrorCode.AI_SESSION_LOCKED);
+                            case "REDIS_UNAVAILABLE": throw new CustomException(ErrorCode.AI_REDIS_UNAVAILABLE);
+                            case "MONGO_UNAVAILABLE": throw new CustomException(ErrorCode.AI_MONGO_UNAVAILABLE);
+                            case "UPSTREAM_LLM_ERROR": throw new CustomException(ErrorCode.AI_UPSTREAM_LLM_ERROR);
+                            case "INVALID_SESSION_PAYLOAD": throw new CustomException(ErrorCode.AI_INVALID_SESSION_PAYLOAD);
+                            case "VALIDATION_ERROR": throw new CustomException(ErrorCode.AI_VALIDATION_ERROR);
+                            default: throw new CustomException(ErrorCode.AI_INTERNAL_ERROR);
+                        }
+                    }
+                } catch (JsonProcessingException parseException) {
+                    log.error("에러 바디 JSON 파싱 실패: {}", errorBodyString);
+                }
+
+                // 파싱 실패 또는 알 수 없는 에러인데 횟수가 끝났다면
+                if (attempt == maxRetries) {
+                    throw new CustomException(ErrorCode.AI_INTERNAL_ERROR);
+                }
+
+            } catch (Exception e) {
+                log.error("AI 서버 연결 실패 또는 타임아웃 (시도 {}/{}): ", attempt, maxRetries, e);
+                // 네트워크 문제 등은 재시도해볼 가치가 있으므로 시도 횟수가 남았다면 대기 후 재시도
+                if (attempt < maxRetries) {
+                    try {
+                        Thread.sleep(1500); // 네트워크 문제는 조금 더 길게(1.5초) 대기
+                    } catch (InterruptedException ie) {
+                        Thread.currentThread().interrupt();
+                    }
+                    continue;
+                }
+                throw new CustomException(ErrorCode.AI_SERVER_TIMEOUT);
             }
-
-            return new FastApiChatResponseDto("AI 서버 내부 오류로 답변을 드릴 수 없습니다.", null);
-
-        } catch (Exception e) {
-            // 3. 아예 서버가 죽었거나 타임아웃이 난 경우
-            log.error("AI 서버 연결 실패: ", e);
-            return new FastApiChatResponseDto("현재 AI 서버와 통신이 원활하지 않습니다. 잠시 후 다시 시도해 주세요.", null);
         }
+
+        // 문법상 도달할 일은 없지만 컴파일 에러 방지용
+        throw new CustomException(ErrorCode.AI_INTERNAL_ERROR);
     }
 }
