@@ -87,38 +87,18 @@ const SourceSearchDropdown: React.FC<SourceSearchDropdownProps> = ({
   };
 
   return (
-    <div
-      ref={containerRef}
-      style={{ position: 'relative', display: 'inline-block' }}
-    >
+    <div ref={containerRef} className="relative inline-block">
       {/* 트리거 버튼 */}
       <button
         type="button"
         onClick={handleToggle}
         aria-expanded={isOpen}
         aria-haspopup="listbox"
+        className={`flex items-center gap-[6px] py-[6px] px-[14px] rounded-full text-[13px] cursor-pointer transition-all duration-[180ms] ease-in-out whitespace-nowrap font-inherit ${isSelected ? 'border-[#C4956A] text-white font-bold shadow-[0_2px_8px_rgba(196,149,106,0.35)]' : `text-[#7a6050] font-medium ${isOpen ? 'border-[#C4956A] bg-[rgba(196,149,106,0.06)]' : 'border-[#e0d0be] bg-white'}`}`}
         style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: '6px',
-          padding: '6px 14px',
-          border: isSelected
-            ? '1.5px solid #C4956A'
-            : `1.5px solid ${isOpen ? '#C4956A' : '#e0d0be'}`,
-          borderRadius: '99px',
-          background: isSelected
-            ? 'linear-gradient(135deg, #C4956A, #a07040)'
-            : isOpen
-            ? 'rgba(196,149,106,0.06)'
-            : '#fff',
-          color: isSelected ? '#fff' : '#7a6050',
-          fontSize: '13px',
-          fontWeight: isSelected ? 700 : 500,
-          cursor: 'pointer',
-          transition: 'all 0.18s ease',
-          whiteSpace: 'nowrap',
-          boxShadow: isSelected ? '0 2px 8px rgba(196,149,106,0.35)' : 'none',
-          fontFamily: 'inherit',
+          borderWidth: '1.5px',
+          borderStyle: 'solid',
+          ...(isSelected && { background: 'linear-gradient(135deg, #C4956A, #a07040)' })
         }}
       >
         <span>
@@ -130,19 +110,7 @@ const SourceSearchDropdown: React.FC<SourceSearchDropdownProps> = ({
           <span
             onClick={handleClear}
             title="선택 해제"
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              width: '16px',
-              height: '16px',
-              borderRadius: '50%',
-              background: 'rgba(255,255,255,0.3)',
-              fontSize: '10px',
-              fontWeight: 800,
-              lineHeight: 1,
-              flexShrink: 0,
-            }}
+            className="flex items-center justify-center w-4 h-4 rounded-full bg-[rgba(255,255,255,0.3)] text-[10px] font-[800] leading-none shrink-0"
           >
             ✕
           </span>
@@ -152,12 +120,7 @@ const SourceSearchDropdown: React.FC<SourceSearchDropdownProps> = ({
             height="11"
             viewBox="0 0 24 24"
             fill="none"
-            style={{
-              flexShrink: 0,
-              opacity: 0.5,
-              transform: isOpen ? 'rotate(180deg)' : 'rotate(0deg)',
-              transition: 'transform 0.2s ease',
-            }}
+            className={`shrink-0 opacity-50 transition-transform duration-200 ease-in-out ${isOpen ? 'rotate-180' : 'rotate-0'}`}
           >
             <path
               d="M6 9L12 15L18 9"
@@ -175,39 +138,13 @@ const SourceSearchDropdown: React.FC<SourceSearchDropdownProps> = ({
         <div
           role="dialog"
           aria-label="문헌 출처 선택"
-          style={{
-            position: 'absolute',
-            top: 'calc(100% + 8px)',
-            left: 0,
-            zIndex: 1000,
-            width: '260px',
-            background: '#fff',
-            border: '1.5px solid #e8ddd0',
-            borderRadius: '14px',
-            boxShadow: '0 8px 32px rgba(139,115,85,0.16)',
-            overflow: 'hidden',
-          }}
+          className="absolute left-0 z-[1000] w-[260px] bg-white rounded-[14px] shadow-[0_8px_32px_rgba(139,115,85,0.16)] overflow-hidden"
+          style={{ top: 'calc(100% + 8px)', border: '1.5px solid #e8ddd0' }}
         >
           {/* 검색창 */}
-          <div
-            style={{
-              padding: '10px 12px',
-              borderBottom: '1px solid #f0ece4',
-              background: '#fffcf8',
-            }}
-          >
-            <div style={{ position: 'relative' }}>
-              <span
-                style={{
-                  position: 'absolute',
-                  left: '10px',
-                  top: '50%',
-                  transform: 'translateY(-50%)',
-                  fontSize: '13px',
-                  opacity: 0.45,
-                  pointerEvents: 'none',
-                }}
-              >
+          <div className="py-[10px] px-[12px] border-b border-[#f0ece4] bg-[#fffcf8]">
+            <div className="relative">
+              <span className="absolute left-[10px] top-1/2 -translate-y-1/2 text-[13px] opacity-45 pointer-events-none">
                 🔍
               </span>
               <input
@@ -216,26 +153,10 @@ const SourceSearchDropdown: React.FC<SourceSearchDropdownProps> = ({
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder={placeholder}
-                style={{
-                  width: '100%',
-                  paddingLeft: '30px',
-                  paddingRight: '10px',
-                  height: '34px',
-                  border: '1px solid #e8ddd0',
-                  borderRadius: '8px',
-                  fontSize: '13px',
-                  color: '#3a2010',
-                  background: '#fff',
-                  outline: 'none',
-                  boxSizing: 'border-box',
-                  fontFamily: 'inherit',
-                  transition: 'border-color 0.15s',
-                }}
-                onFocus={(e) => (e.currentTarget.style.borderColor = '#C4956A')}
-                onBlur={(e) => (e.currentTarget.style.borderColor = '#e8ddd0')}
+                className="w-full pl-[30px] pr-[10px] h-[34px] border border-[#e8ddd0] rounded-lg text-[13px] text-[#3a2010] bg-white outline-none box-border font-inherit transition-colors duration-150 focus:border-[#C4956A]"
               />
             </div>
-            <p style={{ margin: '5px 0 0', fontSize: '11px', color: '#bba88a', textAlign: 'right' }}>
+            <p className="mt-[5px] mb-0 text-[11px] text-[#bba88a] text-right">
               {filteredOptions.length}개의 문헌
             </p>
           </div>
@@ -244,15 +165,8 @@ const SourceSearchDropdown: React.FC<SourceSearchDropdownProps> = ({
           <ul
             role="listbox"
             aria-label="문헌 출처 목록"
-            style={{
-              margin: 0,
-              padding: '4px 0',
-              listStyle: 'none',
-              maxHeight: '240px',
-              overflowY: 'auto',
-              scrollbarWidth: 'thin',
-              scrollbarColor: '#e0d0be transparent',
-            }}
+            className="m-0 py-1 px-0 list-none max-h-[240px] overflow-y-auto"
+            style={{ scrollbarWidth: 'thin', scrollbarColor: '#e0d0be transparent' }}
           >
             {/* 전체 옵션 */}
             <SourceOption
@@ -260,7 +174,7 @@ const SourceSearchDropdown: React.FC<SourceSearchDropdownProps> = ({
               isActive={!isSelected}
               onClick={() => handleSelect(FILTER_ALL)}
             />
-            <li style={{ height: '1px', background: '#f5f0ea', margin: '2px 10px' }} />
+            <li className="h-[1px] bg-[#f5f0ea] my-[2px] mx-[10px]" />
 
             {/* 필터링된 문헌 목록 */}
             {filteredOptions.length > 0 ? (
@@ -274,14 +188,7 @@ const SourceSearchDropdown: React.FC<SourceSearchDropdownProps> = ({
                 />
               ))
             ) : (
-              <li
-                style={{
-                  padding: '16px',
-                  textAlign: 'center',
-                  fontSize: '13px',
-                  color: '#bba88a',
-                }}
-              >
+              <li className="p-4 text-center text-[13px] text-[#bba88a]">
                 검색 결과가 없습니다
               </li>
             )}
@@ -311,14 +218,7 @@ const SourceOption: React.FC<SourceOptionProps> = ({ label, isActive, onClick, s
     return (
       <>
         {label.slice(0, idx)}
-        <mark
-          style={{
-            background: 'rgba(196,149,106,0.25)',
-            color: '#7a4010',
-            borderRadius: '2px',
-            padding: '0 1px',
-          }}
-        >
+        <mark className="bg-[rgba(196,149,106,0.25)] text-[#7a4010] rounded-sm px-[1px] py-0">
           {label.slice(idx, idx + searchQuery.trim().length)}
         </mark>
         {label.slice(idx + searchQuery.trim().length)}
@@ -333,27 +233,11 @@ const SourceOption: React.FC<SourceOptionProps> = ({ label, isActive, onClick, s
       onClick={onClick}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
-      style={{
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        padding: '7px 14px',
-        cursor: 'pointer',
-        fontSize: '13px',
-        fontWeight: isActive ? 700 : 400,
-        color: isActive ? '#8a4a18' : '#4a3020',
-        background: isActive
-          ? 'rgba(196,149,106,0.1)'
-          : hovered
-          ? 'rgba(196,149,106,0.05)'
-          : 'transparent',
-        transition: 'background 0.12s',
-        userSelect: 'none',
-      }}
+      className={`flex items-center justify-between py-[7px] px-[14px] cursor-pointer text-[13px] transition-colors duration-[120ms] select-none ${isActive ? 'font-bold text-[#8a4a18] bg-[rgba(196,149,106,0.1)]' : `font-normal text-[#4a3020] ${hovered ? 'bg-[rgba(196,149,106,0.05)]' : 'bg-transparent'}`}`}
     >
       <span>{renderLabel()}</span>
       {isActive && (
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" style={{ flexShrink: 0, color: '#C4956A' }}>
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" className="shrink-0 text-[#C4956A]">
           <path d="M5 13L9 17L19 7" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
       )}

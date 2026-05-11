@@ -5,7 +5,7 @@ import { Badge } from '@/shared/components/common/Badge';
 import pureGrainWineImg from '@/assets/images/alcohol/pureGrainWine.png';
 import yakjuImg from '@/assets/images/alcohol/yakju.png';
 import jungtangjuImg from '@/assets/images/alcohol/jungtangju.png';
-import defultImg from '@/assets/images/alcohol/defult.png';
+import defaultImg from '@/assets/images/alcohol/default.png';
 
 // ─────────────────────────────────────────────
 // RecipeCard — 레시피 목록 카드
@@ -29,7 +29,7 @@ function getGrainImage(categoryGrain: string | null | undefined): string {
     case '순곡주': return pureGrainWineImg;
     case '약용주': return yakjuImg;
     case '중탕주': return jungtangjuImg;
-    default:       return defultImg;
+    default:       return defaultImg;
   }
 }
 
