@@ -8,6 +8,10 @@ import lombok.Setter;
 @Setter
 @NoArgsConstructor
 public class SimulationResponseDto {
+    private String title;
+    private String source;
+    private String categoryGrain;
+
     private String simulationStatus;
     private String estimatedAbv;
     private TastePrediction tastePrediction;
