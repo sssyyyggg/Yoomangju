@@ -121,6 +121,9 @@ class SoolMasterEngine:
     def _get_resources(self, domain: str) -> DomainResources:
         return self.resources_by_domain.get(domain, self.resources_by_domain[SoolDomain.TRADITIONAL])
 
+    def get_context_resolver(self, domain: str) -> ContextResolver:
+        return self._get_resources(domain).context_resolver
+
     def _create_rag_engine(self, domain: str) -> RAGEngine:
         ensure_indices(domain)
         resources = self._get_resources(domain)

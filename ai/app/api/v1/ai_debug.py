@@ -10,6 +10,7 @@ from bson import ObjectId
 from fastapi import APIRouter, Query
 
 from app.ai.sool_pipeline.engine import get_engine_async
+from app.ai.sool_pipeline.domain_router import resolve_domain
 from app.ai.sool_pipeline.session import SoolChatSession
 from app.ai.sool_pipeline.types import RouteResult, SoolIntent
 from app.core.config import AI_DIR, resolve_ai_path
@@ -78,9 +79,11 @@ async def _run_full_pipeline(
     preview_session = SoolChatSession.from_dict(_clone_dict(session_before))
 
     engine = await get_engine_async()
+    domain = resolve_domain(request.question, preview_session)
+    context_resolver = engine.get_context_resolver(domain)
 
     t1 = time.perf_counter()
-    context = engine.context_resolver.resolve_context(request.question, preview_session)
+    context = context_resolver.resolve_context(request.question, preview_session)
     timings.append(DebugTimingItem(stage="context_resolution", ms=_elapsed_ms(t1)))
     followup_reason = _followup_reason(context, preview_session)
 
@@ -88,13 +91,13 @@ async def _run_full_pipeline(
     route_question = context.route_question or request.question
     if context.context_type != "SELECTION":
         t2 = time.perf_counter()
-        preview_rule_route = engine.rule_route(route_question, session=preview_session)
+        preview_rule_route = engine.rule_route(route_question, session=preview_session, domain=domain)
         rule_route_ms = _elapsed_ms(t2)
         timings.append(DebugTimingItem(stage="rule_route_preview", ms=rule_route_ms))
 
         if preview_rule_route.intent == SoolIntent.UNKNOWN:
             t3 = time.perf_counter()
-            engine.route(route_question, session=preview_session)
+            engine.route(route_question, session=preview_session, domain=domain)
             semantic_route_ms = _elapsed_ms(t3)
             semantic_router_used = True
             timings.append(DebugTimingItem(stage="semantic_route_preview", ms=semantic_route_ms))
