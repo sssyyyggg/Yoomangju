@@ -14,13 +14,13 @@ from app.core.config import AI_DIR
 class SemanticRouter:
     def __init__(
         self,
-        threshold: float = 0.5,
+        threshold: float | None = None,
         cache_dir: str | Path | None = None,
         domain: str = SoolDomain.TRADITIONAL,
     ):
         self.embedder = GmsEmbeddings()
-        self.threshold = threshold
         self.domain = domain
+        self.threshold = threshold if threshold is not None else self._default_threshold(domain)
         self.cache_dir = Path(cache_dir) if cache_dir else AI_DIR / "cache"
         suffix = "modern" if domain == SoolDomain.MODERN else "traditional"
         self.vectors_file = self.cache_dir / f"router_vectors_{suffix}.npy"
@@ -76,6 +76,12 @@ class SemanticRouter:
             self.intents_file.write_text(json.dumps(self.intents, ensure_ascii=False), encoding="utf-8")
             self.hash_file.write_text(json.dumps({"hash": current_hash}), encoding="utf-8")
 
+    @staticmethod
+    def _default_threshold(domain: str) -> float:
+        if domain == SoolDomain.MODERN:
+            return 0.4
+        return 0.5
+
     def _get_examples_hash(self):
         examples_str = json.dumps(self.intent_examples, sort_keys=True, ensure_ascii=False)
         return hashlib.md5(examples_str.encode("utf-8")).hexdigest()
@@ -89,6 +95,11 @@ class SemanticRouter:
                     "선물하기 좋은 현대주 찾아줘",
                     "초보자도 마시기 편한 현대주 추천해줘",
                     "한식이랑 잘 어울리는 현대주 뭐가 있어?",
+                    "해산물이랑 잘 어울리는 현대주 뭐 있어?",
+                    "고기랑 같이 마시기 좋은 현대주 추천해줘",
+                    "회랑 어울리는 현대주 알려줘",
+                    "매운 음식이랑 잘 맞는 현대주 찾아줘",
+                    "안주랑 페어링 좋은 현대주 뭐가 있어?",
                     "도수가 너무 높지 않은 현대주 추천",
                     "향이 산뜻한 현대주로 골라줘",
                     "요즘 감성으로 마시기 좋은 현대주 추천해줘",
