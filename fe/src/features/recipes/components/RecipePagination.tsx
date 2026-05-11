@@ -29,15 +29,7 @@ const RecipePagination: React.FC<RecipePaginationProps> = ({
   const pages = getPageNumbers();
 
   return (
-    <div
-      style={{
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        gap: '6px',
-        padding: '32px 0 16px',
-      }}
-    >
+    <div className="flex items-center justify-center gap-[6px] pt-8 pb-4">
       {/* 이전 버튼 */}
       <PageBtn
         label="‹"
@@ -49,7 +41,7 @@ const RecipePagination: React.FC<RecipePaginationProps> = ({
       {pages[0] > 1 && (
         <>
           <PageBtn label="1" onClick={() => onPageChange(1)} active={currentPage === 1} />
-          {pages[0] > 2 && <span style={{ color: '#bba88a', fontSize: '13px' }}>…</span>}
+          {pages[0] > 2 && <span className="text-[#bba88a] text-[13px]">…</span>}
         </>
       )}
 
@@ -67,7 +59,7 @@ const RecipePagination: React.FC<RecipePaginationProps> = ({
       {pages[pages.length - 1] < totalPages && (
         <>
           {pages[pages.length - 1] < totalPages - 1 && (
-            <span style={{ color: '#bba88a', fontSize: '13px' }}>…</span>
+            <span className="text-[#bba88a] text-[13px]">…</span>
           )}
           <PageBtn
             label={String(totalPages)}
@@ -111,32 +103,8 @@ const PageBtn: React.FC<PageBtnProps> = ({ label, onClick, active, disabled }) =
       disabled={disabled}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
-      style={{
-        width: '36px',
-        height: '36px',
-        borderRadius: '50%',
-        border: 'none',
-        cursor: disabled ? 'default' : 'pointer',
-        fontSize: '14px',
-        fontWeight: active ? 800 : 500,
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        transition: 'all 0.18s ease',
-        background: active
-          ? 'linear-gradient(135deg, #C4956A, #a07040)'
-          : hovered && !disabled
-          ? 'rgba(196,149,106,0.12)'
-          : 'transparent',
-        color: active
-          ? '#fff'
-          : disabled
-          ? '#d5c8ba'
-          : hovered
-          ? '#8a5a28'
-          : '#7a6050',
-        boxShadow: active ? '0 2px 8px rgba(196,149,106,0.3)' : 'none',
-      }}
+      className={`w-[36px] h-[36px] rounded-full border-none text-[14px] flex items-center justify-center transition-all duration-[180ms] ease-in-out ${disabled ? 'cursor-default' : 'cursor-pointer'} ${active ? 'font-[800] text-white shadow-[0_2px_8px_rgba(196,149,106,0.3)]' : `font-medium ${disabled ? 'text-[#d5c8ba]' : hovered ? 'text-[#8a5a28] bg-[rgba(196,149,106,0.12)]' : 'text-[#7a6050] bg-transparent'}`}`}
+      style={active ? { background: 'linear-gradient(135deg, #C4956A, #a07040)' } : undefined}
     >
       {label}
     </button>

@@ -52,19 +52,7 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       {children}
 
       {/* Toast Container */}
-      <div style={{
-        position: 'fixed',
-        top: 20,
-        left: '50%',
-        transform: 'translateX(-50%)',
-        zIndex: 99999,
-        display: 'flex',
-        flexDirection: 'column',
-        gap: '8px',
-        pointerEvents: 'none',
-        maxWidth: '90vw',
-        width: '400px',
-      }}>
+      <div className="fixed top-5 left-1/2 -translate-x-1/2 z-[99999] flex flex-col gap-2 pointer-events-none max-w-[90vw] w-[400px]">
         <AnimatePresence>
           {toasts.map(toast => (
             <motion.div
@@ -74,25 +62,15 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
               exit={{ opacity: 0, y: -20, scale: 0.95 }}
               transition={{ duration: 0.25, ease: 'easeOut' }}
               onClick={() => dismiss(toast.id)}
+              className="text-white py-[14px] px-5 rounded-[14px] text-[0.9rem] font-semibold flex items-center gap-[10px] shadow-[0_8px_24px_rgba(0,0,0,0.2)] cursor-pointer pointer-events-auto"
               style={{
                 background: BG_COLORS[toast.type],
-                color: '#fff',
-                padding: '14px 20px',
-                borderRadius: '14px',
-                fontSize: '0.9rem',
-                fontWeight: 600,
-                display: 'flex',
-                alignItems: 'center',
-                gap: '10px',
-                boxShadow: '0 8px 24px rgba(0,0,0,0.2)',
-                cursor: 'pointer',
-                pointerEvents: 'auto',
                 backdropFilter: 'blur(10px)',
               }}
             >
-              <span style={{ fontSize: '1.2em' }}>{ICONS[toast.type]}</span>
-              <span style={{ flex: 1, lineHeight: 1.4 }}>{toast.message}</span>
-              <span style={{ opacity: 0.7, fontSize: '0.8em' }}>✕</span>
+              <span className="text-[1.2em]">{ICONS[toast.type]}</span>
+              <span className="flex-1 leading-[1.4]">{toast.message}</span>
+              <span className="opacity-70 text-[0.8em]">✕</span>
             </motion.div>
           ))}
         </AnimatePresence>

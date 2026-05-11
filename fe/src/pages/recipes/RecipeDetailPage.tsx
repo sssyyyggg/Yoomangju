@@ -37,54 +37,41 @@ const RecipeDetailPage: React.FC = () => {
 
 
   // ── 로딩 / 에러 / 없는 레시피 처리 ─────────────────────────────────────
-  if (isLoading) {
-    return (
-      <div style={{ minHeight: '100vh', background: '#fffdf9' }}>
-        <AppHeader />
-        <div style={{ textAlign: 'center', padding: '120px 20px', color: '#bba88a' }}>
-          <p style={{ fontSize: '16px' }}>레시피 정보를 가져오는 중입니다...</p>
+    if (isLoading) {
+      return (
+        <div className="min-h-screen bg-[#fffdf9]">
+          <AppHeader />
+          <div className="text-center py-[120px] px-5 text-[#bba88a]">
+            <p className="text-[16px]">레시피 정보를 가져오는 중입니다...</p>
+          </div>
         </div>
-      </div>
-    );
-  }
+      );
+    }
 
-  if (isError || !recipe) {
-    return (
-      <div style={{ minHeight: '100vh', background: '#fffdf9' }}>
-        <AppHeader />
-        <div style={{ textAlign: 'center', padding: '120px 20px', color: '#bba88a' }}>
-          <span style={{ fontSize: '52px', display: 'block', marginBottom: '16px' }}>🍶</span>
-          <p style={{ fontSize: '18px', fontWeight: 700 }}>레시피를 찾을 수 없습니다.</p>
-          <button
-            type="button"
-            onClick={() => navigate('/recipes')}
-            style={{
-              marginTop: '20px',
-              padding: '10px 24px',
-              background: '#C4956A',
-              color: '#fff',
-              border: 'none',
-              borderRadius: '99px',
-              fontSize: '14px',
-              fontWeight: 700,
-              cursor: 'pointer',
-            }}
-          >
-            레시피 목록으로
-          </button>
+    if (isError || !recipe) {
+      return (
+        <div className="min-h-screen bg-[#fffdf9]">
+          <AppHeader />
+          <div className="text-center py-[120px] px-5 text-[#bba88a]">
+            <span className="text-[52px] block mb-4">🍶</span>
+            <p className="text-[18px] font-bold">레시피를 찾을 수 없습니다.</p>
+            <button
+              type="button"
+              onClick={() => navigate('/recipes')}
+              className="mt-5 py-[10px] px-6 bg-[#C4956A] text-white border-none rounded-full text-[14px] font-bold cursor-pointer"
+            >
+              레시피 목록으로
+            </button>
+          </div>
         </div>
-      </div>
-    );
-  }
+      );
+    }
 
   return (
     <div
+      className="min-h-screen font-pretendard bg-fixed"
       style={{
-        minHeight: '100vh',
         background: 'linear-gradient(160deg, #fffdf9 0%, #fdf5e6 60%, #f9edd8 100%)',
-        backgroundAttachment: 'fixed',
-        fontFamily:
-          "'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, 'Noto Sans KR', sans-serif",
       }}
     >
       <AppHeader />
@@ -160,33 +147,7 @@ const RecipeDetailPage: React.FC = () => {
           type="button"
           onClick={handleScrollTop}
           aria-label="페이지 최상단으로 이동"
-          style={{
-            position: 'fixed',
-            bottom: '36px',
-            right: '32px',
-            width: '50px',
-            height: '50px',
-            borderRadius: '50%',
-            background: '#C4956A',
-            color: '#fff',
-            border: 'none',
-            cursor: 'pointer',
-            fontSize: '20px',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            boxShadow: '0 4px 16px rgba(139,115,85,0.35)',
-            transition: 'transform 0.18s, box-shadow 0.18s',
-            zIndex: 100,
-          }}
-          onMouseEnter={(e) => {
-            e.currentTarget.style.transform = 'translateY(-3px)';
-            e.currentTarget.style.boxShadow = '0 8px 24px rgba(139,115,85,0.45)';
-          }}
-          onMouseLeave={(e) => {
-            e.currentTarget.style.transform = 'translateY(0)';
-            e.currentTarget.style.boxShadow = '0 4px 16px rgba(139,115,85,0.35)';
-          }}
+          className="fixed bottom-9 right-8 w-[50px] h-[50px] rounded-full text-white bg-[#C4956A] border-none cursor-pointer text-[20px] flex items-center justify-center z-[100] transition-all duration-200 shadow-[0_4px_16px_rgba(139,115,85,0.35)] hover:-translate-y-[3px] hover:shadow-[0_8px_24px_rgba(139,115,85,0.45)]"
         >
           ∧
         </button>

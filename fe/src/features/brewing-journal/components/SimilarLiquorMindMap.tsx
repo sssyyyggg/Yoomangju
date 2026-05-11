@@ -1,4 +1,4 @@
-import React, { useRef, useEffect, useState } from 'react';
+import React from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 
 export interface SimilarLiquor {
@@ -23,8 +23,8 @@ const SimilarityRing: React.FC<{ value: number; delay: number }> = ({ value, del
   const color = value >= 80 ? '#b07d4a' : value >= 65 ? '#c4a46a' : '#d4b88a';
 
   return (
-    <div style={{ position: 'relative', width: '38px', height: '38px', flexShrink: 0 }}>
-      <svg width="38" height="38" style={{ transform: 'rotate(-90deg)' }}>
+    <div className="relative w-[38px] h-[38px] shrink-0">
+      <svg width="38" height="38" className="-rotate-90">
         <circle cx="19" cy="19" r={radius} fill="none" stroke="#f0e4d0" strokeWidth="3" />
         <motion.circle
           cx="19" cy="19" r={radius}
@@ -38,11 +38,7 @@ const SimilarityRing: React.FC<{ value: number; delay: number }> = ({ value, del
           transition={{ duration: 1.2, delay, ease: 'easeOut' }}
         />
       </svg>
-      <div style={{
-        position: 'absolute', inset: 0,
-        display: 'flex', alignItems: 'center', justifyContent: 'center',
-        fontSize: '9px', fontWeight: 700, color, lineHeight: 1,
-      }}>
+      <div className="absolute inset-0 flex items-center justify-center text-[9px] font-bold leading-none" style={{ color }}>
         {value}%
       </div>
     </div>
@@ -71,13 +67,13 @@ const SimilarLiquorMindMap: React.FC<SimilarLiquorMindMapProps> = ({
   similarLiquors,
   onNodeClick,
 }) => {
-  const leftNodeRef = useRef<HTMLDivElement>(null);
-  const rightNodesRef = useRef<Array<HTMLDivElement | null>>([]);
-  const svgContainerRef = useRef<HTMLDivElement>(null);
-  const [linePaths, setLinePaths] = useState<string[]>([]);
-  const [svgSize, setSvgSize] = useState({ w: 0, h: 0 });
+  const leftNodeRef = React.useRef<HTMLDivElement>(null);
+  const rightNodesRef = React.useRef<Array<HTMLDivElement | null>>([]);
+  const svgContainerRef = React.useRef<HTMLDivElement>(null);
+  const [linePaths, setLinePaths] = React.useState<string[]>([]);
+  const [svgSize, setSvgSize] = React.useState({ w: 0, h: 0 });
 
-  useEffect(() => {
+  React.useEffect(() => {
     const updateLines = () => {
       if (!svgContainerRef.current || !leftNodeRef.current) return;
       if (rightNodesRef.current.filter(Boolean).length === 0) return;
@@ -119,113 +115,79 @@ const SimilarLiquorMindMap: React.FC<SimilarLiquorMindMapProps> = ({
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.45 }}
+      className="relative flex flex-col gap-5 rounded-2xl py-[22px] px-6 overflow-hidden shrink-0 border border-[rgba(196,149,106,0.25)]"
       style={{
         background: 'linear-gradient(145deg, #fffdf7 0%, #fdf6ed 100%)',
-        border: '1px solid rgba(196, 149, 106, 0.25)',
-        borderRadius: '16px',
-        padding: '22px 24px',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: '20px',
         boxShadow: '0 4px 24px rgba(140, 90, 40, 0.06), inset 0 1px 0 rgba(255,255,255,0.8)',
-        position: 'relative',
-        overflow: 'hidden',
-        flexShrink: 0,
       }}
     >
       {/* 배경 데코레이션 */}
-      <div style={{
-        position: 'absolute', top: '-60px', right: '-60px',
-        width: '200px', height: '200px',
-        background: 'radial-gradient(circle, rgba(196, 149, 106, 0.07) 0%, transparent 70%)',
-        pointerEvents: 'none',
-      }} />
+      <div className="absolute -top-[60px] -right-[60px] w-[200px] h-[200px] pointer-events-none"
+        style={{ background: 'radial-gradient(circle, rgba(196, 149, 106, 0.07) 0%, transparent 70%)' }}
+      />
 
       {/* 헤더 */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+      <div className="flex items-center gap-2">
         <motion.span
           animate={{ rotate: [0, 10, -10, 0] }}
           transition={{ duration: 2.5, repeat: Infinity, repeatDelay: 4 }}
-          style={{ fontSize: '16px', display: 'inline-block' }}
+          className="text-[16px] inline-block"
         >
           🔗
         </motion.span>
-        <span style={{ fontSize: '14px', fontWeight: 700, color: '#5c3d1e', letterSpacing: '-0.2px' }}>
+        <span className="text-[14px] font-bold text-[#5c3d1e] tracking-[-0.2px]">
           유사 전통주
         </span>
         <motion.div
           animate={{ opacity: [1, 0.65, 1] }}
           transition={{ duration: 2.2, repeat: Infinity, ease: 'easeInOut' }}
-          style={{
-            marginLeft: 'auto',
-            background: 'linear-gradient(135deg, rgba(196,149,106,0.12), rgba(176,130,87,0.12))',
-            border: '1px solid rgba(196, 149, 106, 0.3)',
-            padding: '4px 10px',
-            borderRadius: '20px',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '5px',
-          }}
+          className="ml-auto flex items-center gap-[5px] border border-[rgba(196,149,106,0.3)] py-1 px-[10px] rounded-[20px]"
+          style={{ background: 'linear-gradient(135deg, rgba(196,149,106,0.12), rgba(176,130,87,0.12))' }}
         >
-          <span style={{ fontSize: '8px', color: '#c4956a' }}>✦</span>
-          <span style={{ fontSize: '11px', color: '#9a7050', fontWeight: 600, letterSpacing: '0.2px' }}>
+          <span className="text-[8px] text-[#c4956a]">✦</span>
+          <span className="text-[11px] text-[#9a7050] font-semibold tracking-[0.2px]">
             AI 기반 추천
           </span>
         </motion.div>
       </div>
 
       {/* 마인드맵 바디 */}
-      <div style={{ display: 'flex', alignItems: 'stretch', minHeight: '160px', position: 'relative' }}>
+      <div className="flex items-stretch min-h-[160px] relative">
 
         {/* 왼쪽: 현재 술 노드 */}
-        <div style={{ flex: '0 0 auto', display: 'flex', alignItems: 'center', zIndex: 1 }}>
+        <div className="flex-[0_0_auto] flex items-center z-10">
           <motion.div
             ref={leftNodeRef}
             initial={{ scale: 0.75, opacity: 0 }}
             animate={{ scale: 1, opacity: 1 }}
             transition={{ duration: 0.4, delay: 0.05, type: 'spring', stiffness: 220 }}
+            className="relative rounded-[14px] text-white font-[800] text-[14px] tracking-[-0.3px] cursor-default border border-[rgba(255,255,255,0.15)] py-[13px] px-[18px]"
             style={{
-              padding: '13px 18px',
               background: 'linear-gradient(135deg, #c4956a 0%, #a0723a 100%)',
-              color: 'white',
-              borderRadius: '14px',
-              fontWeight: 800,
-              fontSize: '14px',
               boxShadow: '0 6px 20px rgba(160, 114, 58, 0.35), 0 2px 6px rgba(160, 114, 58, 0.2)',
-              border: '1px solid rgba(255,255,255,0.15)',
-              position: 'relative',
-              letterSpacing: '-0.3px',
-              cursor: 'default',
             }}
           >
             {currentLiquorName}
             {/* 광택 오버레이 */}
-            <div style={{
-              position: 'absolute', inset: 0, borderRadius: '14px',
-              background: 'linear-gradient(135deg, rgba(255,255,255,0.15) 0%, transparent 60%)',
-              pointerEvents: 'none',
-            }} />
+            <div className="absolute inset-0 rounded-[14px] pointer-events-none"
+              style={{ background: 'linear-gradient(135deg, rgba(255,255,255,0.15) 0%, transparent 60%)' }}
+            />
             {/* 연결 점 */}
-            <div style={{
-              position: 'absolute', right: '-5px', top: '50%', transform: 'translateY(-50%)',
-              width: '10px', height: '10px',
-              background: 'linear-gradient(135deg, #e0c8b0, #c4956a)',
-              borderRadius: '50%',
-              border: '2px solid #fff',
-              boxShadow: '0 0 0 3px rgba(196,149,106,0.18)',
-            }} />
+            <div className="absolute -right-[5px] top-1/2 -translate-y-1/2 w-[10px] h-[10px] rounded-full border-2 border-white"
+              style={{
+                background: 'linear-gradient(135deg, #e0c8b0, #c4956a)',
+                boxShadow: '0 0 0 3px rgba(196,149,106,0.18)',
+              }}
+            />
           </motion.div>
         </div>
 
         {/* 가운데: SVG 캔버스 */}
-        <div
-          ref={svgContainerRef}
-          style={{ flex: '1 1 auto', position: 'relative', minWidth: '40px' }}
-        >
+        <div ref={svgContainerRef} className="flex-[1_1_auto] relative min-w-[40px]">
           <svg
             width={svgSize.w || '100%'}
             height={svgSize.h || '100%'}
-            style={{ position: 'absolute', top: 0, left: 0, overflow: 'visible', pointerEvents: 'none' }}
+            className="absolute top-0 left-0 overflow-visible pointer-events-none"
           >
             <defs>
               <linearGradient id="lineGradient" x1="0%" y1="0%" x2="100%" y2="0%">
@@ -242,7 +204,7 @@ const SimilarLiquorMindMap: React.FC<SimilarLiquorMindMapProps> = ({
         </div>
 
         {/* 오른쪽: 추천 카드 목록 */}
-        <div style={{ flex: '0 0 auto', display: 'flex', flexDirection: 'column', gap: '10px', justifyContent: 'center', zIndex: 1 }}>
+        <div className="flex-[0_0_auto] flex flex-col gap-[10px] justify-center z-10">
           {similarLiquors.map((liquor, index) => (
             <motion.div
               key={liquor.id}
@@ -257,51 +219,40 @@ const SimilarLiquorMindMap: React.FC<SimilarLiquorMindMapProps> = ({
                 transition: { duration: 0.18 },
               } : {}}
               onClick={() => onNodeClick?.(liquor)}
+              className="relative flex items-center gap-3 rounded-[13px] py-[11px] px-4 border border-[rgba(196,149,106,0.2)] min-w-[200px]"
               style={{
-                padding: '11px 16px',
                 background: 'rgba(255, 253, 247, 0.92)',
                 backdropFilter: 'blur(10px)',
-                border: '1px solid rgba(196, 149, 106, 0.2)',
-                borderRadius: '13px',
                 boxShadow: '0 2px 10px rgba(100, 60, 20, 0.04), inset 0 1px 0 rgba(255,255,255,0.75)',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '12px',
                 cursor: onNodeClick ? 'pointer' : 'default',
-                position: 'relative',
-                minWidth: '200px',
               }}
             >
               {/* 연결 점 */}
-              <div style={{
-                position: 'absolute', left: '-5px', top: '50%', transform: 'translateY(-50%)',
-                width: '10px', height: '10px',
-                background: 'linear-gradient(135deg, #e0c8b0, #c4956a)',
-                borderRadius: '50%',
-                border: '2px solid #fff',
-                boxShadow: '0 0 0 3px rgba(196,149,106,0.15)',
-              }} />
+              <div className="absolute -left-[5px] top-1/2 -translate-y-1/2 w-[10px] h-[10px] rounded-full border-2 border-white"
+                style={{
+                  background: 'linear-gradient(135deg, #e0c8b0, #c4956a)',
+                  boxShadow: '0 0 0 3px rgba(196,149,106,0.15)',
+                }}
+              />
 
               <SimilarityRing value={liquor.similarity} delay={0.5 + index * 0.12} />
 
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', flex: 1 }}>
-                <span style={{ fontSize: '14px', fontWeight: 700, color: '#3a2010', letterSpacing: '-0.2px' }}>
+              <div className="flex flex-col gap-1 flex-1">
+                <span className="text-[14px] font-bold text-[#3a2010] tracking-[-0.2px]">
                   {liquor.name}
                 </span>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px', alignItems: 'center' }}>
-                  <span style={{
-                    background: 'rgba(196, 149, 106, 0.1)',
-                    border: '1px solid rgba(196, 149, 106, 0.22)',
-                    borderRadius: '4px',
-                    padding: '1px 6px',
-                    fontWeight: 600,
-                    color: '#7a5a35',
-                    fontSize: '10px',
-                  }}>
+                <div className="flex flex-wrap gap-1 items-center">
+                  <span
+                    className="text-[10px] font-semibold text-[#7a5a35] rounded px-[6px] py-[1px]"
+                    style={{
+                      background: 'rgba(196, 149, 106, 0.1)',
+                      border: '1px solid rgba(196, 149, 106, 0.22)',
+                    }}
+                  >
                     {liquor.keyword}
                   </span>
                   {liquor.reason && (
-                    <span style={{ fontSize: '10px', color: '#9a7a55', opacity: 0.8 }}>
+                    <span className="text-[10px] text-[#9a7a55] opacity-80">
                       · {liquor.reason}
                     </span>
                   )}
