@@ -35,10 +35,7 @@ pipeline {
                         returnStdout: true
                     ).trim()
 
-                    env.MR_NUMBER = sh(
-                        script: "git log -1 --pretty=%s | grep -oE '#[0-9]+' | tr -d '#' || echo 'unknown'",
-                        returnStdout: true
-                    ).trim()
+                    env.MR_NUMBER = env.CI_MERGE_REQUEST_IID
 
                     env.TAG = "${env.BUILD_NUMBER}-${env.GIT_COMMIT_SHORT}"
                 }
