@@ -69,40 +69,23 @@ const BrewingLogFormModal: React.FC<BrewingLogFormModalProps> = ({
         aria-modal="true"
         aria-label={mode === 'create' ? '양조 기록 추가' : '양조 기록 편집'}
         onClick={onClose}
-        style={{
-          position: 'fixed', inset: 0,
-          background: 'rgba(20, 10, 0, 0.50)',
-          backdropFilter: 'blur(4px)',
-          zIndex: 1100,
-          display: 'flex', alignItems: 'center', justifyContent: 'center',
-          padding: '20px',
-        }}
+        className="fixed inset-0 z-[1100] flex items-center justify-center p-5"
+        style={{ background: 'rgba(20, 10, 0, 0.50)', backdropFilter: 'blur(4px)' }}
       >
         {/* 패널 */}
         <div
           onClick={(e) => e.stopPropagation()}
+          className="w-full max-w-[460px] rounded-[20px] border border-[#f0dfc8] overflow-hidden shadow-[0_20px_60px_rgba(80,40,10,0.22)]"
           style={{
             background: 'linear-gradient(160deg, #fffdf8 0%, #fdf6ea 100%)',
-            borderRadius: '20px',
-            width: '100%',
-            maxWidth: '460px',
-            boxShadow: '0 20px 60px rgba(80, 40, 10, 0.22)',
-            border: '1px solid #f0dfc8',
             animation: 'logModalIn 0.22s ease',
-            overflow: 'hidden',
           }}
         >
           {/* 모달 헤더 */}
-          <div
-            style={{
-              padding: '20px 24px 16px',
-              borderBottom: '1px solid #f0e4cc',
-              display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <span style={{ fontSize: '18px' }}>{mode === 'create' ? '✍️' : '📝'}</span>
-              <span style={{ fontSize: '16px', fontWeight: 700, color: '#3a2010', letterSpacing: '-0.03em' }}>
+          <div className="px-6 pt-5 pb-4 border-b border-[#f0e4cc] flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <span className="text-[18px]">{mode === 'create' ? '✍️' : '📝'}</span>
+              <span className="text-[16px] font-bold text-[#3a2010] tracking-[-0.03em]">
                 {mode === 'create' ? '새 양조 기록 추가' : '양조 기록 편집'}
               </span>
             </div>
@@ -110,18 +93,14 @@ const BrewingLogFormModal: React.FC<BrewingLogFormModalProps> = ({
               type="button"
               onClick={onClose}
               aria-label="모달 닫기"
-              style={{
-                background: 'none', border: 'none', cursor: 'pointer',
-                color: '#9a8070', fontSize: '20px', padding: '2px 6px',
-                borderRadius: '6px', lineHeight: 1,
-              }}
+              className="bg-transparent border-none cursor-pointer text-[#9a8070] text-[20px] py-[2px] px-[6px] rounded-md leading-none"
             >
               ✕
             </button>
           </div>
 
           {/* 폼 */}
-          <form onSubmit={handleSubmit} style={{ padding: '20px 24px 24px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
+          <form onSubmit={handleSubmit} className="px-6 pt-5 pb-6 flex flex-col gap-[14px]">
             {/* 제목 */}
             <FormField label="기록 제목" required error={errors.title}>
               <Input
@@ -143,7 +122,7 @@ const BrewingLogFormModal: React.FC<BrewingLogFormModalProps> = ({
 
             {/* 내용 */}
             <FormField label="내용" required error={errors.content}>
-              <div style={{ position: 'relative' }}>
+              <div className="relative">
                 <textarea
                   placeholder="오늘의 양조 상태를 자유롭게 기록해보세요..."
                   value={content}
@@ -152,20 +131,9 @@ const BrewingLogFormModal: React.FC<BrewingLogFormModalProps> = ({
                     if (errors.content) setErrors((p) => ({ ...p, content: undefined }));
                   }}
                   rows={4}
+                  className="w-full px-[14px] py-[10px] rounded-[10px] bg-white text-[13px] text-[#3a2010] outline-none box-border resize-y leading-[1.65] transition-[border-color,box-shadow] duration-150 font-inherit"
                   style={{
-                    width: '100%',
-                    padding: '10px 14px',
                     border: `1px solid ${errors.content ? '#c0392b' : '#f0dfc8'}`,
-                    borderRadius: '10px',
-                    background: '#fff',
-                    fontSize: '13px',
-                    color: '#3a2010',
-                    outline: 'none',
-                    fontFamily: 'inherit',
-                    boxSizing: 'border-box',
-                    resize: 'vertical',
-                    lineHeight: 1.65,
-                    transition: 'border-color 0.15s, box-shadow 0.15s',
                   }}
                   onFocus={(e) => {
                     e.currentTarget.style.borderColor = '#C4956A';
@@ -180,7 +148,7 @@ const BrewingLogFormModal: React.FC<BrewingLogFormModalProps> = ({
             </FormField>
 
             {/* 버튼 영역 */}
-            <div style={{ display: 'flex', gap: '10px', marginTop: '4px' }}>
+            <div className="flex gap-[10px] mt-1">
               <Button
                 type="button"
                 variant="weak"

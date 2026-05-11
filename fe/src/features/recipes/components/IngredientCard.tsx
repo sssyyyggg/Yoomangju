@@ -35,46 +35,21 @@ const IngredientCard: React.FC<IngredientCardProps> = ({ ingredients = [] }) => 
       }}
     >
       {/* 재료 목록 */}
-      <h2
-        style={{
-          margin: '0 0 18px',
-          fontSize: '20px',
-          fontWeight: 800,
-          color: '#1a0c00',
-          letterSpacing: '-0.03em',
-        }}
-      >
+      <h2 className="m-0 mb-[18px] text-[20px] font-[800] text-[#1a0c00] tracking-[-0.03em]">
         [재료]
       </h2>
 
-      <ul style={{ margin: '0 0 24px', padding: 0, listStyle: 'none' }}>
+      <ul className="m-0 mb-6 p-0 list-none">
         {ingredients.map((ing) => (
           <li
             key={`${ing.name}::${ing.unit}`}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '8px',
-              padding: '6px 0',
-              fontSize: '15px',
-              color: '#3a2010',
-              borderBottom: '1px dashed #f0ece4',
-            }}
+            className="flex items-center gap-2 py-[6px] text-[15px] text-[#3a2010] border-b border-dashed border-[#f0ece4]"
           >
-            <span style={{ color: '#C4956A', fontWeight: 700, fontSize: '16px' }}>·</span>
-            <span style={{ fontWeight: 600 }}>{ing.name}</span>
-            <span style={{ color: '#7a6050' }}>{formatAmount(ing.amount, ing.unit)}</span>
+            <span className="text-[#C4956A] font-bold text-[16px]">·</span>
+            <span className="font-semibold">{ing.name}</span>
+            <span className="text-[#7a6050]">{formatAmount(ing.amount, ing.unit)}</span>
             {ing.note && (
-              <span
-                style={{
-                  fontSize: '12px',
-                  color: '#bba88a',
-                  background: '#fdf5e6',
-                  borderRadius: '99px',
-                  padding: '1px 8px',
-                  border: '1px solid #f0e0c4',
-                }}
-              >
+              <span className="text-[12px] text-[#bba88a] bg-[#fdf5e6] rounded-full py-[1px] px-2 border border-[#f0e0c4]">
                 {ing.note}
               </span>
             )}

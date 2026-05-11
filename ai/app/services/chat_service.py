@@ -3,8 +3,11 @@
 import json
 import logging
 
+from redis.exceptions import RedisError
+
 from app.ai.sool_pipeline.engine import get_engine_async
 from app.ai.sool_pipeline.session import SoolChatSession
+from app.core.errors import AIServiceError, ErrorCode
 from app.core.redis import redis_cache
 from app.schemas.chat import ChatRequest, ChatResponse
 from app.services.chat_persistence import persist_chat_turn
@@ -22,8 +25,11 @@ def _session_key(session_id: str) -> str:
 async def _load_session(session_id: str) -> SoolChatSession:
     """Load chat session from Redis."""
     if not redis_cache.client:
-        raise RuntimeError("Redis is not connected.")
-    raw = await redis_cache.client.get(_session_key(session_id))
+        raise AIServiceError(ErrorCode.REDIS_UNAVAILABLE)
+    try:
+        raw = await redis_cache.client.get(_session_key(session_id))
+    except (RedisError, OSError) as exc:
+        raise AIServiceError(ErrorCode.REDIS_UNAVAILABLE) from exc
     if raw:
         try:
             session = SoolChatSession.from_dict(json.loads(raw))
@@ -31,25 +37,28 @@ async def _load_session(session_id: str) -> SoolChatSession:
             log.info("Redis session payload verified: session_id=%s", session_id)
             return session
         except json.JSONDecodeError as exc:
-            raise RuntimeError(f"Invalid Redis session payload: {session_id}") from exc
+            raise AIServiceError(ErrorCode.INVALID_SESSION_PAYLOAD) from exc
         except ValueError as exc:
-            raise RuntimeError(str(exc)) from exc
+            raise AIServiceError(ErrorCode.INVALID_SESSION_PAYLOAD) from exc
     return SoolChatSession(session_id=session_id)
 
 
 async def _save_session(session_id: str, session: SoolChatSession):
     """Save chat session to Redis."""
     if not redis_cache.client:
-        raise RuntimeError("Redis is not connected.")
+        raise AIServiceError(ErrorCode.REDIS_UNAVAILABLE)
     try:
         session.bind_session_id(session_id)
     except ValueError as exc:
-        raise RuntimeError(str(exc)) from exc
-    await redis_cache.client.set(
-        _session_key(session_id),
-        json.dumps(session.to_dict(), ensure_ascii=False),
-        ex=SESSION_TTL_SECONDS,
-    )
+        raise AIServiceError(ErrorCode.INVALID_SESSION_PAYLOAD) from exc
+    try:
+        await redis_cache.client.set(
+            _session_key(session_id),
+            json.dumps(session.to_dict(), ensure_ascii=False),
+            ex=SESSION_TTL_SECONDS,
+        )
+    except (RedisError, OSError) as exc:
+        raise AIServiceError(ErrorCode.REDIS_UNAVAILABLE) from exc
 
 
 async def get_chat_response(request: ChatRequest) -> ChatResponse:

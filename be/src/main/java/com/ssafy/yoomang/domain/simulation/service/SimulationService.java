@@ -103,7 +103,7 @@ public class SimulationService {
           "expertFeedback": "상태값과 재료 구성을 종합한 명인의 피드백"
         }
         
-        어려운 용어는 최대한 쉽게 알려줘.
+        어려운 용어는 최대한 쉽게 알려줘. 프로그래밍 용어나 여기서 명시한 상태값 등은 직접 적지말고 자연스럽게 풀어서 설명해.
         """,
                 originalRecipe.getTitle(),
                 originalRecipe.getIndexText(),
@@ -119,6 +119,11 @@ public class SimulationService {
         try {
             SimulationResponseDto responseDto = objectMapper.readValue(aiJsonResponse, SimulationResponseDto.class);
             responseDto.setSimulationStatus(status);
+
+            responseDto.setTitle(originalRecipe.getTitle());
+            responseDto.setSource(originalRecipe.getSource());
+            responseDto.setCategoryGrain(originalRecipe.getCategoryGrain());
+
             return responseDto;
         } catch (Exception e) {
             log.error("AI 응답 파싱 실패: {}", aiJsonResponse, e);

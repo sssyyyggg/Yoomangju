@@ -20,7 +20,7 @@ const AuthLayout = ({ children, subtitle }: AuthLayoutProps) => {
         <header className="flex flex-col gap-2 text-center">
           {/* <h1 className="font-gowun text-5xl font-bold leading-none text-um-txtblack">UMANGJU</h1> */}
           <div className="flex justify-center">
-            <img src={UMANGJU} alt="umangju" className="w-26" />
+            <img src={UMANGJU} alt="umangju" className="w-20" />
           </div>
           <div className="flex flex-col gap-1">
             <h2 className="text-xl leading-tight text-um-txtblack">

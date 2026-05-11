@@ -50,6 +50,8 @@ class DebugTokenUsage(BaseModel):
 
 class DebugQuestionItem(BaseModel):
     id: str | None = None
+    session_id: str | None = None
+    reset_session: bool = False
     question: str
     expected_intent: str | None = None
 
@@ -64,10 +66,18 @@ class DebugBatchRequest(BaseModel):
 
 class DebugBatchItemResult(BaseModel):
     id: str | None = None
+    session_id: str | None = None
     question: str
     expected_intent: str | None = None
     predicted_intent: str | None = None
     correct: bool | None = None
+    is_followup: bool = False
+    context_type: str | None = None
+    followup_reason: str | None = None
+    rag_called: bool = False
+    cached_recipe_id_before: str | None = None
+    cached_recipe_id_after: str | None = None
+    reference_recipe_ids: list[str] = Field(default_factory=list)
     llm_called: bool = False
     token_usage: DebugTokenUsage | None = None
     timings: dict[str, float] = Field(default_factory=dict)

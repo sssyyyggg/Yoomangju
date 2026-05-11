@@ -58,10 +58,13 @@ class Settings(BaseSettings):
     FAISS_DOCS_PATH: str | None = None
     FAISS_INDEX_DIR: str | None = None
     BM25_PKL_PATH: str
+
     MODERN_FAISS_INDEX_PATH: str
     MODERN_FAISS_INDEX_PKL_PATH: str | None = None
     MODERN_BM25_PKL_PATH: str
     AUTO_BUILD_MISSING_INDICES: bool = False
+
+    MAPPING_MAP_PATH: str | None = None
 
     # Score
     FAISS_K: int = 30
@@ -163,6 +166,11 @@ class Settings(BaseSettings):
     @property
     def modern_bm25_pkl_path(self) -> Path:
         return resolve_ai_path(self.MODERN_BM25_PKL_PATH)
+
+    def mapping_map_path(self) -> Path | None:
+        if not self.MAPPING_MAP_PATH:
+            return None
+        return resolve_ai_path(self.MAPPING_MAP_PATH)
 
 
 settings = Settings()

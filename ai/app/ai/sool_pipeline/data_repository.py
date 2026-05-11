@@ -5,9 +5,11 @@ from datetime import date, datetime
 from typing import Any
 
 from bson import ObjectId
+from pymongo.errors import PyMongoError
 
 from app.ai.sool_pipeline.types import SoolDomain
 from app.core.database import db_client
+from app.core.errors import AIServiceError, ErrorCode
 
 
 @dataclass(frozen=True)
@@ -26,10 +28,14 @@ def recipe_collection_name(domain: str) -> str:
 async def load_pipeline_data(domain: str = SoolDomain.TRADITIONAL) -> PipelineData:
     """Load runtime pipeline data from MongoDB recipe documents."""
     if db_client.db is None:
-        raise RuntimeError("MongoDB is not connected. Pipeline data cannot be loaded.")
+        raise AIServiceError(ErrorCode.MONGO_UNAVAILABLE)
 
-    collection_name = recipe_collection_name(domain)
-    recipes = await _load_collection_documents(collection_name)
+
+    try:
+        collection_name = recipe_collection_name(domain)
+        recipes = await _load_collection_documents(collection_name)
+    except (PyMongoError, OSError) as exc:
+        raise AIServiceError(ErrorCode.MONGO_UNAVAILABLE) from exc
 
     if not recipes:
         raise RuntimeError(f"MongoDB {collection_name} collection is empty. Pipeline data cannot be loaded.")

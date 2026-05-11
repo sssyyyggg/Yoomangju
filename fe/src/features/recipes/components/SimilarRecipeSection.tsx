@@ -64,7 +64,7 @@ const SimilarRecipeCard: React.FC<SimilarCardProps> = ({ item, index, allRecipes
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ delay: index * 0.05 }}
-      style={{ width: '100%' }}
+      className="w-full"
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
     >
@@ -92,79 +92,78 @@ const SimilarRecipeCard: React.FC<SimilarCardProps> = ({ item, index, allRecipes
         }}
       >
         <span
-          style={{
-            position: 'absolute',
-            top: '-10px',
-            right: '-10px',
-            fontSize: '70px',
-            opacity: 0.04,
-            lineHeight: 1,
-            pointerEvents: 'none',
-            userSelect: 'none',
-          }}
+          className="absolute -top-[10px] -right-[10px] text-[70px] opacity-[0.04] leading-none pointer-events-none select-none"
         >
           🍶
         </span>
 
         {/* 상단: 제목 + 점수 배지 */}
         <Box direction="row" justifyContent="space-between" alignItems="flex-start" gap="small">
-          <h4 style={{ margin: 0, fontSize: '16px', fontWeight: 800, color: '#2a1505', letterSpacing: '-0.03em', lineHeight: 1.3, flex: 1 }}>
+          <h4 className="m-0 text-[16px] font-[800] text-[#2a1505] tracking-[-0.03em] leading-[1.3] flex-1">
             {item.title}
           </h4>
-          <span style={{ flexShrink: 0, fontSize: '11px', fontWeight: 700, color: scoreColor, background: scoreBg, border: `1px solid ${scoreColor}30`, borderRadius: '99px', padding: '3px 9px' }}>
+          <span className="shrink-0 text-[11px] font-bold rounded-full py-[3px] px-[9px]" style={{ color: scoreColor, background: scoreBg, border: `1px solid ${scoreColor}30` }}>
             {scoreLabel}
           </span>
         </Box>
 
         {/* 유사도 게이지 바 */}
         <Box direction="column" gap="none">
-          <Box direction="row" justifyContent="space-between" alignItems="center" htmlStyle={{ marginBottom: '5px' }}>
-            <span style={{ fontSize: '11px', color: '#bba88a', fontWeight: 500 }}>요소 일치율</span>
-            <span style={{ fontSize: '12px', fontWeight: 800, color: '#8a5a28' }}>{percent}%</span>
-          </Box>
+          <div className="flex justify-between items-center mb-[5px]">
+            <span className="text-[11px] text-[#bba88a] font-medium">요소 일치율</span>
+            <span className="text-[12px] font-[800] text-[#8a5a28]">{percent}%</span>
+          </div>
           <Box radius="circle" htmlStyle={{ height: '5px', background: 'rgba(196,149,106,0.15)', overflow: 'hidden' }}>
             <motion.div
               initial={{ width: 0 }}
               animate={{ width: `${percent}%` }}
               transition={{ duration: 1, ease: "easeOut" }}
-              style={{ height: '100%', background: 'linear-gradient(90deg, #d4a96a, #C4956A)', borderRadius: '99px' }}
+              className="h-full rounded-full" style={{ background: 'linear-gradient(90deg, #d4a96a, #C4956A)' }}
             />
           </Box>
         </Box>
 
         {/* 공통 요소 */}
         {item.matched_items.length > 0 && (
-          <Box direction="column" gap="small">
-            <p style={{ margin: 0, fontSize: '11px', fontWeight: 700, color: '#5a8a50', textTransform: 'uppercase' }}>✓ 공통 요소</p>
-            <Box direction="row" wrap gap="xsmall">
+          <div className="flex flex-col gap-2">
+            <p className="m-0 text-[11px] font-bold text-[#5a8a50] uppercase">✓ 공통 요소</p>
+            <div className="flex flex-wrap gap-1">
               {item.matched_items.slice(0, 4).map((ing) => (
-                <Box key={ing} paddingHorizontal="small" radius="small" htmlStyle={{ fontSize: '11.5px', color: '#4a7a40', background: 'rgba(90,138,80,0.1)', border: '1px solid rgba(90,138,80,0.2)', padding: '2px 7px' }}>
+                <span
+                  key={ing}
+                  className="text-[11.5px] rounded-[4px] px-[7px] py-[2px]"
+                  style={{ color: '#4a7a40', background: 'rgba(90,138,80,0.1)', border: '1px solid rgba(90,138,80,0.2)' }}
+                >
                   {ing}
-                </Box>
+                </span>
               ))}
-            </Box>
-          </Box>
+            </div>
+          </div>
         )}
 
         {/* 차별 요소 */}
         {displayMissingItems.length > 0 && (
-          <Box direction="column" gap="small">
-            <p style={{ margin: 0, fontSize: '11px', fontWeight: 700, color: '#C4956A', textTransform: 'uppercase' }}>✦ 이 술에만 있는 요소</p>
-            <Box direction="row" wrap gap="xsmall">
+          <div className="flex flex-col gap-2">
+            <p className="m-0 text-[11px] font-bold text-[#C4956A] uppercase">✦ 이 술에만 있는 요소</p>
+            <div className="flex flex-wrap gap-1">
               {displayMissingItems.slice(0, 3).map((ing) => (
-                <Box key={ing} paddingHorizontal="small" radius="small" htmlStyle={{ fontSize: '11.5px', color: '#8a5a28', background: 'rgba(196,149,106,0.12)', border: '1px solid rgba(196,149,106,0.25)', padding: '2px 7px' }}>
+                <span
+                  key={ing}
+                  className="text-[11.5px] rounded-[4px] px-[7px] py-[2px]"
+                  style={{ color: '#8a5a28', background: 'rgba(196,149,106,0.12)', border: '1px solid rgba(196,149,106,0.25)' }}
+                >
                   {ing}
-                </Box>
+                </span>
               ))}
-            </Box>
-          </Box>
+            </div>
+          </div>
         )}
 
-        <Box direction="row" justifyContent="flex-end" htmlStyle={{ marginTop: '2px' }}>
-          <span style={{ fontSize: '12px', color: '#C4956A', fontWeight: 700, opacity: hovered ? 1 : 0, transition: 'all 0.2s ease' }}>
+        <div className="flex justify-end mt-[2px]">
+          <span className={`text-[12px] text-[#C4956A] font-bold transition-all duration-200 ease-in-out ${hovered ? 'opacity-100' : 'opacity-0'}`}>
             레시피 보기 →
           </span>
-        </Box>
+        </div>
       </Box>
     </motion.div>
   );
@@ -175,7 +174,16 @@ const SimilarRecipeCard: React.FC<SimilarCardProps> = ({ item, index, allRecipes
 const SkeletonCard: React.FC = () => (
   <Box padding="large" radius="large" htmlStyle={{ background: '#fdf8f0', border: '1.5px solid #ecdccc', gap: '14px' }}>
     {[60, 90, 40, 70].map((w, i) => (
-      <div key={i} style={{ height: i === 0 ? '20px' : '12px', width: `${w}%`, background: 'linear-gradient(90deg, #f0e4d4 25%, #f9f0e4 50%, #f0e4d4 75%)', backgroundSize: '200% 100%', borderRadius: '6px', animation: 'shimmer 1.4s infinite' }} />
+      <div
+        key={i}
+        className={`${i === 0 ? 'h-5' : 'h-3'} rounded-[6px]`}
+        style={{
+          width: `${w}%`,
+          background: 'linear-gradient(90deg, #f0e4d4 25%, #f9f0e4 50%, #f0e4d4 75%)',
+          backgroundSize: '200% 100%',
+          animation: 'shimmer 1.4s infinite',
+        }}
+      />
     ))}
   </Box>
 );
@@ -224,10 +232,10 @@ const SimilarRecipeSection: React.FC<SimilarRecipeSectionProps> = ({ items, isLo
             🍶
           </Box>
           <Box direction="column" gap="none">
-            <h3 style={{ margin: 0, fontSize: '20px', fontWeight: 800, color: '#2a1505', letterSpacing: '-0.04em' }}>
+            <h3 className="m-0 text-[20px] font-[800] text-[#2a1505] tracking-[-0.04em]">
               전통의 맥을 잇는 유사 술
             </h3>
-            <p style={{ margin: '2px 0 0', fontSize: '13px', color: '#bba88a', fontWeight: 500 }}>
+            <p className="mt-[2px] mb-0 text-[13px] text-[#bba88a] font-medium">
               AI가 재료 구성을 분석해 선별한 비슷한 전통주입니다
             </p>
           </Box>
@@ -236,7 +244,7 @@ const SimilarRecipeSection: React.FC<SimilarRecipeSectionProps> = ({ items, isLo
         <motion.div
           animate={{ rotate: isExpanded ? 180 : 0 }}
           transition={{ duration: 0.3, ease: 'easeInOut' }}
-          style={{ color: '#C4956A', display: 'flex', alignItems: 'center' }}
+          className="text-[#C4956A] flex items-center"
         >
           <ChevronDown size={28} />
         </motion.div>
@@ -252,12 +260,7 @@ const SimilarRecipeSection: React.FC<SimilarRecipeSectionProps> = ({ items, isLo
             transition={{ duration: 0.4, ease: [0.04, 0.62, 0.23, 0.98] }}
             style={{ overflow: 'hidden' }}
           >
-            <div style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))',
-              gap: '16px',
-              paddingBottom: '20px'
-            }}>
+            <div className="grid gap-4 pt-3 pb-5" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))' }}>
               {isLoading
                 ? Array.from({ length: 3 }).map((_, i) => <SkeletonCard key={i} />)
                 : items.map((item, i) => (

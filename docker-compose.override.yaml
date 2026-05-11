@@ -5,7 +5,9 @@ services:
     image: yoomang-be-local
 
   yoomang-fastapi:
-    build: ./ai
+    build:
+      context: .
+      dockerfile: ai/Dockerfile
     image: yoomang-ai-local
 
   nginx:

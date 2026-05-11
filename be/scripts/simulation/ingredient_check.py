@@ -1,16 +1,35 @@
 import pymongo
+import os
+
+from dotenv import load_dotenv
+
+load_dotenv()
 
 # ==========================================
 # 1. MongoDB 설정 및 데이터 로드
 # ==========================================
-MONGO_URI = "mongodb://user:yoo1234@localhost:27017/"
+MONGO_HOST = os.getenv("MONGO_HOST", "localhost")
+MONGO_PORT = os.getenv("MONGO_PORT", "27017")
+MONGO_USER = os.getenv("MONGO_ROOT_USERNAME")
+MONGO_PASSWORD = os.getenv("MONGO_ROOT_PASSWORD")
+
+MONGO_URI = (
+    f"mongodb://{MONGO_USER}:{MONGO_PASSWORD}"
+    f"@{MONGO_HOST}:{MONGO_PORT}/"
+)
 DB_NAME = "chatbot_db"
-COLLECTION_NAME = "recipes"
+COLLECTION_NAME = "recipe"
 
 print("📡 MongoDB 연결 중...")
 client = pymongo.MongoClient(MONGO_URI)
 db = client[DB_NAME]
 collection = db[COLLECTION_NAME]
+
+# isSimulatable 필드가 존재하는 문서가 하나라도 있는지 확인합니다.
+if collection.find_one({"isSimulatable": {"$exists": True}}):
+    print("✅ 이미 시뮬레이션 메타 정보가 존재합니다. 전체 공정을 건너뜁니다.")
+    client.close()
+    exit()
 
 print("📦 레시피 데이터 로드 중...")
 recipes_list = list(collection.find({}))

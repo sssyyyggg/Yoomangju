@@ -1,24 +1,33 @@
 package com.ssafy.yoomang.domain.chat.service;
 
 // 🌟 [수정된 부분 1] 새롭게 분리한 Request / Response DTO 임포트
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ssafy.yoomang.domain.chat.dto.request.ChatbotAskRequestDto;
 import com.ssafy.yoomang.domain.chat.dto.request.FastApiChatRequestDto;
 import com.ssafy.yoomang.domain.chat.dto.response.ChatMessageResponseDto;
 import com.ssafy.yoomang.domain.chat.dto.response.ChatSessionListResponseDto;
+import com.ssafy.yoomang.domain.chat.dto.response.FastApiApiResponse;
 import com.ssafy.yoomang.domain.chat.dto.response.FastApiChatResponseDto;
-
 import com.ssafy.yoomang.domain.chat.entity.ChatSession;
 import com.ssafy.yoomang.domain.chat.entity.mongo.ChatMessage;
 import com.ssafy.yoomang.domain.chat.repository.ChatSessionRepository;
-
-// 🌟 [수정된 부분 2] ChatHistoryRepository 대신 ChatMessageRepository 사용
 import com.ssafy.yoomang.domain.chat.repository.mongo.ChatMessageRepository;
 import com.ssafy.yoomang.domain.user.entity.User;
 import com.ssafy.yoomang.domain.user.repository.UserRepository;
+import com.ssafy.yoomang.global.exception.CustomException;
+import com.ssafy.yoomang.global.exception.ErrorCode;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.client.HttpStatusCodeException;
 import org.springframework.web.client.RestTemplate;
 
 import java.time.LocalDateTime;
@@ -32,11 +41,12 @@ import java.util.stream.Collectors;
 public class ChatbotService {
 
     private final ChatSessionRepository chatSessionRepository;
-    private final ChatMessageRepository chatMessageRepository; // 🌟 ChatHistory 대체
+    private final ChatMessageRepository chatMessageRepository; // 초기 생성했던 ChatHistory 대체용 repository임
     private final UserRepository userRepository;
 
     // 빈 등록된 RestTemplate이 있다면 생성자 주입을 받는 것이 더 좋지만, 현재 구조 유지
     private final RestTemplate restTemplate = new RestTemplate();
+    private final ObjectMapper objectMapper; // JSON 파싱을 위해 주입받습니다.
 
     // 채팅방 생성 (MySQL 전용) -> 첫 채팅시 채팅방 생성이기에 사용하지 않음
 //    @Transactional
@@ -72,7 +82,18 @@ public class ChatbotService {
 
     // 무한 스크롤 커서 페이징 조회 (MongoDB 전용)
     @Transactional(readOnly = true)
-    public List<ChatMessageResponseDto> getMessages(String sessionId, String cursorId) {
+    public List<ChatMessageResponseDto> getMessages(Long userId, String sessionId, String cursorId) {
+
+        // 1. 방이 존재하는지 확인
+        ChatSession session = chatSessionRepository.findById(sessionId)
+                .orElseThrow(() -> new CustomException(ErrorCode.CHAT_SESSION_NOT_FOUND));
+
+        // 2. 남의 방인지 소유권 검증
+        if (!session.getUser().getId().equals(userId)) {
+            throw new CustomException(ErrorCode.FORBIDDEN_ACCESS); // 403 권한 없음
+        }
+
+        // 3. 메시지 조회
         List<ChatMessage> messages;
 
         if (cursorId == null || cursorId.isEmpty()) {
@@ -105,7 +126,7 @@ public class ChatbotService {
             sessionId = UUID.randomUUID().toString(); // 방금 만든 따끈따끈한 ID!
 
             User user = userRepository.findById(userId)
-                    .orElseThrow(() -> new IllegalArgumentException("사용자를 찾을 수 없습니다."));
+                    .orElseThrow(() -> new CustomException(ErrorCode.USER_NOT_FOUND)); // 사용자가 없을때
 
             chatSession = ChatSession.builder()
                     .sessionId(sessionId)
@@ -116,9 +137,14 @@ public class ChatbotService {
                     .build();
             chatSessionRepository.save(chatSession);
         } else {
-            // 이미 방이 있다면 기존 방 불러오기
+            // 메세지 요청시 이미 방이 있다면 기존 방 불러오기
             chatSession = chatSessionRepository.findById(sessionId)
-                    .orElseThrow(() -> new IllegalArgumentException("유효하지 않은 세션입니다."));
+                    .orElseThrow(() -> new CustomException(ErrorCode.CHAT_SESSION_NOT_FOUND));
+
+            // 다른 사용자의 방에 요청하는 것인지 소유권 검증
+            if (!chatSession.getUser().getId().equals(userId)) {
+                throw new CustomException(ErrorCode.FORBIDDEN_ACCESS);
+            }
         }
 
         // 2. 유저의 질문을 몽고DB에 저장 (위에서 생성한 sessionId 사용)
@@ -160,22 +186,68 @@ public class ChatbotService {
                 .build();
     }
 
+    @Value("${ai.chatbot.url}")
+    private String aiServerUrl;
+
     // Map 타입 통신을 버리고, 객체(DTO) 기반의 안전한 통신으로 변경
     private FastApiChatResponseDto callFastApi(String sessionId, String question) {
+        FastApiChatRequestDto requestDto = new FastApiChatRequestDto(sessionId, question);
+
         try {
-            // Docker 환경: http://yoomang-fastapi:8000/api/ai/route
-            // 로컬 테스트 환경: http://127.0.0.1:8000/api/ai/route
-            String aiServerUrl = "https://yoomangju.kr/ai/api/v1/chat";
+            // FastAPI의 공통 규격인 FastApiApiResponse 타입으로 먼저 받습니다.
+            // 성공 시 data 안에 FastApiChatResponseDto 가 들어있게 됩니다.
+            var responseType = new ParameterizedTypeReference<FastApiApiResponse<FastApiChatResponseDto>>() {};
 
-            // Map 대신 명확한 Request DTO 사용
-            FastApiChatRequestDto requestDto = new FastApiChatRequestDto(sessionId, question);
+            ResponseEntity<FastApiApiResponse<FastApiChatResponseDto>> responseEntity =
+                    restTemplate.exchange(
+                            aiServerUrl + "/api/v1/chat",
+                            HttpMethod.POST,
+                            new HttpEntity<>(requestDto),
+                            responseType
+                    );
 
-            // Map 대신 명확한 Response DTO로 파싱
-            return restTemplate.postForObject(aiServerUrl, requestDto, FastApiChatResponseDto.class);
+            FastApiApiResponse<FastApiChatResponseDto> body = responseEntity.getBody();
+
+            // [추가된 디버깅 로그] FastAPI가 도대체 뭐라고 보냈는지 텍스트로 찍어봅니다.
+            log.info("FastAPI에서 넘어온 원본 응답: {}", body);
+
+            // 성공/실패 여부를 body.success()로 아주 우아하게 판별!
+            if (body != null && body.success() && body.data() != null) {
+                return body.data(); // 성공했으니 데이터만 쏙 빼서 리턴
+            } else {
+                // success가 true인데 data가 없는 기현상 대응
+                return new FastApiChatResponseDto("AI 서버 응답 형식이 올바르지 않습니다.", null);
+            }
+
+        } catch (HttpStatusCodeException e) {
+            // 2. FastAPI에서 4xx, 5xx 에러 코드를 던졌을 때 (409, 503 등)
+            log.warn("FastAPI HTTP 에러 발생 - 상태코드: {}, 상태값: {}", e.getStatusCode(), e.getStatusText());
+
+            String errorBodyString = e.getResponseBodyAsString();
+            try {
+                // 에러 바디를 FastApiApiResponse 구조로 역직렬화
+                FastApiApiResponse<?> errorResponse = objectMapper.readValue(errorBodyString, FastApiApiResponse.class);
+
+                if (errorResponse != null && errorResponse.error() != null) {
+                    var errorDetail = errorResponse.error();
+
+                    // 로그에 상세 정보 기록 (디버깅용)
+                    log.error("[AI 에러 상세] 코드: {}, 재시도 가능여부: {}, 메시지: {}",
+                            errorDetail.code(), errorDetail.retryable(), errorDetail.message());
+
+                    // 사용자에게는 명인이 안내하는 것처럼 부드럽게 메시지 전달
+                    return new FastApiChatResponseDto("AI 서버 안내: " + errorDetail.message(), null);
+                }
+            } catch (JsonProcessingException parseException) {
+                log.error("에러 바디 파싱 실패: {}", errorBodyString);
+            }
+
+            return new FastApiChatResponseDto("AI 서버 내부 오류로 답변을 드릴 수 없습니다.", null);
 
         } catch (Exception e) {
-            log.error("AI 서버(FastAPI) 통신 중 오류 발생: ", e);
-            throw new RuntimeException("AI 챗봇 서버와 통신할 수 없습니다. 잠시 후 다시 시도해주세요.");
+            // 3. 아예 서버가 죽었거나 타임아웃이 난 경우
+            log.error("AI 서버 연결 실패: ", e);
+            return new FastApiChatResponseDto("현재 AI 서버와 통신이 원활하지 않습니다. 잠시 후 다시 시도해 주세요.", null);
         }
     }
 }

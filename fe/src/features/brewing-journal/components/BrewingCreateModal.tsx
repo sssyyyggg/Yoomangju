@@ -141,87 +141,39 @@ const BrewingCreateModal: React.FC<BrewingCreateModalProps> = ({
     /* 모달 오버레이 */
     <div
       onClick={onClose}
-      style={{
-        position: 'fixed',
-        inset: 0,
-        background: 'rgba(20, 10, 0, 0.55)',
-        backdropFilter: 'blur(4px)',
-        zIndex: 1000,
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: '20px',
-      }}
+      className="fixed inset-0 z-[1000] flex items-center justify-center p-5"
+      style={{ background: 'rgba(20, 10, 0, 0.55)', backdropFilter: 'blur(4px)' }}
     >
       {/* 모달 패널 */}
       <div
         onClick={(e) => e.stopPropagation()}
-        style={{
-          background: 'linear-gradient(160deg, #fffdf8 0%, #fdf6ea 100%)',
-          borderRadius: '24px',
-          width: '100%',
-          maxWidth: '540px',
-          maxHeight: '88vh',
-          overflowY: 'auto',
-          boxShadow: '0 24px 64px rgba(100, 60, 10, 0.25)',
-          border: '1px solid #f0dfc8',
-          animation: 'modalSlideIn 0.25s ease',
-        }}
+        className="w-full max-w-[540px] max-h-[88vh] overflow-y-auto rounded-[24px] border border-[#f0dfc8] shadow-[0_24px_64px_rgba(100,60,10,0.25)]"
+        style={{ background: 'linear-gradient(160deg, #fffdf8 0%, #fdf6ea 100%)', animation: 'modalSlideIn 0.25s ease' }}
       >
         {/* 모달 헤더 */}
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            padding: '22px 24px 18px',
-            borderBottom: '1px solid #f0dfc8',
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <span style={{ fontSize: '22px' }}>🏺</span>
+        <div className="flex items-center justify-between pt-[22px] px-6 pb-[18px] border-b border-[#f0dfc8]">
+          <div className="flex items-center gap-[10px]">
+            <span className="text-[22px]">🏺</span>
             <div>
-              <h2
-                style={{
-                  margin: 0,
-                  fontSize: '18px',
-                  fontWeight: 800,
-                  color: '#2a1505',
-                  letterSpacing: '-0.04em',
-                }}
-              >
+              <h2 className="m-0 text-[18px] font-[800] text-[#2a1505] tracking-[-0.04em]">
                 {mode === 'create' ? '새 양조 일지 등록' : '양조 정보 수정'}
               </h2>
-              <p style={{ margin: '2px 0 0', fontSize: '12px', color: '#9a7a55' }}>
+              <p className="mt-[2px] mb-0 text-[12px] text-[#9a7a55]">
                 {mode === 'create' ? '나만의 전통주 양조를 기록해보세요' : '진행 중인 양조 정보를 변경합니다'}
               </p>
             </div>
           </div>
           <button
             onClick={onClose}
-            style={{
-              width: '32px',
-              height: '32px',
-              borderRadius: '50%',
-              border: '1px solid #f0dfc8',
-              background: '#fff',
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              fontSize: '16px',
-              color: '#9a7a55',
-              transition: 'all 0.15s',
-              flexShrink: 0,
-            }}
+            className="w-8 h-8 rounded-full border border-[#f0dfc8] bg-white cursor-pointer flex items-center justify-center text-[16px] text-[#9a7a55] transition-all duration-150 shrink-0"
           >
             ✕
           </button>
         </div>
 
         {/* 폼 */}
-        <form onSubmit={handleSubmit} style={{ padding: '20px 24px 24px' }}>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+        <form onSubmit={handleSubmit} className="pt-5 px-6 pb-6">
+          <div className="flex flex-col gap-4">
 
             {/* 술 이름 */}
             <FormField label="술 이름" required error={errors.name}>
@@ -235,7 +187,7 @@ const BrewingCreateModal: React.FC<BrewingCreateModalProps> = ({
 
             {/* 레시피 선택 (검색형 입력) */}
             <FormField label="레시피" required error={errors.recipe}>
-              <div style={{ position: 'relative' }}>
+              <div className="relative">
                 <Input
                   placeholder="레시피 이름을 검색하거나 직접 입력..."
                   value={recipeQuery || form.recipe}
@@ -250,23 +202,9 @@ const BrewingCreateModal: React.FC<BrewingCreateModalProps> = ({
                   icon="🔍"
                 />
                 {showSuggestions && (filteredSuggestions.length > 0 || isLoadingSuggestions) && (
-                  <div
-                    style={{
-                      position: 'absolute',
-                      top: 'calc(100% + 4px)',
-                      left: 0,
-                      right: 0,
-                      background: '#fff',
-                      border: '1px solid #f0dfc8',
-                      borderRadius: '12px',
-                      boxShadow: '0 8px 24px rgba(100,60,10,0.15)',
-                      zIndex: 10,
-                      maxHeight: '220px',
-                      overflowY: 'auto',
-                    }}
-                  >
+                  <div className="absolute top-[calc(100%+4px)] left-0 right-0 bg-white border border-[#f0dfc8] rounded-xl shadow-[0_8px_24px_rgba(100,60,10,0.15)] z-10 max-h-[220px] overflow-y-auto">
                     {isLoadingSuggestions && filteredSuggestions.length === 0 ? (
-                      <div style={{ padding: '12px', fontSize: '12px', color: '#9a7a55', textAlign: 'center' }}>
+                      <div className="p-3 text-[12px] text-[#9a7a55] text-center">
                         검색 중...
                       </div>
                     ) : (
@@ -298,19 +236,7 @@ const BrewingCreateModal: React.FC<BrewingCreateModalProps> = ({
                             setRecipeQuery(s.title);
                             setShowSuggestions(false);
                           }}
-                          style={{
-                            display: 'block',
-                            width: '100%',
-                            padding: '10px 14px',
-                            textAlign: 'left',
-                            border: 'none',
-                            background: 'transparent',
-                            cursor: 'pointer',
-                            fontSize: '13px',
-                            color: '#5c3d1e',
-                            borderBottom: '1px solid #faf0e8',
-                            transition: 'background 0.1s',
-                          }}
+                          className="block w-full py-[10px] px-[14px] text-left border-none bg-transparent cursor-pointer text-[13px] text-[#5c3d1e] border-b border-[#faf0e8] transition-colors duration-100"
                           onMouseEnter={(e) => {
                             (e.currentTarget as HTMLButtonElement).style.background = '#fdf5e8';
                           }}
@@ -318,10 +244,10 @@ const BrewingCreateModal: React.FC<BrewingCreateModalProps> = ({
                             (e.currentTarget as HTMLButtonElement).style.background = 'transparent';
                           }}
                         >
-                          <span style={{ display: 'flex', alignItems: 'center', gap: '6px', width: '100%', color: '#3a2010' }}>
-                            <span style={{ fontSize: '14px' }}>🍶</span>
-                            <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', width: '100%' }}>
-                              <span style={{ fontWeight: 600 }}>{s.title}</span>
+                          <span className="flex items-center gap-[6px] w-full text-[#3a2010]">
+                            <span className="text-[14px]">🍶</span>
+                            <span className="flex flex-col items-start w-full">
+                              <span className="font-semibold">{s.title}</span>
                               {(() => {
                                 const lits = s.literatureTitles;
                                 if (!lits) return null;
@@ -331,7 +257,7 @@ const BrewingCreateModal: React.FC<BrewingCreateModalProps> = ({
                                   : [typeof lits === 'object' ? ((lits as any).title || (lits as any).name) : lits];
                                 const text = texts.filter(Boolean).join(', ');
                                 if (text && text !== 'None') {
-                                  return <span style={{ fontSize: '11px', color: '#9a7a55', fontWeight: 400 }}>{text}</span>;
+                                  return <span className="text-[11px] text-[#9a7a55] font-normal">{text}</span>;
                                 }
                                 return null;
                               })()}
@@ -345,25 +271,9 @@ const BrewingCreateModal: React.FC<BrewingCreateModalProps> = ({
               </div>
               {/* 선택된 레시피 표시 */}
               {form.recipe && !showSuggestions && (
-                <div
-                  style={{
-                    marginTop: '6px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '6px',
-                    fontSize: '12px',
-                    color: '#7a5a30',
-                  }}
-                >
+                <div className="mt-[6px] flex items-center gap-[6px] text-[12px] text-[#7a5a30]">
                   <span>✓</span>
-                  <span
-                    style={{
-                      background: '#fdf0e0',
-                      border: '1px solid #f0dfc8',
-                      borderRadius: '6px',
-                      padding: '2px 8px',
-                    }}
-                  >
+                  <span className="bg-[#fdf0e0] border border-[#f0dfc8] rounded-md py-[2px] px-2">
                     {form.recipe}
                   </span>
                 </div>
@@ -389,7 +299,7 @@ const BrewingCreateModal: React.FC<BrewingCreateModalProps> = ({
             </FormField>
 
             {/* 날짜 2열 */}
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+            <div className="grid grid-cols-2 gap-3">
               <FormField label="시작일" required error={errors.startDate}>
                 <Input
                   type="date"
@@ -425,35 +335,13 @@ const BrewingCreateModal: React.FC<BrewingCreateModalProps> = ({
                 value={form.memo}
                 onChange={(e) => handleChange('memo', e.target.value)}
                 rows={3}
-                style={{
-                  width: '100%',
-                  padding: '10px 14px',
-                  border: '1px solid #f0dfc8',
-                  borderRadius: '10px',
-                  background: '#fff',
-                  fontSize: '13px',
-                  color: '#3a2010',
-                  outline: 'none',
-                  resize: 'vertical',
-                  fontFamily: 'inherit',
-                  lineHeight: 1.6,
-                  boxSizing: 'border-box',
-                  transition: 'border-color 0.15s',
-                }}
-                onFocus={(e) => {
-                  e.currentTarget.style.borderColor = '#C4956A';
-                  e.currentTarget.style.boxShadow = '0 0 0 3px rgba(196,149,106,0.15)';
-                }}
-                onBlur={(e) => {
-                  e.currentTarget.style.borderColor = '#f0dfc8';
-                  e.currentTarget.style.boxShadow = 'none';
-                }}
+                className="w-full py-[10px] px-[14px] border border-[#f0dfc8] rounded-[10px] bg-white text-[13px] text-[#3a2010] outline-none resize-y font-inherit leading-[1.6] box-border transition-colors duration-150 focus:border-[#C4956A] focus:shadow-[0_0_0_3px_rgba(196,149,106,0.15)]"
               />
             </FormField>
           </div>
 
           {/* 버튼 영역 */}
-          <div style={{ display: 'flex', gap: '10px', marginTop: '24px' }}>
+          <div className="flex gap-[10px] mt-6">
             <Button
               type="button"
               variant="weak"
