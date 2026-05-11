@@ -1,6 +1,10 @@
 import pymongo
 import os
 
+from dotenv import load_dotenv
+
+load_dotenv()
+
 # ==========================================
 # 1. MongoDB 설정 및 데이터 로드
 # ==========================================
@@ -14,7 +18,7 @@ MONGO_URI = (
     f"@{MONGO_HOST}:{MONGO_PORT}/"
 )
 DB_NAME = "chatbot_db"
-COLLECTION_NAME = "recipes"
+COLLECTION_NAME = "recipe"
 
 print("📡 MongoDB 연결 중...")
 client = pymongo.MongoClient(MONGO_URI)
