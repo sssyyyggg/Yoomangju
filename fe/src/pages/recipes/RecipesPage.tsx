@@ -131,16 +131,16 @@ const RecipesPage: React.FC = () => {
   };
 
   return (
-    <div style={{ minHeight: '100vh', background: 'linear-gradient(160deg, #fffdf9 0%, #fdf5e6 60%, #f9edd8 100%)' }}>
+    <div className="min-h-screen" style={{ background: 'linear-gradient(160deg, #fffdf9 0%, #fdf5e6 60%, #f9edd8 100%)' }}>
       <AppHeader />
-      <main style={{ maxWidth: '1100px', margin: '0 auto', padding: '40px 24px 60px' }}>
+      <main className="max-w-[1100px] mx-auto pt-10 px-6 pb-[60px]">
         
-        <div style={{ textAlign: 'center', marginBottom: '32px' }}>
-          <h1 style={{ margin: '0 0 8px', fontSize: '28px', fontWeight: 800, color: '#2a1505' }}>전통주 레시피</h1>
-          <p style={{ margin: 0, fontSize: '14px', color: '#9a7a55' }}>{totalElements}개의 전통주 레시피가 있습니다</p>
+        <div className="text-center mb-8">
+          <h1 className="m-0 mb-2 text-[28px] font-[800] text-[#2a1505]">전통주 레시피</h1>
+          <p className="m-0 text-[14px] text-[#9a7a55]">{totalElements}개의 전통주 레시피가 있습니다</p>
         </div>
 
-        <div style={{ maxWidth: '500px', margin: '0 auto 28px' }}>
+        <div className="max-w-[500px] mx-auto mb-7">
           <Input 
             value={inputValue} 
             onChange={handleInputChange} 
@@ -150,47 +150,48 @@ const RecipesPage: React.FC = () => {
           />
         </div>
 
-        <div style={{ marginBottom: '20px' }}>
+        <div className="mb-5">
           <RecipeFilterBar filters={filters} onFilterChange={handleFilterChange} isOpen={isFilterOpen} onToggle={() => setIsFilterOpen(!isFilterOpen)} />
         </div>
 
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
-          <p style={{ margin: 0, fontSize: '13px', color: '#9a7a55', fontWeight: 600 }}>총 {totalElements}건</p>
+        <div className="flex justify-between items-center mb-4">
+          <p className="m-0 text-[13px] text-[#9a7a55] font-semibold">총 {totalElements}건</p>
           {hasActiveFilters && (
-            <button onClick={handleResetFilters} style={{ background: 'none', border: 'none', color: '#5c3d1e', fontSize: '12px', fontWeight: 700, cursor: 'pointer', padding: '4px 8px' }}>
+            <button onClick={handleResetFilters} className="bg-transparent border-none text-[#5c3d1e] text-[12px] font-bold cursor-pointer py-1 px-2">
               ✕ 필터 초기화
             </button>
           )}
         </div>
 
         {/* 그리드 영역 */}
-        <div style={{ minHeight: '400px', position: 'relative', marginBottom: '40px' }}>
+        <div className="min-h-[400px] relative mb-10">
           {isLoading ? (
-            <div style={{ textAlign: 'center', padding: '80px 0', color: '#8B7355' }}>데이터 로딩 중...</div>
+            <div className="text-center py-20 text-[#8B7355]">데이터 로딩 중...</div>
           ) : isError ? (
-            <div style={{ textAlign: 'center', padding: '80px 0', color: '#d32f2f' }}>데이터를 불러올 수 없습니다.</div>
+            <div className="text-center py-20 text-[#d32f2f]">데이터를 불러올 수 없습니다.</div>
           ) : recipes.length === 0 ? (
-            <div style={{ textAlign: 'center', padding: '80px 0', color: '#9a7a55' }}>검색 결과가 없습니다.</div>
+            <div className="text-center py-20 text-[#9a7a55]">검색 결과가 없습니다.</div>
           ) : (
             <>
-              <div style={{ 
-                display: 'grid', 
-                gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', 
-                gap: '16px',
-                pointerEvents: isNavigatingToDetail ? 'none' : 'auto'
-              }}>
+              <div
+                className="grid gap-4"
+                style={{
+                  gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))',
+                  pointerEvents: isNavigatingToDetail ? 'none' : 'auto'
+                }}
+              >
                 {recipes.map((recipe: any) => (
                   <RecipeCard key={recipe.recipeId} recipe={recipe} onClick={handleRecipeClick} />
                 ))}
               </div>
 
-              <div ref={observerTarget} style={{ padding: '40px 0', textAlign: 'center' }}>
+              <div ref={observerTarget} className="py-10 text-center">
                 {isFetchingNextPage ? (
-                  <p style={{ color: '#8B7355', fontSize: '14px' }}>더 불러오는 중...</p>
+                  <p className="text-[#8B7355] text-[14px]">더 불러오는 중...</p>
                 ) : hasNextPage ? (
-                  <p style={{ color: '#d5c8ba', fontSize: '14px' }}>스크롤을 내리면 더 많은 레시피가 나타납니다.</p>
+                  <p className="text-[#d5c8ba] text-[14px]">스크롤을 내리면 더 많은 레시피가 나타납니다.</p>
                 ) : (
-                  recipes.length > 0 && <p style={{ color: '#d5c8ba', fontSize: '14px' }}>모든 레시피를 다 불러왔습니다.</p>
+                  recipes.length > 0 && <p className="text-[#d5c8ba] text-[14px]">모든 레시피를 다 불러왔습니다.</p>
                 )}
               </div>
             </>
@@ -200,36 +201,8 @@ const RecipesPage: React.FC = () => {
         {/* 상단 이동 버튼 */}
         <button
           onClick={scrollToTop}
-          style={{
-            position: 'fixed',
-            bottom: '40px',
-            right: '40px',
-            width: '56px',
-            height: '56px',
-            borderRadius: '50%',
-            background: 'linear-gradient(135deg, #C4956A, #a07040)',
-            color: 'white',
-            border: 'none',
-            cursor: 'pointer',
-            boxShadow: '0 4px 16px rgba(139, 115, 85, 0.3)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            fontSize: '24px',
-            transition: 'all 0.3s ease',
-            opacity: showScrollTop ? 1 : 0,
-            visibility: showScrollTop ? 'visible' : 'hidden',
-            transform: showScrollTop ? 'translateY(0)' : 'translateY(20px)',
-            zIndex: 1000
-          }}
-          onMouseEnter={(e) => {
-            e.currentTarget.style.transform = 'translateY(-5px)';
-            e.currentTarget.style.boxShadow = '0 6px 20px rgba(139, 115, 85, 0.4)';
-          }}
-          onMouseLeave={(e) => {
-            e.currentTarget.style.transform = 'translateY(0)';
-            e.currentTarget.style.boxShadow = '0 4px 16px rgba(139, 115, 85, 0.3)';
-          }}
+          className={`fixed bottom-10 right-10 w-[56px] h-[56px] rounded-full text-white border-none cursor-pointer flex items-center justify-center text-[24px] z-[1000] transition-all duration-300 shadow-[0_4px_16px_rgba(139,115,85,0.3)] hover:-translate-y-[5px] hover:shadow-[0_6px_20px_rgba(139,115,85,0.4)] ${showScrollTop ? 'opacity-100 visible translate-y-0' : 'opacity-0 invisible translate-y-5'}`}
+          style={{ background: 'linear-gradient(135deg, #C4956A, #a07040)' }}
         >
           ↑
         </button>

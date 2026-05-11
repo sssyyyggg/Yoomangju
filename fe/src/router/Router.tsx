@@ -3,7 +3,7 @@ import { createBrowserRouter } from "react-router-dom";
 
 const MainPage = lazy(() => import("@/pages/main/MainPage"));
 const NotFoundPage = lazy(() => import("@/pages/NotFoundPage"));
-const ComponentTestPage = lazy(() => import("@/pages/ComponentTestPage"));
+
 const LoginPage = lazy(() => import("@/pages/auth/LoginPage"));
 const SignupPage = lazy(() => import("@/pages/auth/SignupPage"));
 const FindPasswordPage = lazy(() => import("@/pages/auth/FindPasswordPage"));
@@ -24,14 +24,7 @@ export const router = createBrowserRouter([
       </Suspense>
     ),
   },
-  {
-    path: "/dev/components",
-    element: (
-      <Suspense fallback={<LoadingFallback />}>
-        <ComponentTestPage />
-      </Suspense>
-    ),
-  },
+
   {
     path: "/login",
     element: (
