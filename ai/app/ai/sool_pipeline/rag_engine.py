@@ -99,10 +99,11 @@ class RAGEngine:
         """검색부터 rerank까지 실행함. 최종 후보 문서 리스트 반환함."""
         # 1. 질문 분석 (긍정/부정 조건 추출)
         analysis = self.analyzer.analyze(refined_query)
+        is_negative_query = bool(analysis["negative"])
         
         # 2. 부정 조건이 있다면 '제외할 레시피 ID' 세트 생성 (Forbidden List)
         forbidden_ids = set()
-        if analysis["negative"]:
+        if is_negative_query:
             forbidden_ids = {
                 r_id for r_id, ingredients in self._ingredients_by_recipe_id.items()
                 if any(neg in ingredients for neg in analysis["negative"])
@@ -110,7 +111,7 @@ class RAGEngine:
 
         # 3. 검색어 정제 및 보강 (부정 키워드 노이즈 제거 + 메타 키워드 추가)
         search_query = refined_query
-        if analysis["negative"]:
+        if is_negative_query:
             for neg in analysis["negative"]:
                 search_query = search_query.replace(neg, "")
             search_query = re.sub(r"(없이|안 들어가는|안들어가는|안 들어간|안들어간|제외|빼고|말고|없는|않은|않는|넣지)", "", search_query).strip()
@@ -121,8 +122,18 @@ class RAGEngine:
         if analysis.get("features"):
             search_query += " " + " ".join(analysis["features"])
 
-        # 4. 검색 실행
-        initial_docs = self.get_dynamic_retriever(intent).invoke(search_query) or []
+        # 4. 검색 실행 (부정 질문일 경우 검색 범위를 대폭 늘려 후보군 확보)
+        retriever = self.get_dynamic_retriever(intent)
+        search_k = 100 if is_negative_query else settings.FAISS_K
+        
+        # 리트리버 k값 동적 설정 (Ensemble 내부 검색기들 조정)
+        for r in retriever.retrievers:
+            if hasattr(r, "k"):
+                r.k = search_k
+            if hasattr(r, "search_kwargs"):
+                r.search_kwargs["k"] = search_k
+
+        initial_docs = retriever.invoke(search_query) or []
         
         # 5. 금지 목록(부정 조건) 필터링
         if forbidden_ids:
@@ -132,9 +143,9 @@ class RAGEngine:
             ]
             
             # 필터링 후 결과가 너무 적으면, 전체 레시피 중 금지되지 않은 것들로 보충
-            if len(initial_docs) < 5:
+            if len(initial_docs) < 10:
                 all_allowed = [r_id for r_id in self.recipe_map.keys() if r_id not in forbidden_ids]
-                initial_docs = self._inject_exact_matches(initial_docs, all_allowed[:20])
+                initial_docs = self._inject_exact_matches(initial_docs, all_allowed[:30])
 
         # 6. 룰 라우터 타겟 ID 주입 (부정 조건에 걸리지 않는 것만)
         if target_recipe_ids:
@@ -152,7 +163,10 @@ class RAGEngine:
 
         # 중복 제거 후 리랭크 후보 추출함.
         initial_docs = self._unique_by_content(initial_docs)
-        candidates = initial_docs[:getattr(settings, "RERANK_CANDIDATE_K", 15)]
+        
+        # 리랭킹 후보군도 부정 질문 시 더 많이 확보
+        rerank_k = 20 if is_negative_query else getattr(settings, "RERANK_CANDIDATE_K", 15)
+        candidates = initial_docs[:rerank_k]
 
         if not candidates:
             return []
@@ -169,8 +183,9 @@ class RAGEngine:
 
         ranked = sorted(candidates, key=lambda x: x.metadata.get("rerank_score", -10.0), reverse=True)
         
-        # 리랭커 점수(신뢰도) 임계값 완화 (부정 조건 대응)
-        ranked = [doc for doc in ranked if doc.metadata.get("rerank_score", -10.0) >= 0.01]
+        # 리랭커 점수 임계값 완화 (부정 질문은 더 낮게 설정)
+        threshold = -5.0 if is_negative_query else 0.01
+        ranked = [doc for doc in ranked if doc.metadata.get("rerank_score", -10.0) >= threshold]
         
         ranked = self.dedupe_docs(ranked, intent=intent)
         return ranked[:self.get_final_k(intent)]

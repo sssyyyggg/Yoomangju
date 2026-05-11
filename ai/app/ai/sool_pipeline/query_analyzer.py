@@ -13,12 +13,12 @@ class QueryAnalyzer:
         self.mapping_data = mapping_data or {}
 
         self.negation_patterns = [
-            # 1. 재료 없이 / 제외 / 빼고 / 말고
-            r"(?P<ingredient>[가-힣A-Za-z0-9·]+(?:\s*,\s*[가-힣A-Za-z0-9·]+)*)\s*(?:없이|제외|빼고|말고|제외하고|건너뛰고)",
+            # 1. 재료 없이 / 제외 / 빼고 / 말고 (쉼표, 공백, 조사 등 대응)
+            r"(?P<ingredient>[가-힣A-Za-z0-9·\s,와과이랑]+)\s*(?:없이|제외|빼고|말고|제외하고|건너뛰고)",
             # 2. 재료가 안 들어간 / 들어가지 않은
-            r"(?P<ingredient>[가-힣A-Za-z0-9·]+)(?:이|가)?\s*(?:안\s*들어|안들어|들어가지\s*않|들어있지\s*않)",
+            r"(?P<ingredient>[가-힣A-Za-z0-9·\s,와과이랑]+)(?:이|가)?\s*(?:안\s*들어|안들어|들어가지\s*않|들어있지\s*않)",
             # 3. 재료를 안 넣은 / 넣지 않은
-            r"(?P<ingredient>[가-힣A-Za-z0-9·]+)(?:을|를)?\s*(?:안\s*넣|안넣|넣지\s*않|사용하지\s*않|쓰지\s*않)",
+            r"(?P<ingredient>[가-힣A-Za-z0-9·\s,와과이랑]+)(?:을|를)?\s*(?:안\s*넣|안넣|넣지\s*않|사용하지\s*않|쓰지\s*않)",
         ]
 
         # 매핑 데이터를 미리 평탄화 및 정렬하여 저장
@@ -86,8 +86,8 @@ class QueryAnalyzer:
             matches = re.finditer(pattern, query)
             for match in matches:
                 raw_ing = match.group("ingredient")
-                # 콤마나 슬래시로 구분된 재료 분리
-                parts = [p.strip() for p in re.split(r"[,/]", raw_ing)]
+                # 콤마, 슬래시, 공백, 조사 등으로 구분된 재료 분리 (정규표현식 수정)
+                parts = [p.strip() for p in re.split(r"[,/\s]|와|과|이랑|및", raw_ing) if p.strip()]
                 for part in parts:
                     for ing in self.all_ingredients:
                         if ing in part and ing.strip():
