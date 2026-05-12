@@ -10,3 +10,618 @@
 - 질문 해석
 - 검색 실행
 """
+
+from __future__ import annotations
+
+import re
+from typing import Any
+
+from openai import OpenAI, OpenAIError
+
+from app.ai.sool_pipeline_v2.models import (
+    AnswerPlan,
+    AnswerResult,
+    LLMResult,
+    QueryType,
+    QuestionAnalysis,
+    SoolDomain,
+    TokenUsage,
+)
+from app.core.config import settings
+from app.core.errors import AIServiceError, ErrorCode
+
+
+client = OpenAI(
+    api_key=settings.OPENAI_API_KEY,
+    base_url=settings.OPENAI_BASE_URL,
+)
+
+
+# --------------------
+# 응답 포맷터
+# --------------------
+
+
+class ResponseFormatterV2:
+    @staticmethod
+    def direct_recipe(recipe: dict) -> str:
+        title = recipe.get("title", "제목 없음")
+        source = recipe.get("source") or recipe.get("book_name") or "출처 미상"
+        content = recipe.get("raw_text", {}).get("trs_text", "내용을 불러올 수 없습니다.")
+        return f"### [{source}] {title}\n\n{content}"
+
+    @staticmethod
+    def evidence(docs: list) -> str:
+        lines = ["검색 근거:"]
+        for index, doc in enumerate(docs, 1):
+            metadata = getattr(doc, "metadata", {})
+            title = metadata.get("title", "제목 없음")
+            source = metadata.get("source", "출처 미상")
+            score = metadata.get("rerank_score", 0.0)
+            lines.append(f"{index}. {title} ({source}) [신뢰도: {score:.2f}]")
+        return "\n".join(lines)
+
+    @staticmethod
+    def greeting(domain: str = SoolDomain.TRADITIONAL) -> str:
+        if domain == SoolDomain.MODERN:
+            return "안녕하세요. 현대주 제품 정보, 도수, 양조장, 비교, 추천 질문에 답변할 수 있습니다."
+        return "안녕하세요. 전통주 레시피, 재료, 제조법, 비교, 추천 질문에 답변할 수 있습니다."
+
+    @staticmethod
+    def help(domain: str = SoolDomain.TRADITIONAL) -> str:
+        if domain == SoolDomain.MODERN:
+            return (
+                "'현대주 도수 낮은 술 추천', '이 제품 양조장 알려줘', "
+                "'A와 B 현대주 차이 알려줘'처럼 질문해주세요."
+            )
+        return (
+            "'이화주 빚는 순서 알려줘', '멥쌀 안 들어가는 술 찾아줘', "
+            "'이화주 재료 비율 계산해줘'처럼 질문해주세요."
+        )
+
+    @staticmethod
+    def out_of_domain(domain: str = SoolDomain.TRADITIONAL) -> str:
+        if domain == SoolDomain.MODERN:
+            return "현대주 제품 정보와 관련된 질문에 답변할 수 있습니다."
+        return "전통주와 현대주 정보와 관련된 질문에 답변할 수 있습니다."
+
+
+# --------------------
+# 템플릿 답변
+# --------------------
+
+
+class TemplateAnswerServiceV2:
+    def __init__(self, formatter: ResponseFormatterV2 | None = None):
+        self.formatter = formatter or ResponseFormatterV2()
+
+    def answer(self, question: str, analysis: QuestionAnalysis, docs: list) -> AnswerResult:
+        query_type = analysis.query_type
+        domain = analysis.domain
+
+        if not docs:
+            missing = "관련 현대주 정보를 찾지 못했습니다." if domain == SoolDomain.MODERN else "관련 정보를 찾지 못했습니다."
+            return AnswerResult(
+                answer=missing,
+                answer_type="no_result",
+                llm_called=False,
+                evidence="검색 근거: 없음",
+            )
+
+        if query_type in [QueryType.RECOMMEND, QueryType.INGREDIENT_SEARCH]:
+            subject = "현대주 후보" if domain == SoolDomain.MODERN else "전통주 후보"
+            lines = [f"조건에 맞는 {subject}는 아래와 같습니다."]
+            lines.extend(self._doc_lines(docs[:4], preview_len=160))
+            return AnswerResult(
+                answer="\n".join(lines),
+                answer_type="template",
+                llm_called=False,
+                evidence=self.formatter.evidence(docs),
+            )
+
+        if query_type == QueryType.COMPARE:
+            return self._compare_fallback(docs, domain)
+
+        if query_type in [QueryType.ATTRIBUTE_DETAIL, QueryType.PROCEDURE_DETAIL, QueryType.SIMPLE_LOOKUP]:
+            return self._detail_fallback(docs, domain)
+
+        return AnswerResult(
+            answer="관련성이 높은 정보를 찾았습니다.",
+            answer_type="fallback_template",
+            llm_called=False,
+            evidence=self.formatter.evidence(docs),
+        )
+
+    def _compare_fallback(self, docs: list, domain: str) -> AnswerResult:
+        intro = "비교에 참고할 현대주 후보는 아래와 같습니다." if domain == SoolDomain.MODERN else "비교에 참고할 전통주 후보는 아래와 같습니다."
+        lines = [intro]
+        seen_titles = set()
+        for index, doc in enumerate(docs[:4], 1):
+            metadata = getattr(doc, "metadata", {})
+            title = metadata.get("title", "제목 없음")
+            source = metadata.get("source", "출처 미상")
+            if (title, source) in seen_titles:
+                continue
+            seen_titles.add((title, source))
+            preview = getattr(doc, "page_content", "").replace("\n", " ").strip()[:180]
+            lines.append(f"{index}. {title} ({source})")
+            if preview:
+                lines.append(f"   - {preview}")
+        return AnswerResult(
+            answer="\n".join(lines),
+            answer_type="compare_template",
+            llm_called=False,
+            evidence=self.formatter.evidence(docs),
+        )
+
+    def _detail_fallback(self, docs: list, domain: str) -> AnswerResult:
+        intro = "관련성이 높은 현대주 정보를 찾았습니다." if domain == SoolDomain.MODERN else "관련성이 높은 정보를 찾았습니다."
+        lines = [intro]
+        for index, doc in enumerate(docs[:3], 1):
+            metadata = getattr(doc, "metadata", {})
+            title = metadata.get("title", "제목 없음")
+            source = metadata.get("source", "출처 미상")
+            dropped = metadata.get("dropped_duplicates", 0)
+            suffix = f" 외 {dropped}건 문헌 존재" if dropped > 0 else ""
+            preview = getattr(doc, "page_content", "").replace("\n", " ").strip()[:220]
+            lines.append(f"{index}. {title} ({source}{suffix})")
+            if preview:
+                lines.append(f"   - {preview}")
+        return AnswerResult(
+            answer="\n".join(lines),
+            answer_type="detail_template",
+            llm_called=False,
+            evidence=self.formatter.evidence(docs),
+        )
+
+    @staticmethod
+    def _doc_lines(docs: list, preview_len: int) -> list[str]:
+        lines = []
+        for index, doc in enumerate(docs, 1):
+            metadata = getattr(doc, "metadata", {})
+            title = metadata.get("title", "제목 없음")
+            source = metadata.get("source", "출처 미상")
+            dropped = metadata.get("dropped_duplicates", 0)
+            suffix = f" 외 {dropped}건 문헌 존재" if dropped > 0 else ""
+            preview = getattr(doc, "page_content", "").replace("\n", " ").strip()
+            preview = preview[:preview_len] + "..." if len(preview) > preview_len else preview
+            lines.append(f"\n{index}. **{title} ({source}{suffix})**")
+            if preview:
+                lines.append(f"   - {preview}")
+        return lines
+
+
+# --------------------
+# 비율 계산기
+# --------------------
+
+
+class RatioCalculationService:
+    WATER_PATTERN = re.compile(r".*(물|정제수|냉수|찬물|정화수|쌀뜨물|장류수|약수).*")
+    GRAIN_PATTERN = re.compile(r".*(쌀|보리|밀|수수|조|기장|옥수수|율무|메밀|녹두|콩|팥|밤|고구마).*")
+    NURUK_PATTERN = re.compile(r".*(누룩|백효|진국|백국|효모|곡자|국자|이화곡).*")
+    USER_AMOUNT_PATTERNS = [
+        re.compile(r"(?P<name>[가-힣A-Za-z0-9·]+)\s*(?P<amount>\d+(?:\.\d+)?)\s*(?P<unit>kg|g|그램|ml|l|L|리터)"),
+        re.compile(r"(?P<amount>\d+(?:\.\d+)?)\s*(?P<unit>kg|g|그램|ml|l|L|리터)\s*(?P<name>[가-힣A-Za-z0-9·]+)"),
+    ]
+
+    def calculate(self, question: str, recipe: dict) -> AnswerResult:
+        original_ingredients = self._extract_original_ingredients(recipe)
+        if not original_ingredients:
+            return AnswerResult(
+                answer="원본 레시피의 재료 구조를 읽을 수 없어 비율 계산을 진행하지 못했습니다.",
+                answer_type="ratio_unavailable",
+                llm_called=False,
+                evidence=None,
+            )
+
+        user_inputs = self._extract_user_ingredients(question, original_ingredients)
+        if not user_inputs:
+            return AnswerResult(
+                answer="질문에서 재료명과 수량을 함께 찾지 못했습니다. 예: '찹쌀 1000g, 물 1500ml, 누룩 80g 비율 계산해줘'",
+                answer_type="ratio_unavailable",
+                llm_called=False,
+                evidence=None,
+            )
+
+        original_totals = self._aggregate_amounts(original_ingredients)
+        user_totals = self._aggregate_amounts(user_inputs)
+        missing = self._find_missing_ingredients(original_ingredients, user_inputs)
+        estimated_abv = self._calculate_estimated_abv(user_totals["grain"], user_totals["water"])
+        status = self._determine_status(original_totals, user_totals, missing)
+
+        answer = self._build_ratio_answer(
+            recipe=recipe,
+            original_ingredients=original_ingredients,
+            user_inputs=user_inputs,
+            original_totals=original_totals,
+            user_totals=user_totals,
+            missing=missing,
+            estimated_abv=estimated_abv,
+            status=status,
+        )
+        return AnswerResult(
+            answer=answer,
+            answer_type="ratio_template",
+            llm_called=False,
+            evidence=None,
+        )
+
+    def _extract_original_ingredients(self, recipe: dict) -> list[dict[str, Any]]:
+        collected: list[dict[str, Any]] = []
+        seen_keys: set[tuple[str, float]] = set()
+        process = recipe.get("process") or recipe.get("processes") or []
+
+        for step in process:
+            ingredients = step.get("ingredients") or step.get("ingredientDetails") or []
+            for detail in ingredients:
+                name = str(detail.get("name") or "").strip()
+                amount = self._to_float(detail.get("amount"))
+                if not name or amount is None:
+                    continue
+                key = (name, amount)
+                if key in seen_keys:
+                    continue
+                seen_keys.add(key)
+                collected.append({"name": name, "amount": amount})
+
+        if collected:
+            return collected
+
+        for name in recipe.get("ingredientNames") or recipe.get("ingredient_names") or []:
+            normalized = str(name).strip()
+            if normalized:
+                collected.append({"name": normalized, "amount": 0.0})
+        return collected
+
+    def _extract_user_ingredients(self, question: str, original_ingredients: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        original_names = [item["name"] for item in original_ingredients]
+        parsed: list[dict[str, Any]] = []
+
+        for pattern in self.USER_AMOUNT_PATTERNS:
+            for match in pattern.finditer(question):
+                raw_name = match.group("name")
+                amount = self._normalize_amount(match.group("amount"), match.group("unit"))
+                mapped_name = self._map_user_ingredient_name(raw_name, original_names)
+                parsed.append(
+                    {
+                        "name": mapped_name or raw_name,
+                        "amount": amount,
+                    }
+                )
+
+        deduped: dict[str, float] = {}
+        for item in parsed:
+            deduped[item["name"]] = deduped.get(item["name"], 0.0) + item["amount"]
+
+        return [{"name": name, "amount": amount} for name, amount in deduped.items()]
+
+    def _aggregate_amounts(self, ingredients: list[dict[str, Any]]) -> dict[str, float]:
+        grain = 0.0
+        water = 0.0
+        nuruk = 0.0
+        for ingredient in ingredients:
+            name = ingredient["name"]
+            amount = self._to_float(ingredient["amount"]) or 0.0
+            if self._is_water(name):
+                water += amount
+            elif self._is_grain(name):
+                grain += amount
+            elif self._is_nuruk(name):
+                nuruk += amount
+        return {"grain": grain, "water": water, "nuruk": nuruk}
+
+    def _find_missing_ingredients(self, original_ingredients: list[dict[str, Any]], user_ingredients: list[dict[str, Any]]) -> list[str]:
+        user_names = [item["name"] for item in user_ingredients]
+        missing = []
+        for original in original_ingredients:
+            original_name = original["name"]
+            is_provided = any(
+                user_name in original_name or original_name in user_name
+                for user_name in user_names
+            )
+            if not is_provided:
+                missing.append(original_name)
+        return missing
+
+    def _determine_status(
+        self,
+        original_totals: dict[str, float],
+        user_totals: dict[str, float],
+        missing: list[str],
+    ) -> str:
+        if missing:
+            return "INGREDIENT_MISSING"
+        if user_totals["grain"] == 0:
+            return "GRAIN_SHORTAGE"
+
+        original_grain = original_totals["grain"]
+        original_water = original_totals["water"]
+        original_nuruk = original_totals["nuruk"]
+        user_grain = user_totals["grain"]
+        user_water = user_totals["water"]
+        user_nuruk = user_totals["nuruk"]
+
+        if original_grain > 0:
+            original_water_ratio = original_water / original_grain if original_grain else 0.0
+            original_nuruk_ratio = original_nuruk / original_grain if original_grain else 0.0
+            user_water_ratio = user_water / user_grain if user_grain else 0.0
+            user_nuruk_ratio = user_nuruk / user_grain if user_grain else 0.0
+
+            if original_water_ratio > 0:
+                if user_water_ratio > original_water_ratio * 1.5:
+                    return "WATER_EXCESS"
+                if user_water_ratio < original_water_ratio * 0.7:
+                    return "WATER_SHORTAGE"
+            if original_nuruk_ratio > 0:
+                if user_nuruk_ratio > original_nuruk_ratio * 2.0:
+                    return "NURUK_EXCESS"
+                if user_nuruk_ratio < original_nuruk_ratio * 0.5:
+                    return "NURUK_SHORTAGE"
+
+        return "PERFECT_BALANCE"
+
+    def _build_ratio_answer(
+        self,
+        recipe: dict,
+        original_ingredients: list[dict[str, Any]],
+        user_inputs: list[dict[str, Any]],
+        original_totals: dict[str, float],
+        user_totals: dict[str, float],
+        missing: list[str],
+        estimated_abv: str,
+        status: str,
+    ) -> str:
+        title = recipe.get("title", "이 레시피")
+        source = recipe.get("source") or recipe.get("book_name") or "출처 미상"
+        original_water_ratio = self._safe_ratio(original_totals["water"], original_totals["grain"])
+        original_nuruk_ratio = self._safe_ratio(original_totals["nuruk"], original_totals["grain"])
+        user_water_ratio = self._safe_ratio(user_totals["water"], user_totals["grain"])
+        user_nuruk_ratio = self._safe_ratio(user_totals["nuruk"], user_totals["grain"])
+
+        lines = [f"`{title}` ({source}) 기준으로 비율을 계산했습니다."]
+        lines.append("")
+        lines.append("입력한 재료")
+        for item in user_inputs:
+            lines.append(f"- {item['name']}: {item['amount']:.1f}")
+
+        lines.append("")
+        lines.append("원본 대비 비율")
+        lines.append(f"- 원본 물/곡물 비율: {original_water_ratio:.2f}")
+        lines.append(f"- 입력 물/곡물 비율: {user_water_ratio:.2f}")
+        lines.append(f"- 원본 누룩/곡물 비율: {original_nuruk_ratio:.2f}")
+        lines.append(f"- 입력 누룩/곡물 비율: {user_nuruk_ratio:.2f}")
+
+        if missing:
+            lines.append("")
+            lines.append(f"빠진 재료: {', '.join(missing)}")
+
+        lines.append("")
+        lines.append(f"예상 도수: {estimated_abv}")
+        lines.append(f"판정: {self._status_message(status)}")
+
+        if original_ingredients:
+            lines.append("")
+            lines.append("원본 레시피에서 읽은 재료")
+            for item in original_ingredients[:10]:
+                amount_display = f"{item['amount']:.1f}" if item["amount"] else "수량 미상"
+                lines.append(f"- {item['name']}: {amount_display}")
+
+        return "\n".join(lines)
+
+    @staticmethod
+    def _status_message(status: str) -> str:
+        messages = {
+            "INGREDIENT_MISSING": "원본 레시피 기준으로 빠진 재료가 있어 결과 해석에 주의가 필요합니다.",
+            "GRAIN_SHORTAGE": "곡물량이 부족해 정상적인 비율 계산이 어렵습니다.",
+            "WATER_EXCESS": "원본보다 물 비율이 많이 높습니다.",
+            "WATER_SHORTAGE": "원본보다 물 비율이 낮습니다.",
+            "NURUK_EXCESS": "원본보다 누룩 비율이 많이 높습니다.",
+            "NURUK_SHORTAGE": "원본보다 누룩 비율이 낮습니다.",
+            "PERFECT_BALANCE": "원본 레시피와 크게 벗어나지 않는 비율입니다.",
+        }
+        return messages.get(status, status)
+
+    @staticmethod
+    def _calculate_estimated_abv(grain_amount: float, water_amount: float) -> str:
+        total_volume = grain_amount + water_amount
+        if total_volume <= 0:
+            return "측정 불가"
+        abv = (grain_amount * 0.15 / total_volume) * 100
+        return f"{abv:.1f}%"
+
+    @staticmethod
+    def _normalize_amount(amount_text: str, unit: str) -> float:
+        amount = float(amount_text)
+        if unit in ["kg"]:
+            return amount * 1000
+        if unit in ["l", "L", "리터"]:
+            return amount * 1000
+        return amount
+
+    @staticmethod
+    def _to_float(value: Any) -> float | None:
+        try:
+            if value is None:
+                return None
+            return float(value)
+        except (TypeError, ValueError):
+            return None
+
+    @staticmethod
+    def _safe_ratio(numerator: float, denominator: float) -> float:
+        if denominator <= 0:
+            return 0.0
+        return numerator / denominator
+
+    def _map_user_ingredient_name(self, raw_name: str, original_names: list[str]) -> str | None:
+        normalized = raw_name.strip()
+        for original_name in original_names:
+            if normalized in original_name or original_name in normalized:
+                return original_name
+        return None
+
+    def _is_water(self, name: str) -> bool:
+        return bool(self.WATER_PATTERN.match(name))
+
+    def _is_grain(self, name: str) -> bool:
+        return bool(self.GRAIN_PATTERN.match(name))
+
+    def _is_nuruk(self, name: str) -> bool:
+        return bool(self.NURUK_PATTERN.match(name))
+
+
+# --------------------
+# LLM 답변
+# --------------------
+
+
+def generate_answer_v2(
+    question: str,
+    context: str,
+    query_type: str,
+    domain: str,
+) -> LLMResult:
+    query_guide = {
+        QueryType.ATTRIBUTE_DETAIL: "도수, 양조장, 출처, 계절, 맛과 향 같은 속성 중심으로 답변합니다.",
+        QueryType.PROCEDURE_DETAIL: "재료, 제조 순서, 발효와 숙성 정보 중심으로 답변합니다.",
+        QueryType.COMPARE: "차이점과 공통점을 구분해서 답변합니다.",
+        QueryType.UNKNOWN: "질문과 가장 관련 있는 정보만 사용해 답변합니다.",
+    }.get(query_type, "질문과 가장 관련 있는 정보만 사용해 답변합니다.")
+
+    if domain == SoolDomain.MODERN:
+        system_prompt = "You are a helpful assistant specialized in modern Korean liquor products."
+        domain_expert = "현대주 제품 정보와 비교, 추천 질문에 답변하는 전문가"
+    else:
+        system_prompt = "You are a helpful assistant specialized in traditional Korean liquor."
+        domain_expert = "전통주 레시피와 비교, 설명 질문에 답변하는 전문가"
+
+    prompt = f"""
+당신은 {domain_expert}입니다.
+
+규칙:
+- 반드시 제공된 정보만 사용합니다.
+- 정보에 없는 내용은 추측하지 말고 정보가 없다고 답변합니다.
+- 같은 이름의 술이라도 출처가 다르면 구분해서 설명합니다.
+- 가능하면 술 이름과 출처를 함께 표시합니다.
+- 현재 질문 유형: {query_type}
+- 답변 방향: {query_guide}
+
+[정보]
+{context}
+
+[사용자 질문]
+{question}
+""".strip()
+
+    try:
+        response = client.chat.completions.create(
+            model=settings.OPENAI_CHAT_MODEL,
+            messages=[
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": prompt},
+            ],
+            temperature=settings.OPENAI_TEMPERATURE,
+        )
+    except OpenAIError as exc:
+        raise AIServiceError(ErrorCode.UPSTREAM_LLM_ERROR) from exc
+
+    return LLMResult(
+        answer=response.choices[0].message.content or "",
+        token_usage=_token_usage(response),
+    )
+
+
+# --------------------
+# 답변 플래너
+# --------------------
+
+
+def build_answer_plan(analysis: QuestionAnalysis, docs: list) -> AnswerPlan:
+    query_type = analysis.query_type
+    if query_type == QueryType.RATIO_CALCULATION:
+        return AnswerPlan(query_type=query_type, requires_llm=False, answer_strategy="ratio", context_limit=0)
+    if query_type in [QueryType.RECOMMEND, QueryType.INGREDIENT_SEARCH]:
+        return AnswerPlan(query_type=query_type, requires_llm=False, answer_strategy="template", context_limit=4)
+    if query_type == QueryType.SIMPLE_LOOKUP:
+        return AnswerPlan(query_type=query_type, requires_llm=False, answer_strategy="detail_template", context_limit=3)
+    if query_type in [QueryType.ATTRIBUTE_DETAIL, QueryType.PROCEDURE_DETAIL, QueryType.COMPARE]:
+        requires_llm = bool(docs)
+        return AnswerPlan(query_type=query_type, requires_llm=requires_llm, answer_strategy="llm", context_limit=4)
+    if query_type in [QueryType.OUT_OF_DOMAIN, QueryType.GREETING, QueryType.HELP]:
+        return AnswerPlan(query_type=query_type, requires_llm=False, answer_strategy="fixed", context_limit=0)
+    return AnswerPlan(query_type=query_type, requires_llm=False, answer_strategy="template", context_limit=3)
+
+
+class AnsweringService:
+    """질문 유형에 따라 템플릿, LLM, 비율 계산 경로를 선택함."""
+
+    def __init__(self, formatter: ResponseFormatterV2 | None = None):
+        self.formatter = formatter or ResponseFormatterV2()
+        self.template_service = TemplateAnswerServiceV2(self.formatter)
+        self.ratio_service = RatioCalculationService()
+
+    def answer(
+        self,
+        question: str,
+        analysis: QuestionAnalysis,
+        docs: list,
+        recipe: dict | None = None,
+        run_llm: bool = True,
+    ) -> AnswerResult:
+        if analysis.query_type == QueryType.GREETING:
+            return AnswerResult(answer=self.formatter.greeting(domain=analysis.domain), answer_type="greeting", llm_called=False)
+        if analysis.query_type == QueryType.HELP:
+            return AnswerResult(answer=self.formatter.help(domain=analysis.domain), answer_type="help", llm_called=False)
+        if analysis.query_type == QueryType.OUT_OF_DOMAIN:
+            return AnswerResult(answer=self.formatter.out_of_domain(domain=analysis.domain), answer_type="out_of_domain", llm_called=False)
+
+        if analysis.query_type == QueryType.RATIO_CALCULATION:
+            return self.ratio_service.calculate(question, recipe or {})
+
+        plan = build_answer_plan(analysis, docs)
+        if not run_llm or not plan.requires_llm:
+            return self.template_service.answer(question, analysis, docs)
+
+        context = self._build_context(docs, plan.context_limit)
+        llm_result = generate_answer_v2(
+            question=question,
+            context=context,
+            query_type=analysis.query_type,
+            domain=analysis.domain,
+        )
+        return AnswerResult(
+            answer=llm_result.answer,
+            answer_type="llm",
+            llm_called=True,
+            token_usage=llm_result.token_usage,
+            evidence=self.formatter.evidence(docs),
+            context=context,
+        )
+
+    @staticmethod
+    def _build_context(docs: list, context_limit: int) -> str:
+        context_blocks = []
+        total_len = 0
+        max_total_chars = 2800
+        max_chars_per_doc = 850
+        for index, doc in enumerate(docs[:context_limit], 1):
+            content = doc.page_content.strip()[:max_chars_per_doc]
+            title = doc.metadata.get("title", "제목 없음")
+            source = doc.metadata.get("source", "출처 미상")
+            block = f"[참고 정보 {index}] {title} ({source})\n{content}"
+            if total_len + len(block) > max_total_chars:
+                break
+            context_blocks.append(block)
+            total_len += len(block)
+        return "\n\n---\n\n".join(context_blocks)
+
+
+def _token_usage(response) -> TokenUsage | None:
+    if not response.usage:
+        return None
+    return TokenUsage(
+        prompt_tokens=response.usage.prompt_tokens,
+        completion_tokens=response.usage.completion_tokens,
+        total_tokens=response.usage.total_tokens,
+    )
