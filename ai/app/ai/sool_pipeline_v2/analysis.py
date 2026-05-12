@@ -42,6 +42,7 @@ class DomainKnowledge:
     recipe_titles: list[str]
     sources: list[str]
     ingredients: list[str]
+    valid_feature_keywords: set[str]
     ids_by_title: dict[str, set[str]]
     ids_by_source: dict[str, set[str]]
 
@@ -59,6 +60,17 @@ class AnalysisService:
 
     GREETING_KEYWORDS = {"안녕", "안녕하세요", "hi", "hello"}
     HELP_KEYWORDS = {"도움말", "help", "뭐 물어볼 수 있어", "사용법"}
+    HELP_PATTERNS = (
+        "뭐 물어볼 수 있어",
+        "무엇을 물어볼 수 있어",
+        "어떤 질문을 할 수 있어",
+        "어떤 질문 가능",
+        "뭘 물어보면 돼",
+        "무슨 질문 가능",
+        "사용법",
+        "도움말",
+        "help",
+    )
 
     OUT_OF_DOMAIN_KEYWORDS = (
         "주식",
@@ -93,8 +105,9 @@ class AnalysisService:
         "저 문헌",
     )
 
-    RESULT_LIST_MARKERS = ("이 중", "그 중", "목록", "결과", "추천한", "위에", "앞에서", "방금")
+    RESULT_LIST_MARKERS = ("이 중", "그 중", "이중", "그중", "목록", "결과", "그 결과", "이 결과", "추천한", "위에", "앞에서", "방금")
     COMPARE_MARKERS = ("비교", "차이", "다른점", "다른 점", "다름", "공통", "비슷")
+    COMPARE_FOLLOWUP_MARKERS = ("둘 중", "둘중", "두 개", "두개", "둘", "어느 쪽", "어떤 쪽")
     RECOMMEND_MARKERS = (
         "추천",
         "어울리는",
@@ -111,6 +124,36 @@ class AnalysisService:
         "깔끔",
         "상큼",
         "좋은 술",
+        "좁혀줘",
+        "골라줘",
+        "다시 보여줘",
+        "다시 추천",
+        "위주",
+    )
+    RECOMMEND_CONTEXT_MARKERS = (
+        "추천",
+        "좁혀줘",
+        "다시 추천",
+        "다시 골라줘",
+        "다시 보여줘",
+        "위주",
+        "마시기 좋은",
+        "먹기 좋은",
+        "잘 어울리는",
+        "잘 맞는",
+        "가볍게",
+        "낮은 도수",
+        "높지 않은",
+        "초보",
+        "한식",
+        "해산물",
+        "산뜻",
+        "깔끔",
+        "상큼",
+        "여름",
+        "겨울",
+        "봄",
+        "가을",
     )
     ATTRIBUTE_MARKERS = (
         "도수",
@@ -126,8 +169,6 @@ class AnalysisService:
         "특징",
         "페어링",
         "안주",
-        "어울려",
-        "어울리",
     )
     PROCEDURE_MARKERS = (
         "빚는 법",
@@ -146,6 +187,21 @@ class AnalysisService:
         "제조",
         "담그",
     )
+    PROCEDURE_FOLLOWUP_MARKERS = (
+        "재료",
+        "빚는 법",
+        "빚는법",
+        "만드는 법",
+        "만드는법",
+        "순서",
+        "과정",
+        "발효",
+        "숙성",
+        "밑술",
+        "덧술",
+        "제조",
+        "담그",
+    )
     INGREDIENT_QUERY_MARKERS = (
         "들어간",
         "들어가는",
@@ -160,7 +216,15 @@ class AnalysisService:
         "없는",
         "넣지",
     )
-    RATIO_MARKERS = ("비율", "몇 배", "몇배", "얼마 넣", "계산", "그램", "g", "kg", "ml", "L")
+    RATIO_MARKERS = ("비율", "몇 배", "몇배", "얼마 넣", "계산", "그램", "g", "kg", "ml", "L", "차이나", "차이")
+    UNKNOWN_NOISE_PATTERNS = (
+        "아무거나 지어줘",
+        "이름 지어줘",
+        "멋있는 이름",
+        "음...",
+        "흠",
+        "글쎄",
+    )
 
     ATTRIBUTE_KEYWORDS = {
         "도수": ("도수",),
@@ -355,6 +419,7 @@ class AnalysisService:
             recipe_titles=recipe_titles,
             sources=pipeline_data.sources,
             ingredients=sorted(set(pipeline_data.ingredients), key=len, reverse=True),
+            valid_feature_keywords=self._build_valid_feature_keywords(pipeline_data.mapping_data),
             ids_by_title=ids_by_title,
             ids_by_source=ids_by_source,
         )
@@ -410,7 +475,7 @@ class AnalysisService:
         ]
 
         compare_targets = []
-        if any(marker in question for marker in self.COMPARE_MARKERS):
+        if self._has_compare_marker(question):
             compare_targets = self._extract_compare_targets(question)
 
         return QueryConstraints(
@@ -418,7 +483,7 @@ class AnalysisService:
             exclude_ingredients=self._dedupe(exclude_ingredients),
             attribute_keys=self._dedupe(attribute_keys),
             compare_targets=self._dedupe(compare_targets),
-            meta_features=[],
+            meta_features=self._extract_valid_meta_features(question, knowledge),
         )
 
     def _resolve_query_type(
@@ -432,24 +497,46 @@ class AnalysisService:
 
         if stripped in self.GREETING_KEYWORDS:
             return QueryType.GREETING
-        if stripped in self.HELP_KEYWORDS:
+        if stripped in self.HELP_KEYWORDS or self._looks_like_help(question):
             return QueryType.HELP
         if self._is_out_of_domain(question, entities):
             return QueryType.OUT_OF_DOMAIN
-        if any(marker in question for marker in self.COMPARE_MARKERS) and len(entities.titles) >= 1:
-            return QueryType.COMPARE
-        if self._looks_like_ratio_calculation(question):
-            return QueryType.RATIO_CALCULATION
-        if constraints.include_ingredients or constraints.exclude_ingredients or any(marker in question for marker in self.INGREDIENT_QUERY_MARKERS):
-            return QueryType.INGREDIENT_SEARCH
-        if self._has_procedure_marker(question):
-            return QueryType.PROCEDURE_DETAIL
-        if self._has_attribute_marker(question):
-            return QueryType.ATTRIBUTE_DETAIL
-        if any(marker in question for marker in self.RECOMMEND_MARKERS):
-            return QueryType.RECOMMEND
         if scope.scope_type == ScopeType.SELECTION:
             return QueryType.SIMPLE_LOOKUP
+        if self._looks_like_unknown(question, scope, entities, constraints):
+            return QueryType.UNKNOWN
+
+        followup_query_type = self._resolve_followup_query_type(question, scope, entities, constraints)
+        if followup_query_type:
+            return followup_query_type
+
+        if entities.titles or entities.sources:
+            if self._has_ratio_intent(question):
+                return QueryType.RATIO_CALCULATION if self._has_amount_expression(question) else QueryType.PROCEDURE_DETAIL
+            if self._is_compare_question(question, scope, entities):
+                return QueryType.COMPARE
+            if self._has_attribute_marker(question):
+                return QueryType.ATTRIBUTE_DETAIL
+            if self._has_procedure_marker(question):
+                return QueryType.PROCEDURE_DETAIL
+            if self._is_ingredient_search(question, constraints):
+                return QueryType.INGREDIENT_SEARCH
+            if self._is_recommend_question(question):
+                return QueryType.RECOMMEND
+            return QueryType.SIMPLE_LOOKUP
+
+        if self._has_ratio_intent(question):
+            return QueryType.RATIO_CALCULATION if self._has_amount_expression(question) and self._has_recipe_anchor(scope, entities) else QueryType.PROCEDURE_DETAIL
+        if self._is_compare_question(question, scope, entities):
+            return QueryType.COMPARE
+        if self._has_attribute_marker(question):
+            return QueryType.ATTRIBUTE_DETAIL
+        if self._has_procedure_marker(question):
+            return QueryType.PROCEDURE_DETAIL
+        if self._is_ingredient_search(question, constraints):
+            return QueryType.INGREDIENT_SEARCH
+        if self._is_recommend_question(question):
+            return QueryType.RECOMMEND
         if scope.scope_type in [ScopeType.CURRENT_RECIPE, ScopeType.EXPLICIT_RECIPE] and entities.titles:
             return QueryType.SIMPLE_LOOKUP
         if entities.titles or entities.sources:
@@ -565,12 +652,15 @@ class AnalysisService:
         return any(marker in question for marker in self.PROCEDURE_MARKERS)
 
     def _has_attribute_marker(self, question: str) -> bool:
-        return any(marker in question for marker in self.ATTRIBUTE_MARKERS)
+        strong_markers = ("도수", "양조장", "브루어리", "출처", "문헌", "책", "계절", "스타일", "특징", "페어링", "안주")
+        if any(marker in question for marker in strong_markers):
+            return True
+        if any(marker in question for marker in ("맛", "향")):
+            return any(marker in question for marker in ("알려줘", "어때", "어떤", "뭐야", "설명"))
+        return False
 
     def _looks_like_ratio_calculation(self, question: str) -> bool:
-        has_ratio_word = any(marker in question for marker in self.RATIO_MARKERS)
-        has_amount = bool(re.search(r"\d+(?:\.\d+)?\s*(?:g|kg|ml|l|L|그램|킬로)", question))
-        return has_ratio_word and has_amount
+        return self._has_ratio_intent(question) and self._has_amount_expression(question)
 
     def _is_out_of_domain(self, question: str, entities: EntityMatch) -> bool:
         if entities.titles or entities.sources:
@@ -594,6 +684,172 @@ class AnalysisService:
             parts = [part.strip() for part in question.split("와") if part.strip()]
             targets.extend(parts[:2])
         return targets
+
+    def _looks_like_help(self, question: str) -> bool:
+        return any(pattern in question.lower() for pattern in self.HELP_PATTERNS)
+
+    def _looks_like_unknown(
+        self,
+        question: str,
+        scope: ScopeResolution,
+        entities: EntityMatch,
+        constraints: QueryConstraints,
+    ) -> bool:
+        stripped = question.strip()
+        if not stripped:
+            return True
+        if any(pattern in question for pattern in self.UNKNOWN_NOISE_PATTERNS):
+            return True
+        if len(stripped) <= 4 and not entities.titles and not entities.sources:
+            return True
+        if self._has_ingredient_query_marker(question):
+            has_real_constraint = bool(
+                constraints.include_ingredients
+                or constraints.exclude_ingredients
+                or constraints.meta_features
+            )
+            if not has_real_constraint and scope.scope_type == ScopeType.NONE and not entities.titles and not entities.sources:
+                if not self._has_attribute_marker(question) and not self._has_procedure_marker(question):
+                    return True
+        return False
+
+    def _resolve_followup_query_type(
+        self,
+        question: str,
+        scope: ScopeResolution,
+        entities: EntityMatch,
+        constraints: QueryConstraints,
+    ) -> str | None:
+        if scope.scope_type == ScopeType.LAST_RESULTS:
+            return self._resolve_result_followup_type(question, scope, entities, constraints)
+        if scope.scope_type in [ScopeType.CURRENT_RECIPE, ScopeType.EXPLICIT_RECIPE]:
+            return self._resolve_recipe_followup_type(question, scope, entities, constraints)
+        return None
+
+    def _resolve_result_followup_type(
+        self,
+        question: str,
+        scope: ScopeResolution,
+        entities: EntityMatch,
+        constraints: QueryConstraints,
+    ) -> str | None:
+        if self._is_compare_question(question, scope, entities):
+            return QueryType.COMPARE
+        if self._has_ratio_intent(question):
+            return QueryType.RATIO_CALCULATION if self._has_amount_expression(question) and self._has_recipe_anchor(scope, entities) else QueryType.PROCEDURE_DETAIL
+        if self._is_followup_refinement(question):
+            if self._is_ingredient_search(question, constraints):
+                return QueryType.INGREDIENT_SEARCH
+            return QueryType.RECOMMEND
+        if self._has_attribute_marker(question):
+            return QueryType.ATTRIBUTE_DETAIL
+        if self._has_procedure_marker(question):
+            return QueryType.PROCEDURE_DETAIL
+        if self._is_ingredient_search(question, constraints):
+            return QueryType.INGREDIENT_SEARCH
+        if self._is_recommend_question(question, followup_only=True) and not self._looks_like_attribute_lookup(question):
+            return QueryType.RECOMMEND
+        return None
+
+    def _resolve_recipe_followup_type(
+        self,
+        question: str,
+        scope: ScopeResolution,
+        entities: EntityMatch,
+        constraints: QueryConstraints,
+    ) -> str | None:
+        if self._is_compare_question(question, scope, entities):
+            return QueryType.COMPARE
+        if self._has_ratio_intent(question):
+            return QueryType.RATIO_CALCULATION if self._has_amount_expression(question) and self._has_recipe_anchor(scope, entities) else QueryType.PROCEDURE_DETAIL
+        if self._has_attribute_marker(question):
+            return QueryType.ATTRIBUTE_DETAIL
+        if any(marker in question for marker in self.PROCEDURE_FOLLOWUP_MARKERS):
+            return QueryType.PROCEDURE_DETAIL
+        if self._is_ingredient_search(question, constraints) and constraints.include_ingredients + constraints.exclude_ingredients:
+            return QueryType.INGREDIENT_SEARCH
+        return None
+
+    def _is_compare_question(self, question: str, scope: ScopeResolution, entities: EntityMatch) -> bool:
+        if self._has_compare_marker(question):
+            return True
+        if any(marker in question for marker in self.COMPARE_FOLLOWUP_MARKERS):
+            if len(entities.recipe_ids) >= 2:
+                return True
+            if scope.scope_type == ScopeType.LAST_RESULTS and len(scope.last_results) >= 2:
+                return True
+        return False
+
+    def _has_compare_marker(self, question: str) -> bool:
+        return any(marker in question for marker in self.COMPARE_MARKERS + self.COMPARE_FOLLOWUP_MARKERS)
+
+    def _has_ratio_intent(self, question: str) -> bool:
+        return any(marker in question for marker in self.RATIO_MARKERS)
+
+    @staticmethod
+    def _has_amount_expression(question: str) -> bool:
+        return bool(re.search(r"\d+(?:\.\d+)?\s*(?:g|kg|ml|l|L|그램|킬로)", question))
+
+    def _has_recipe_anchor(self, scope: ScopeResolution, entities: EntityMatch) -> bool:
+        return bool(scope.target_recipe_id or entities.recipe_ids)
+
+    def _is_ingredient_search(self, question: str, constraints: QueryConstraints) -> bool:
+        if constraints.include_ingredients or constraints.exclude_ingredients:
+            return True
+        if self._has_ingredient_query_marker(question) and constraints.meta_features:
+            return True
+        return False
+
+    def _has_ingredient_query_marker(self, question: str) -> bool:
+        return any(marker in question for marker in self.INGREDIENT_QUERY_MARKERS)
+
+    def _is_recommend_question(self, question: str, followup_only: bool = False) -> bool:
+        markers = self.RECOMMEND_CONTEXT_MARKERS if followup_only else self.RECOMMEND_MARKERS + self.RECOMMEND_CONTEXT_MARKERS
+        return any(marker in question for marker in markers)
+
+    @staticmethod
+    def _is_followup_refinement(question: str) -> bool:
+        refinement_markers = ("좁혀줘", "다시 추천", "다시 골라줘", "다시 보여줘", "위주", "추천해줘", "추천해 줘")
+        return any(marker in question for marker in refinement_markers)
+
+    @staticmethod
+    def _looks_like_attribute_lookup(question: str) -> bool:
+        attribute_nouns = ("도수", "양조장", "출처", "문헌", "계절", "스타일", "특징", "향", "맛", "안주", "페어링")
+        question_markers = ("알려줘", "어디야", "몇 도", "몇도", "어느 계절", "어떤 계절")
+        return any(noun in question for noun in attribute_nouns) and any(marker in question for marker in question_markers)
+
+    @staticmethod
+    def _build_valid_feature_keywords(mapping_data: dict) -> set[str]:
+        allowed_categories = {"ingredient_feature", "taste", "aroma", "season"}
+        keywords: set[str] = set()
+        for category, mappings in (mapping_data or {}).items():
+            if category not in allowed_categories or not isinstance(mappings, dict):
+                continue
+            for canonical_key, values in mappings.items():
+                if canonical_key:
+                    keywords.add(str(canonical_key).strip())
+                if isinstance(values, list):
+                    for value in values:
+                        normalized = str(value).strip()
+                        if normalized:
+                            keywords.add(normalized)
+                elif isinstance(values, dict):
+                    for nested_values in values.values():
+                        if not isinstance(nested_values, list):
+                            continue
+                        for value in nested_values:
+                            normalized = str(value).strip()
+                            if normalized:
+                                keywords.add(normalized)
+        return {keyword for keyword in keywords if keyword}
+
+    @staticmethod
+    def _extract_valid_meta_features(question: str, knowledge: DomainKnowledge) -> list[str]:
+        found = []
+        for keyword in sorted(knowledge.valid_feature_keywords, key=len, reverse=True):
+            if keyword and keyword in question and keyword not in found:
+                found.append(keyword)
+        return found
 
     @staticmethod
     def _with_current_recipe_context(question: str, session: SoolChatSessionV2) -> str:

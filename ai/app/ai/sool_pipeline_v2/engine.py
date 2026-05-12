@@ -211,31 +211,110 @@ class SoolMasterEngineV2:
                 )
                 return PipelineResult(question, answer, route, False, "direct_lookup", timings=timings)
 
+        if analysis.query_type in [QueryType.GREETING, QueryType.HELP, QueryType.OUT_OF_DOMAIN, QueryType.UNKNOWN]:
+            answer_result = self.answering_service.answer(
+                question=question,
+                analysis=analysis,
+                docs=[],
+                recipe=None,
+                run_llm=False,
+            )
+            legacy_intent = legacy_intent_from_query_type(analysis.query_type)
+            route = RouteResult(
+                intent=legacy_intent,
+                confidence=analysis.confidence,
+                target_title=scope.target_title or (analysis.entities.titles[0] if analysis.entities.titles else None),
+                target_source=scope.target_source or (analysis.entities.sources[0] if analysis.entities.sources else None),
+                found_titles=list(analysis.entities.titles),
+                found_sources=list(analysis.entities.sources),
+            )
+            session.current_domain = analysis.domain
+            session.update(question, answer_result.answer)
+            timings["answer_ms"] = 0.0
+            timings["total_ms"] = self._elapsed_ms(total_start)
+            log.info(
+                "[service] fixed_answer_done session_id=%s query_type=%s total_ms=%s",
+                session.session_id,
+                analysis.query_type,
+                timings.get("total_ms"),
+            )
+            return PipelineResult(
+                question=question,
+                answer=answer_result.answer,
+                route=route,
+                llm_generated=False,
+                answer_type=answer_result.answer_type,
+                timings=timings,
+                retrieval=None,
+            )
+
+        if analysis.query_type == QueryType.RATIO_CALCULATION:
+            answer_recipe = self._resolve_answer_recipe(scope, [], analysis.domain)
+            t1 = time.perf_counter()
+            answer_result = self.answering_service.answer(
+                question=question,
+                analysis=analysis,
+                docs=[],
+                recipe=answer_recipe,
+                run_llm=False,
+            )
+            timings.update(answer_result.timings)
+            timings["answer_ms"] = self._elapsed_ms(t1)
+            legacy_intent = legacy_intent_from_query_type(analysis.query_type)
+            route = RouteResult(
+                intent=legacy_intent,
+                confidence=analysis.confidence,
+                target_title=scope.target_title or (analysis.entities.titles[0] if analysis.entities.titles else None),
+                target_source=scope.target_source or (analysis.entities.sources[0] if analysis.entities.sources else None),
+                found_titles=list(analysis.entities.titles),
+                found_sources=list(analysis.entities.sources),
+            )
+            final_answer = f"{answer_result.answer}\n\n---\n질문 분류: {route.intent} (confidence={route.confidence:.2f})"
+            update_current_from_scope(session, scope, analysis.query_type, analysis.search_query or question, domain=analysis.domain)
+            session.current_domain = analysis.domain
+            session.update(question, final_answer)
+            timings["total_ms"] = self._elapsed_ms(total_start)
+            log.info(
+                "[service] ratio_done session_id=%s target_recipe_id=%s answer_ms=%s total_ms=%s",
+                session.session_id,
+                scope.target_recipe_id,
+                timings.get("answer_ms"),
+                timings.get("total_ms"),
+            )
+            return PipelineResult(
+                question=question,
+                answer=final_answer,
+                route=route,
+                llm_generated=False,
+                answer_type=answer_result.answer_type,
+                timings=timings,
+                retrieval=None,
+            )
+
         docs: list = []
         refined_query = analysis.search_query or question
         t0 = time.perf_counter()
-        if analysis.query_type not in [QueryType.GREETING, QueryType.HELP, QueryType.OUT_OF_DOMAIN]:
-            retrieval_service = self._get_retrieval_service(analysis.domain)
-            plan = build_retrieval_plan(analysis)
-            log.info(
-                '[service] retrieval_start session_id=%s query_type=%s search_query="%s" candidate_strategy=%s rerank_strategy=%s target_recipe_ids=%s',
-                session.session_id,
-                analysis.query_type,
-                plan.search_query,
-                plan.candidate_strategy,
-                plan.rerank_strategy,
-                plan.target_recipe_ids,
-            )
-            refined_query, docs = retrieval_service.retrieve(analysis, plan)
-            timings["retrieve_ms"] = self._elapsed_ms(t0)
-            top_titles = [getattr(doc, "metadata", {}).get("title") for doc in docs[:3]]
-            log.info(
-                "[service] retrieval_done session_id=%s docs=%s top_titles=%s retrieve_ms=%s",
-                session.session_id,
-                len(docs),
-                top_titles,
-                timings.get("retrieve_ms"),
-            )
+        retrieval_service = self._get_retrieval_service(analysis.domain)
+        plan = build_retrieval_plan(analysis)
+        log.info(
+            '[service] retrieval_start session_id=%s query_type=%s search_query="%s" candidate_strategy=%s rerank_strategy=%s target_recipe_ids=%s',
+            session.session_id,
+            analysis.query_type,
+            plan.search_query,
+            plan.candidate_strategy,
+            plan.rerank_strategy,
+            plan.target_recipe_ids,
+        )
+        refined_query, docs = retrieval_service.retrieve(analysis, plan)
+        timings["retrieve_ms"] = self._elapsed_ms(t0)
+        top_titles = [getattr(doc, "metadata", {}).get("title") for doc in docs[:3]]
+        log.info(
+            "[service] retrieval_done session_id=%s docs=%s top_titles=%s retrieve_ms=%s",
+            session.session_id,
+            len(docs),
+            top_titles,
+            timings.get("retrieve_ms"),
+        )
 
         answer_recipe = self._resolve_answer_recipe(scope, docs, analysis.domain)
         t1 = time.perf_counter()
@@ -279,7 +358,7 @@ class SoolMasterEngineV2:
         session.update(question, final_answer)
 
         retrieval_payload = None
-        if analysis.query_type not in [QueryType.GREETING, QueryType.HELP, QueryType.OUT_OF_DOMAIN]:
+        if analysis.query_type not in [QueryType.GREETING, QueryType.HELP, QueryType.OUT_OF_DOMAIN, QueryType.UNKNOWN, QueryType.RATIO_CALCULATION]:
             retrieval_service = self._get_retrieval_service(analysis.domain)
             retrieval_payload = {
                 "refined_query": refined_query,

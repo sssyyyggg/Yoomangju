@@ -86,6 +86,12 @@ class ResponseFormatterV2:
             return "현대주 제품 정보와 관련된 질문에 답변할 수 있습니다."
         return "전통주와 현대주 정보와 관련된 질문에 답변할 수 있습니다."
 
+    @staticmethod
+    def unknown(domain: str = SoolDomain.TRADITIONAL) -> str:
+        if domain == SoolDomain.MODERN:
+            return "질문 의도를 정확히 파악하지 못했습니다. 현대주 제품명, 도수, 양조장, 비교, 추천처럼 다시 질문해주세요."
+        return "질문 의도를 정확히 파악하지 못했습니다. 술 이름, 재료, 제조법, 비교, 추천처럼 다시 질문해주세요."
+
 
 # --------------------
 # 템플릿 답변
@@ -583,6 +589,8 @@ class AnsweringService:
             return AnswerResult(answer=self.formatter.help(domain=analysis.domain), answer_type="help", llm_called=False, timings={})
         if analysis.query_type == QueryType.OUT_OF_DOMAIN:
             return AnswerResult(answer=self.formatter.out_of_domain(domain=analysis.domain), answer_type="out_of_domain", llm_called=False, timings={})
+        if analysis.query_type == QueryType.UNKNOWN:
+            return AnswerResult(answer=self.formatter.unknown(domain=analysis.domain), answer_type="unknown", llm_called=False, timings={})
 
         if analysis.query_type == QueryType.RATIO_CALCULATION:
             return self.ratio_service.calculate(question, recipe or {})

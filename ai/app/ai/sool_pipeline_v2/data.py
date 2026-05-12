@@ -111,5 +111,5 @@ def _resolve_mapping_map_path() -> Path | None:
     configured = settings.mapping_map_path()
     if configured:
         return configured
-
-    return None
+    default_path = AI_DIR / "data" / "raw" / "mapping_map.json"
+    return default_path
