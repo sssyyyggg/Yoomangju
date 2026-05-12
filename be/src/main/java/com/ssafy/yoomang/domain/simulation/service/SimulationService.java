@@ -124,6 +124,14 @@ public class SimulationService {
             responseDto.setSource(originalRecipe.getSource());
             responseDto.setCategoryGrain(originalRecipe.getCategoryGrain());
 
+            String feedbackText = responseDto.getExpertFeedback();
+            if (feedbackText != null && !feedbackText.isEmpty()) {
+                log.info("📢 전문가 피드백 TTS 변환 시작...");
+                String base64Audio = openAiService.generateTts(feedbackText);
+                responseDto.setTtsAudioBase64(base64Audio);
+                log.info("✅ TTS 변환 완료");
+            }
+
             return responseDto;
         } catch (Exception e) {
             log.error("AI 응답 파싱 실패: {}", aiJsonResponse, e);

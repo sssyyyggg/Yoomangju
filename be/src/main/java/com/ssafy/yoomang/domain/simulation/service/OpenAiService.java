@@ -3,13 +3,11 @@ package com.ssafy.yoomang.domain.simulation.service;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.HttpEntity;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.MediaType;
-import org.springframework.http.ResponseEntity;
+import org.springframework.http.*;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestTemplate;
 
+import java.util.Base64;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -76,6 +74,37 @@ public class OpenAiService {
         } catch (Exception e) {
             log.error("AI 시뮬레이션 호출 에러: ", e);
             throw new RuntimeException("AI 시뮬레이션 결과를 가져오지 못했습니다.");
+        }
+    }
+
+    public String generateTts(String text) {
+        // GMS 전용 TTS 엔드포인트
+        String ttsUrl = "https://gms.ssafy.io/gmsapi/api.openai.com/v1/audio/speech";
+
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        headers.setBearerAuth(apiKey); // OpenAI 계열은 Bearer 인증 사용
+
+        Map<String, Object> requestBody = new HashMap<>();
+        requestBody.put("model", "gpt-4o-mini-tts");
+        requestBody.put("input", text);
+        requestBody.put("voice", "onyx"); // 여성 목소리(nova) 혹은 남성(onyx) 등 선택 가능
+        requestBody.put("response_format", "mp3");
+
+        HttpEntity<Map<String, Object>> entity = new HttpEntity<>(requestBody, headers);
+
+        try {
+            // 음성 데이터(Binary)를 받아오기 위해 byte[] 타입으로 요청
+            ResponseEntity<byte[]> response = restTemplate.postForEntity(ttsUrl, entity, byte[].class);
+
+            if (response.getStatusCode() == HttpStatus.OK && response.getBody() != null) {
+                // 바이트 배열을 Base64 문자열로 인코딩
+                return Base64.getEncoder().encodeToString(response.getBody());
+            }
+            return null;
+        } catch (Exception e) {
+            log.error("TTS 생성 중 오류 발생: ", e);
+            return null; // TTS 실패 시 응답은 나가되 음성만 안 나오도록 처리
         }
     }
 }
