@@ -96,11 +96,11 @@ pipeline {
                     sshagent(['ec2-ssh-key']) {
                         sh """
                         scp -o StrictHostKeyChecking=no .env ubuntu@3.34.131.12:~/S14P31S102/.env
+                        scp -o StrictHostKeyChecking=no docker-compose.yaml \
+                        ubuntu@3.34.131.12:~/S14P31S102/docker-compose.yaml
 
                         ssh -o StrictHostKeyChecking=no ubuntu@3.34.131.12 "
                             cd ~/S14P31S102 &&
-
-                            git pull origin develop &&
 
                             TAG=${env.TAG} docker compose -f docker-compose.yaml --profile prod pull &&
                             TAG=${env.TAG} docker compose -f docker-compose.yaml --profile prod up -d --force-recreate --remove-orphans &&
