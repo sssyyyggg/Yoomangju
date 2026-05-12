@@ -1,102 +1,186 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import AppHeader from "@/shared/components/layout/AppHeader";
-import {
-  SimulationIngredientPanel,
-  SimulationPreviewPanel,
-  SimulationSidebar,
-} from "@/features/simulation/components";
+import simulationBackgroundImage from "@/assets/images/simulation/simulation_background_img.png";
 import {
   SIMULATION_INGREDIENT_MAX,
   SIMULATION_INGREDIENT_MIN,
 } from "@/features/simulation/constants";
 import {
+  ResultRevealModal,
+  StepFourSimulation,
+  StepOneRecipeSelect,
+  StepProgressBar,
+  StepThreeConditions,
+  StepTwoIngredients,
+} from "@/features/simulation/components";
+import {
+  ceilToTen,
+  getProgressPhase,
+  roundToTen,
   useRunSimulation,
   useSimulationRecipeDetail,
   useSimulationRecipes,
 } from "@/features/simulation/hooks";
-import type { AdjustableIngredient } from "@/features/simulation/types";
+import {
+  getIngredientImageSrc,
+  getSimulationIngredientImageKey,
+  getSimulationResultImageSrc,
+  type AdjustableIngredient,
+  type SimulationRecipeSummary,
+  type SimulationStep,
+} from "@/features/simulation/types";
 
 const SimulationPage = () => {
+  const [step, setStep] = useState<SimulationStep>(1);
   const [keywordInput, setKeywordInput] = useState("");
   const [submittedKeyword, setSubmittedKeyword] = useState("");
   const [hasSearched, setHasSearched] = useState(false);
-  const [selectedRecipeId, setSelectedRecipeId] = useState<number | null>(null);
+  const [selectedRecipe, setSelectedRecipe] = useState<SimulationRecipeSummary | null>(null);
   const [ingredientAmountOverrides, setIngredientAmountOverrides] = useState<
     Record<string, number>
   >({});
   const [temperature, setTemperature] = useState(20);
   const [fermentationDays, setFermentationDays] = useState(14);
+  const [progress, setProgress] = useState(0);
+  const [isFermenting, setIsFermenting] = useState(false);
+  const [isResultCardOpen, setIsResultCardOpen] = useState(false);
+  const [isResultRevealed, setIsResultRevealed] = useState(false);
 
   const {
     data: recipeListResponse,
     isLoading: isRecipesLoading,
     isError: isRecipesError,
   } = useSimulationRecipes(submittedKeyword, hasSearched && submittedKeyword.length > 0);
-  const recipes = useMemo(() => recipeListResponse?.data.data ?? [], [recipeListResponse]);
+
+  const recipes = useMemo(() => recipeListResponse?.data?.data ?? [], [recipeListResponse]);
 
   const { data: recipeDetailResponse, isLoading: isRecipeDetailLoading } =
-    useSimulationRecipeDetail(selectedRecipeId);
+    useSimulationRecipeDetail(selectedRecipe?.recipeId ?? null);
   const recipeDetail = recipeDetailResponse?.data ?? null;
-  const runSimulationMutation = useRunSimulation();
+
   const {
     data: simulationResponse,
     isPending: isSimulationPending,
-    isError: isSimulationError,
     mutate: runSimulation,
     reset: resetSimulation,
-  } = runSimulationMutation;
+  } = useRunSimulation();
+
+  const simulationResult = simulationResponse?.data ?? null;
+  const resultImageSrc = simulationResult ? getSimulationResultImageSrc(simulationResult) : null;
 
   const adjustableIngredients = useMemo<AdjustableIngredient[]>(() => {
     return (
-      recipeDetail?.ingredients.map((ingredient) => ({
-        ...ingredient,
-        baseAmount: ingredient.amount,
-        currentAmount: ingredientAmountOverrides[ingredient.name] ?? ingredient.amount,
-        minAmount: SIMULATION_INGREDIENT_MIN,
-        maxAmount: Math.max(SIMULATION_INGREDIENT_MAX, Math.ceil(ingredient.amount * 2)),
-      })) ?? []
+      recipeDetail?.ingredients.map((ingredient) => {
+        const baseAmount = roundToTen(ingredient.amount);
+
+        return {
+          ...ingredient,
+          baseAmount,
+          currentAmount: ingredientAmountOverrides[ingredient.name] ?? baseAmount,
+          minAmount: SIMULATION_INGREDIENT_MIN,
+          maxAmount: ceilToTen(Math.max(SIMULATION_INGREDIENT_MAX, ingredient.amount * 2)),
+        };
+      }) ?? []
     );
   }, [ingredientAmountOverrides, recipeDetail]);
 
-  const selectedRecipeTitle = useMemo(() => {
-    return recipes.find((recipe) => recipe.recipeId === selectedRecipeId)?.title ?? "";
-  }, [recipes, selectedRecipeId]);
+  const motionIngredients = useMemo(
+    () =>
+      adjustableIngredients.map((ingredient) => ({
+        name: ingredient.name,
+        imageSrc: getIngredientImageSrc(getSimulationIngredientImageKey(ingredient.name)),
+      })),
+    [adjustableIngredients],
+  );
+
+  const canMoveToConditions = Boolean(recipeDetail && adjustableIngredients.length > 0);
+  const canRunSimulation = canMoveToConditions && !isSimulationPending && !isFermenting;
+
+  useEffect(() => {
+    if (!isFermenting) {
+      return;
+    }
+
+    const timerId = window.setInterval(() => {
+      setProgress((currentProgress) => {
+        const nextProgress = currentProgress + 4;
+
+        if (nextProgress >= 100) {
+          return simulationResult ? 100 : 96;
+        }
+
+        return nextProgress;
+      });
+    }, 180);
+
+    return () => window.clearInterval(timerId);
+  }, [isFermenting, simulationResult]);
+
+  useEffect(() => {
+    if (!isFermenting || !simulationResult || progress < 100) {
+      return;
+    }
+
+    const revealTimerId = window.setTimeout(() => {
+      setIsFermenting(false);
+      setIsResultCardOpen(true);
+    }, 450);
+
+    return () => window.clearTimeout(revealTimerId);
+  }, [isFermenting, progress, simulationResult]);
+
+  const resetResultState = () => {
+    resetSimulation();
+    setProgress(0);
+    setIsFermenting(false);
+    setIsResultCardOpen(false);
+    setIsResultRevealed(false);
+  };
 
   const handleSearchSubmit = () => {
     const normalizedKeyword = keywordInput.trim();
 
-    setSelectedRecipeId(null);
+    setSelectedRecipe(null);
     setIngredientAmountOverrides({});
-    resetSimulation();
+    resetResultState();
 
     if (!normalizedKeyword) {
       setHasSearched(false);
       setSubmittedKeyword("");
+      setStep(1);
       return;
     }
 
     setSubmittedKeyword(normalizedKeyword);
     setHasSearched(true);
+    setStep(1);
+  };
+
+  const handleRecipeSelect = (recipe: SimulationRecipeSummary) => {
+    setSelectedRecipe(recipe);
+    setIngredientAmountOverrides({});
+    resetResultState();
   };
 
   const handleIngredientAmountChange = (ingredientName: string, nextAmount: number) => {
     setIngredientAmountOverrides((current) => ({
       ...current,
-      [ingredientName]: nextAmount,
+      [ingredientName]: roundToTen(nextAmount),
     }));
-    resetSimulation();
-  };
-
-  const handleRecipeSelect = (recipeId: number) => {
-    setSelectedRecipeId(recipeId);
-    setIngredientAmountOverrides({});
-    resetSimulation();
+    resetResultState();
   };
 
   const handleRunSimulation = () => {
-    if (!recipeDetail || adjustableIngredients.length === 0) {
+    if (!recipeDetail) {
       return;
     }
+
+    resetSimulation();
+    setStep(4);
+    setProgress(0);
+    setIsFermenting(true);
+    setIsResultCardOpen(false);
+    setIsResultRevealed(false);
 
     runSimulation({
       recipeId: String(recipeDetail.mappingKey),
@@ -109,59 +193,123 @@ const SimulationPage = () => {
     });
   };
 
-  return (
-    <div className="min-h-screen bg-[linear-gradient(180deg,#f8f3eb_0%,#f3ece0_100%)]">
-      <AppHeader />
-      <main className="mx-auto max-w-7xl px-5 py-8 md:px-8">
-        <div className="grid gap-6 xl:grid-cols-[320px_minmax(0,1fr)]">
-          <div className="space-y-5">
-            <SimulationSidebar
-              keyword={keywordInput}
-              submittedKeyword={submittedKeyword}
-              hasSearched={hasSearched}
-              recipes={recipes}
-              selectedRecipeId={selectedRecipeId}
-              isLoading={isRecipesLoading}
-              isError={isRecipesError}
-              onKeywordChange={setKeywordInput}
-              onSearchSubmit={handleSearchSubmit}
-              onSelectRecipe={handleRecipeSelect}
-            />
-            <SimulationIngredientPanel
-              ingredients={adjustableIngredients}
-              recipeDetail={recipeDetail}
-              isLoading={isRecipeDetailLoading}
-              onAmountChange={handleIngredientAmountChange}
-            />
-          </div>
+  const handleRevealResult = () => {
+    setIsResultCardOpen(false);
+    setIsResultRevealed(true);
+  };
 
-          <div className="space-y-4">
-            {selectedRecipeTitle ? (
-              <div className="px-2 text-sm text-um-chocoBrown/70">
-                선택된 레시피:{" "}
-                <span className="font-semibold text-um-txtblack">{selectedRecipeTitle}</span>
-              </div>
+  const resetFlow = () => {
+    setStep(1);
+    setSelectedRecipe(null);
+    setIngredientAmountOverrides({});
+    resetResultState();
+  };
+
+  return (
+    <div className="relative min-h-screen overflow-hidden bg-[#f5ead7] text-[#2f2418]">
+      <img
+        src={simulationBackgroundImage}
+        alt=""
+        className="pointer-events-none fixed inset-0 -z-10 h-full w-full object-cover opacity-30"
+      />
+      <div className="pointer-events-none fixed inset-0 -z-10 bg-[radial-gradient(circle_at_top,#fff8e8_0%,rgba(255,248,232,0.86)_42%,rgba(227,202,160,0.62)_100%)]" />
+      <AppHeader />
+
+      <main className="mx-auto max-w-6xl px-3 py-4 md:px-7">
+        <section
+          className="min-h-[calc(100vh-28px)] overflow-hidden rounded-2xl border border-[#d7be96]/85 bg-[#fff8e9]/92 p-4 shadow-[0_24px_70px_rgba(94,65,35,0.14)] backdrop-blur md:p-7"
+          style={{
+            backgroundImage: ` url(${simulationBackgroundImage})`,
+            backgroundPosition: "center",
+            backgroundSize: "cover",
+          }}
+        >
+          <StepProgressBar currentStep={step} onStepChange={setStep} />
+
+          <div className="mt-7">
+            {step === 1 ? (
+              <StepOneRecipeSelect
+                keywordInput={keywordInput}
+                selectedRecipe={selectedRecipe}
+                recipes={recipes}
+                isRecipesLoading={isRecipesLoading}
+                isRecipesError={isRecipesError}
+                hasSearched={hasSearched}
+                onKeywordChange={setKeywordInput}
+                onSearchSubmit={handleSearchSubmit}
+                onRecipeSelect={handleRecipeSelect}
+                onNext={() => setStep(2)}
+              />
             ) : null}
-            <SimulationPreviewPanel
-              temperature={temperature}
-              fermentationDays={fermentationDays}
-              result={simulationResponse?.data ?? null}
-              isReady={Boolean(recipeDetail && adjustableIngredients.length > 0)}
-              isPending={isSimulationPending}
-              isError={isSimulationError}
-              onTemperatureChange={(value) => {
-                setTemperature(value);
-                resetSimulation();
-              }}
-              onFermentationDaysChange={(value) => {
-                setFermentationDays(value);
-                resetSimulation();
-              }}
-              onRunSimulation={handleRunSimulation}
-            />
+
+            {step === 2 ? (
+              <StepTwoIngredients
+                selectedRecipe={selectedRecipe}
+                recipeTitle={recipeDetail?.title ?? selectedRecipe?.title ?? null}
+                ingredients={adjustableIngredients}
+                isRecipeDetailLoading={isRecipeDetailLoading}
+                canMoveToConditions={canMoveToConditions}
+                onAmountChange={handleIngredientAmountChange}
+                onBack={() => setStep(1)}
+                onNext={() => setStep(3)}
+              />
+            ) : null}
+
+            {step === 3 ? (
+              <StepThreeConditions
+                temperature={temperature}
+                fermentationDays={fermentationDays}
+                canMoveToConditions={canMoveToConditions}
+                onTemperatureChange={(value) => {
+                  setTemperature(value);
+                  resetResultState();
+                }}
+                onFermentationDaysChange={(value) => {
+                  setFermentationDays(value);
+                  resetResultState();
+                }}
+                onBack={() => setStep(2)}
+                onNext={() => setStep(4)}
+              />
+            ) : null}
+
+            {step === 4 ? (
+              <StepFourSimulation
+                selectedRecipe={selectedRecipe}
+                ingredientCount={adjustableIngredients.length}
+                motionIngredients={motionIngredients}
+                temperature={temperature}
+                fermentationDays={fermentationDays}
+                progress={progress}
+                phase={getProgressPhase(progress)}
+                isFermenting={isFermenting}
+                isSimulationPending={isSimulationPending}
+                canRunSimulation={canRunSimulation}
+                isResultRevealed={isResultRevealed}
+                resultImageSrc={resultImageSrc}
+                title={simulationResult?.title}
+                status={simulationResult?.simulationStatus}
+                estimatedAbv={simulationResult?.estimatedAbv}
+                sweetness={simulationResult?.tastePrediction?.sweetness}
+                acidity={simulationResult?.tastePrediction?.acidity}
+                expertFeedback={simulationResult?.expertFeedback}
+                onBack={() => setStep(3)}
+                onRunSimulation={handleRunSimulation}
+                onReset={resetFlow}
+              />
+            ) : null}
           </div>
-        </div>
+        </section>
       </main>
+
+      {isResultCardOpen && simulationResult ? (
+        <ResultRevealModal
+          resultImageSrc={resultImageSrc}
+          result={simulationResult}
+          onClose={() => setIsResultCardOpen(false)}
+          onConfirm={handleRevealResult}
+        />
+      ) : null}
     </div>
   );
 };

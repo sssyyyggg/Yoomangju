@@ -6,6 +6,12 @@ import type {
   RecipeSearchCondition,
   RecipeSearchResponse,
 } from "@/features/recipes/types";
+import type { SimulationCategoryGrain, SimulationResultStatus } from "./img_mapping_type";
+
+export * from "./img_mapping_type";
+export * from "./ingredient_img_mapping";
+export * from "./mapping_type";
+export * from "./simulation_ui_type";
 
 export type SimulationRecipeSummary = RecipeListItem;
 export type SimulationRecipesResponse = RecipeSearchResponse;
@@ -42,7 +48,10 @@ export interface TastePrediction {
 }
 
 export interface SimulationResult {
-  simulationStatus: string;
+  title: string;
+  source: string;
+  categoryGrain: SimulationCategoryGrain | string;
+  simulationStatus: SimulationResultStatus | string;
   estimatedAbv: string;
   tastePrediction: TastePrediction;
   expertFeedback: string;

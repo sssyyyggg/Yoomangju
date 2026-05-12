@@ -1,10 +1,6 @@
 import { recipesApi } from "@/features/recipes/api";
 import { api } from "@/shared/lib/axios";
-import type {
-  RecipeSearchParams,
-  RunSimulationRequest,
-  RunSimulationResponse,
-} from "./types";
+import type { RecipeSearchParams, RunSimulationRequest, RunSimulationResponse } from "./types";
 
 export const simulationApi = {
   searchRecipes: async (params: RecipeSearchParams = {}) => {
@@ -26,7 +22,9 @@ export const simulationApi = {
   getRecipeDetail: recipesApi.getRecipeDetail,
 
   runSimulation: async (payload: RunSimulationRequest) => {
-    const response = await api.post<RunSimulationResponse>("/api/simulations", payload);
+    const response = await api.post<RunSimulationResponse>("/api/simulations", payload, {
+      timeout: 20000,
+    });
     return response.data;
   },
 };
