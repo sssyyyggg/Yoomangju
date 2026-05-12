@@ -94,6 +94,7 @@ class AnswerResult:
     token_usage: TokenUsage | None = None
     evidence: str | None = None
     context: str | None = None
+    timings: dict[str, float] = field(default_factory=dict)
 
 
 @dataclass

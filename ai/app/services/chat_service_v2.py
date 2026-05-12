@@ -60,9 +60,18 @@ async def _save_session(session_id: str, session: SoolChatSessionV2):
 
 
 async def get_chat_response_v2(request: ChatRequest) -> ChatResponse:
+    log.info('[service] request_start session_id=%s user_id=%s question="%s"', request.session_id, request.user_id, request.question)
     engine = await get_engine_v2_async()
     async with session_lock(f"v2:{request.session_id}"):
         session = await _load_session(request.session_id)
+        log.info(
+            "[service] session_loaded session_id=%s current_domain=%s current_recipe_id=%s last_action=%s last_results_count=%s",
+            request.session_id,
+            session.current_domain,
+            session.current_recipe_id,
+            session.last_action,
+            len(session.last_results),
+        )
         result = engine.handle_request(session, request.question, run_llm=True)
         await _save_session(request.session_id, session)
         await persist_chat_turn(
@@ -78,6 +87,14 @@ async def get_chat_response_v2(request: ChatRequest) -> ChatResponse:
             retrieval=result.retrieval,
             timings=result.timings,
         )
+    log.info(
+        "[service] request_done session_id=%s answer_type=%s llm_called=%s is_followup=%s total_ms=%s",
+        request.session_id,
+        result.answer_type,
+        result.llm_generated,
+        (result.retrieval or {}).get("is_followup", False),
+        result.timings.get("total_ms"),
+    )
 
     return ChatResponse(
         question=request.question,
@@ -87,4 +104,3 @@ async def get_chat_response_v2(request: ChatRequest) -> ChatResponse:
         context_type=(result.retrieval or {}).get("context_type"),
         reference_recipe_ids=(result.retrieval or {}).get("reference_recipe_ids", []),
     )
-

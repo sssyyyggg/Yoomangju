@@ -115,17 +115,37 @@ class SoolMasterEngineV2:
     ) -> PipelineResult:
         timings: dict[str, float] = {}
         total_start = time.perf_counter()
+        log.info('[service] engine_request_start session_id=%s question="%s"', session.session_id, question)
 
+        analysis_started_at = time.perf_counter()
         analysis, scope = self.analysis_service.analyze(question, session)
+        timings["analysis_ms"] = self._elapsed_ms(analysis_started_at)
         previous_domain = session.current_domain
         if previous_domain and previous_domain != analysis.domain:
             session.reset_for_domain_change(analysis.domain)
+            analysis_started_at = time.perf_counter()
             analysis, scope = self.analysis_service.analyze(question, session)
+            timings["analysis_ms"] = self._elapsed_ms(analysis_started_at)
+        log.info(
+            "[service] analysis_done session_id=%s domain=%s scope=%s query_type=%s titles=%s sources=%s include=%s exclude=%s attribute_keys=%s analysis_ms=%s",
+            session.session_id,
+            analysis.domain,
+            scope.scope_type,
+            analysis.query_type,
+            len(analysis.entities.titles),
+            len(analysis.entities.sources),
+            analysis.constraints.include_ingredients,
+            analysis.constraints.exclude_ingredients,
+            analysis.constraints.attribute_keys,
+            timings.get("analysis_ms"),
+        )
 
         resources = self._get_resources(analysis.domain)
 
         if scope.scope_type == ScopeType.SELECTION:
+            selection_started_at = time.perf_counter()
             recipe, message = resources.lookup.handle_selection(session, question)
+            timings["selection_ms"] = self._elapsed_ms(selection_started_at)
             answer = message or self.answering_service.formatter.direct_recipe(recipe)
             legacy_intent = legacy_intent_from_query_type(QueryType.SIMPLE_LOOKUP)
             route = RouteResult(
@@ -139,12 +159,21 @@ class SoolMasterEngineV2:
             session.current_domain = analysis.domain
             session.update(question, answer)
             timings["total_ms"] = self._elapsed_ms(total_start)
+            log.info(
+                "[service] selection_done session_id=%s recipe_id=%s answer_type=direct_lookup selection_ms=%s total_ms=%s",
+                session.session_id,
+                recipe.get("recipe_id") if recipe else None,
+                timings.get("selection_ms"),
+                timings.get("total_ms"),
+            )
             return PipelineResult(question, answer, route, False, "direct_lookup", timings=timings)
 
         if analysis.query_type == QueryType.SIMPLE_LOOKUP and analysis.entities.titles:
             title = analysis.entities.titles[0]
             source = analysis.entities.sources or None
+            lookup_started_at = time.perf_counter()
             recipe, message = resources.lookup.lookup(session, title=title, source=source)
+            timings["lookup_ms"] = self._elapsed_ms(lookup_started_at)
             legacy_intent = legacy_intent_from_query_type(analysis.query_type)
             route = RouteResult(
                 intent=legacy_intent,
@@ -158,6 +187,13 @@ class SoolMasterEngineV2:
                 session.current_domain = analysis.domain
                 session.update(question, message)
                 timings["total_ms"] = self._elapsed_ms(total_start)
+                log.info(
+                    '[service] lookup_selection_required session_id=%s title="%s" lookup_ms=%s total_ms=%s',
+                    session.session_id,
+                    title,
+                    timings.get("lookup_ms"),
+                    timings.get("total_ms"),
+                )
                 return PipelineResult(question, message, route, False, "selection_required", timings=timings)
             if recipe:
                 answer = self.answering_service.formatter.direct_recipe(recipe)
@@ -165,6 +201,14 @@ class SoolMasterEngineV2:
                 session.current_domain = analysis.domain
                 session.update(question, answer)
                 timings["total_ms"] = self._elapsed_ms(total_start)
+                log.info(
+                    '[service] lookup_done session_id=%s title="%s" recipe_id=%s lookup_ms=%s total_ms=%s',
+                    session.session_id,
+                    title,
+                    recipe.get("recipe_id"),
+                    timings.get("lookup_ms"),
+                    timings.get("total_ms"),
+                )
                 return PipelineResult(question, answer, route, False, "direct_lookup", timings=timings)
 
         docs: list = []
@@ -173,8 +217,25 @@ class SoolMasterEngineV2:
         if analysis.query_type not in [QueryType.GREETING, QueryType.HELP, QueryType.OUT_OF_DOMAIN]:
             retrieval_service = self._get_retrieval_service(analysis.domain)
             plan = build_retrieval_plan(analysis)
+            log.info(
+                '[service] retrieval_start session_id=%s query_type=%s search_query="%s" candidate_strategy=%s rerank_strategy=%s target_recipe_ids=%s',
+                session.session_id,
+                analysis.query_type,
+                plan.search_query,
+                plan.candidate_strategy,
+                plan.rerank_strategy,
+                plan.target_recipe_ids,
+            )
             refined_query, docs = retrieval_service.retrieve(analysis, plan)
             timings["retrieve_ms"] = self._elapsed_ms(t0)
+            top_titles = [getattr(doc, "metadata", {}).get("title") for doc in docs[:3]]
+            log.info(
+                "[service] retrieval_done session_id=%s docs=%s top_titles=%s retrieve_ms=%s",
+                session.session_id,
+                len(docs),
+                top_titles,
+                timings.get("retrieve_ms"),
+            )
 
         answer_recipe = self._resolve_answer_recipe(scope, docs, analysis.domain)
         t1 = time.perf_counter()
@@ -185,7 +246,16 @@ class SoolMasterEngineV2:
             recipe=answer_recipe,
             run_llm=run_llm,
         )
+        timings.update(answer_result.timings)
         timings["answer_ms"] = self._elapsed_ms(t1)
+        log.info(
+            "[service] answer_done session_id=%s answer_type=%s llm_called=%s llm_ms=%s answer_ms=%s",
+            session.session_id,
+            answer_result.answer_type,
+            answer_result.llm_called,
+            timings.get("llm_ms"),
+            timings.get("answer_ms"),
+        )
 
         legacy_intent = legacy_intent_from_query_type(analysis.query_type)
         route = RouteResult(
@@ -229,6 +299,13 @@ class SoolMasterEngineV2:
             }
 
         timings["total_ms"] = self._elapsed_ms(total_start)
+        log.info(
+            "[service] engine_request_done session_id=%s intent=%s followup=%s total_ms=%s",
+            session.session_id,
+            route.intent,
+            retrieval_payload.get("is_followup") if retrieval_payload else False,
+            timings.get("total_ms"),
+        )
         return PipelineResult(
             question=question,
             answer=final_answer,

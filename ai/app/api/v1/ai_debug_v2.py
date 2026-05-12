@@ -52,6 +52,7 @@ log = logging.getLogger("uvicorn.error")
 async def full_pipeline_v2(request: DebugFullPipelineRequest):
     total_start = time.perf_counter()
     timings: list[DebugTimingItem] = []
+    log.info('[debug] request_start endpoint=full-pipeline session_id=%s question="%s" run_llm=%s', request.session_id, request.question, request.run_llm)
     try:
         if request.save_session:
             async with session_lock(f"v2:{request.session_id}"):
@@ -76,6 +77,14 @@ async def _run_full_pipeline_v2(
     t0 = time.perf_counter()
     session = await _load_session_v2(request.session_id)
     timings.append(DebugTimingItem(stage="load_session", ms=_elapsed_ms(t0)))
+    log.info(
+        "[debug] session_loaded endpoint=full-pipeline session_id=%s current_domain=%s current_recipe_id=%s last_action=%s last_results_count=%s",
+        request.session_id,
+        session.current_domain,
+        session.current_recipe_id,
+        session.last_action,
+        len(session.last_results),
+    )
 
     session_before = session.to_dict()
     preview_session = SoolChatSessionV2.from_dict(_clone_dict(session_before))
@@ -84,11 +93,28 @@ async def _run_full_pipeline_v2(
     t1 = time.perf_counter()
     analysis, scope = engine.analysis_service.analyze(request.question, preview_session)
     timings.append(DebugTimingItem(stage="analysis_preview", ms=_elapsed_ms(t1)))
+    log.info(
+        "[debug] analysis_preview session_id=%s domain=%s scope=%s query_type=%s analysis_ms=%s",
+        request.session_id,
+        analysis.domain,
+        scope.scope_type,
+        analysis.query_type,
+        timings[-1].ms,
+    )
     followup_reason = _followup_reason_v2(scope)
 
     t2 = time.perf_counter()
     result = engine.handle_request(session, request.question, run_llm=request.run_llm)
     timings.append(DebugTimingItem(stage="handle_request", ms=_elapsed_ms(t2)))
+    log.info(
+        "[debug] full_pipeline_done session_id=%s intent=%s llm_called=%s retrieve_ms=%s llm_ms=%s total_ms=%s",
+        request.session_id,
+        result.route.intent,
+        result.llm_generated,
+        result.timings.get("retrieve_ms"),
+        result.timings.get("llm_ms"),
+        result.timings.get("total_ms"),
+    )
 
     if request.save_session:
         t3 = time.perf_counter()
@@ -172,6 +198,7 @@ async def _run_full_pipeline_v2(
 )
 async def batch_v2(request: DebugBatchRequest):
     try:
+        log.info("[debug] request_start endpoint=batch dataset_path=%s run_llm=%s", request.dataset_path, request.run_llm)
         questions = _load_questions(request)
         engine = await get_engine_v2_async()
         results = []
@@ -186,6 +213,7 @@ async def batch_v2(request: DebugBatchRequest):
                     sessions[session_key] = SoolChatSessionV2(session_id=session_key)
                 session = sessions[session_key]
                 cached_recipe_id_before = session.current_recipe_id
+                log.info('[debug] batch_item_start id=%s session_id=%s question="%s"', item.id, session_key, item.question)
 
                 result = engine.handle_request(session, item.question, run_llm=request.run_llm)
                 predicted = result.route.intent
@@ -218,7 +246,18 @@ async def batch_v2(request: DebugBatchRequest):
                         answer_type=result.answer_type,
                     )
                 )
+                log.info(
+                    "[debug] batch_item_done id=%s session_id=%s expected=%s predicted=%s correct=%s llm_called=%s total_ms=%s",
+                    item.id,
+                    session_key,
+                    item.expected_intent,
+                    predicted,
+                    correct,
+                    result.llm_generated,
+                    result.timings.get("total_ms"),
+                )
             except Exception as exc:
+                log.exception("[debug] batch_item_error id=%s session_id=%s question=%s error=%s", item.id, session_key, item.question, exc)
                 results.append(
                     DebugBatchItemResult(
                         id=item.id,
@@ -250,6 +289,7 @@ async def batch_v2(request: DebugBatchRequest):
 )
 async def batch_detail_v2(request: DebugDetailBatchRequest):
     try:
+        log.info("[debug] request_start endpoint=batch/detail dataset_path=%s run_llm=%s", request.dataset_path, request.run_llm)
         questions = _load_detail_questions(request)
         engine = await get_engine_v2_async()
         session = SoolChatSessionV2(session_id="debug-detail-batch-session-v2")
@@ -261,6 +301,7 @@ async def batch_detail_v2(request: DebugDetailBatchRequest):
         for item in questions:
             started_at = time.perf_counter()
             try:
+                log.info('[debug] detail_item_start id=%s session_id=%s question="%s"', item.id, session.session_id, item.question)
                 result = engine.handle_request(session, item.question, run_llm=request.run_llm)
                 predicted = result.route.intent
                 retrieval = result.retrieval or {}
@@ -292,7 +333,16 @@ async def batch_detail_v2(request: DebugDetailBatchRequest):
                         total_time=total_time,
                     )
                 )
+                log.info(
+                    "[debug] detail_item_done id=%s predicted=%s correct=%s followup=%s total_ms=%s",
+                    item.id,
+                    predicted,
+                    correct,
+                    bool(retrieval.get("is_followup", False)),
+                    total_time,
+                )
             except Exception as exc:
+                log.exception("[debug] detail_item_error id=%s session_id=%s question=%s error=%s", item.id, session.session_id, item.question, exc)
                 results.append(
                     DebugDetailBatchItemResult(
                         id=item.id,

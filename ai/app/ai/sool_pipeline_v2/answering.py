@@ -14,6 +14,7 @@
 from __future__ import annotations
 
 import re
+import time
 from typing import Any
 
 from openai import OpenAI, OpenAIError
@@ -106,6 +107,7 @@ class TemplateAnswerServiceV2:
                 answer_type="no_result",
                 llm_called=False,
                 evidence="검색 근거: 없음",
+                timings={},
             )
 
         if query_type in [QueryType.RECOMMEND, QueryType.INGREDIENT_SEARCH]:
@@ -117,6 +119,7 @@ class TemplateAnswerServiceV2:
                 answer_type="template",
                 llm_called=False,
                 evidence=self.formatter.evidence(docs),
+                timings={},
             )
 
         if query_type == QueryType.COMPARE:
@@ -152,6 +155,7 @@ class TemplateAnswerServiceV2:
             answer_type="compare_template",
             llm_called=False,
             evidence=self.formatter.evidence(docs),
+            timings={},
         )
 
     def _detail_fallback(self, docs: list, domain: str) -> AnswerResult:
@@ -172,6 +176,7 @@ class TemplateAnswerServiceV2:
             answer_type="detail_template",
             llm_called=False,
             evidence=self.formatter.evidence(docs),
+            timings={},
         )
 
     @staticmethod
@@ -213,6 +218,7 @@ class RatioCalculationService:
                 answer_type="ratio_unavailable",
                 llm_called=False,
                 evidence=None,
+                timings={},
             )
 
         user_inputs = self._extract_user_ingredients(question, original_ingredients)
@@ -222,6 +228,7 @@ class RatioCalculationService:
                 answer_type="ratio_unavailable",
                 llm_called=False,
                 evidence=None,
+                timings={},
             )
 
         original_totals = self._aggregate_amounts(original_ingredients)
@@ -245,6 +252,7 @@ class RatioCalculationService:
             answer_type="ratio_template",
             llm_called=False,
             evidence=None,
+            timings={},
         )
 
     def _extract_original_ingredients(self, recipe: dict) -> list[dict[str, Any]]:
@@ -570,11 +578,11 @@ class AnsweringService:
         run_llm: bool = True,
     ) -> AnswerResult:
         if analysis.query_type == QueryType.GREETING:
-            return AnswerResult(answer=self.formatter.greeting(domain=analysis.domain), answer_type="greeting", llm_called=False)
+            return AnswerResult(answer=self.formatter.greeting(domain=analysis.domain), answer_type="greeting", llm_called=False, timings={})
         if analysis.query_type == QueryType.HELP:
-            return AnswerResult(answer=self.formatter.help(domain=analysis.domain), answer_type="help", llm_called=False)
+            return AnswerResult(answer=self.formatter.help(domain=analysis.domain), answer_type="help", llm_called=False, timings={})
         if analysis.query_type == QueryType.OUT_OF_DOMAIN:
-            return AnswerResult(answer=self.formatter.out_of_domain(domain=analysis.domain), answer_type="out_of_domain", llm_called=False)
+            return AnswerResult(answer=self.formatter.out_of_domain(domain=analysis.domain), answer_type="out_of_domain", llm_called=False, timings={})
 
         if analysis.query_type == QueryType.RATIO_CALCULATION:
             return self.ratio_service.calculate(question, recipe or {})
@@ -584,12 +592,14 @@ class AnsweringService:
             return self.template_service.answer(question, analysis, docs)
 
         context = self._build_context(docs, plan.context_limit)
+        llm_started_at = time.perf_counter()
         llm_result = generate_answer_v2(
             question=question,
             context=context,
             query_type=analysis.query_type,
             domain=analysis.domain,
         )
+        llm_ms = round((time.perf_counter() - llm_started_at) * 1000, 2)
         return AnswerResult(
             answer=llm_result.answer,
             answer_type="llm",
@@ -597,6 +607,7 @@ class AnsweringService:
             token_usage=llm_result.token_usage,
             evidence=self.formatter.evidence(docs),
             context=context,
+            timings={"llm_ms": llm_ms},
         )
 
     @staticmethod
