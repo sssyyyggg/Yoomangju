@@ -35,14 +35,14 @@ const RecipeFilterBar: React.FC<RecipeFilterBarProps> = ({
       <div
         className={`transition-[max-height] duration-[350ms] ease-[cubic-bezier(0.4,0,0.2,1)] ${isOpen ? 'max-h-[800px] overflow-visible' : 'max-h-0 overflow-hidden'}`}
       >
-        <div className="pt-5 px-6 pb-2">
+        <div className="pt-4 md:pt-5 px-3 md:px-6 pb-2">
           {FILTER_KEYS.map((key) => (
             <div
               key={key}
-              className="flex items-center gap-3 mb-3"
+              className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-3 mb-3"
             >
               {/* 필터 레이블 */}
-              <span className="text-[13px] font-bold text-[#7a5a30] min-w-[64px] shrink-0">
+              <span className="text-[12px] md:text-[13px] font-bold text-[#7a5a30] min-w-[56px] md:min-w-[64px] shrink-0">
                 {FILTER_LABELS[key]}
               </span>
 
@@ -70,8 +70,8 @@ const RecipeFilterBar: React.FC<RecipeFilterBarProps> = ({
             </div>
           ))}
           {/* 문헌 출처 행 — SourceSearchDropdown */}
-          <div className="flex items-center gap-3 mb-3">
-            <span className="text-[13px] font-bold text-[#7a5a30] min-w-[64px] shrink-0">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-3 mb-3">
+            <span className="text-[12px] md:text-[13px] font-bold text-[#7a5a30] min-w-[56px] md:min-w-[64px] shrink-0">
               {FILTER_LABELS['source_name']}
             </span>
             <SourceSearchDropdown
