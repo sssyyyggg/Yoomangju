@@ -68,8 +68,9 @@ public class ChatbotService {
     // 채팅방 목록 조회 (MySQL 전용)
     @Transactional(readOnly = true)
     public List<ChatSessionListResponseDto> getSessionList(Long userId) {
-        // TODO: 향후 레포지토리에 findByUser_IdOrderByUpdatedAtDesc 쿼리 메서드 추가 권장
-        List<ChatSession> sessions = chatSessionRepository.findAll();
+
+        // findAll()을 지우고, 파라미터로 받은 userId를 쿼리 메서드에 넘겨줍니다.
+        List<ChatSession> sessions = chatSessionRepository.findByUserIdOrderByUpdatedAtDesc(userId);
 
         return sessions.stream().map(session -> ChatSessionListResponseDto.builder()
                 .sessionId(session.getSessionId())
