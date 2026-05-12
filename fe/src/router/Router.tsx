@@ -12,6 +12,7 @@ const BrewingJournalPage = lazy(() => import("@/pages/brewing-journal/BrewingJou
 const RecipesPage = lazy(() => import("@/pages/recipes/RecipesPage"));
 const RecipeDetailPage = lazy(() => import("@/pages/recipes/RecipeDetailPage"));
 const AiChatPage = lazy(() => import("@/pages/ai-chat/AiChatPage"));
+const SimulationPage = lazy(() => import("@/pages/simulation/SimulationPage"));
 
 const LoadingFallback = () => null;
 
@@ -84,9 +85,9 @@ export const router = createBrowserRouter([
   {
     path: "/simulation",
     element: (
-      <div style={{ padding: "80px", textAlign: "center", color: "#6b5a47", fontSize: "18px" }}>
-        발효 시뮬레이션 페이지 준비 중입니다.
-      </div>
+      <Suspense fallback={<LoadingFallback />}>
+        <SimulationPage />
+      </Suspense>
     ),
   },
   {
