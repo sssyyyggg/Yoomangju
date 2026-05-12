@@ -43,7 +43,10 @@ pipeline {
         stage('Inject Env') {
             steps {
                 withCredentials([file(credentialsId: 'yoomang-env', variable: 'ENV_FILE')]) {
-                    sh 'cp $ENV_FILE .env'
+                    sh '''
+                    cp $ENV_FILE .env
+                    echo "TAG=${TAG}" >> .env
+                    '''
                 }
             }
         }
@@ -90,11 +93,6 @@ pipeline {
 
                         ssh -o StrictHostKeyChecking=no ubuntu@3.34.131.12 "
                             cd ~/S14P31S102 &&
-
-                            sed -i '/^TAG=/d' .env &&
-                            echo 'TAG=${env.TAG}' >> .env &&
-
-                            cat .env | grep TAG &&
 
                             docker compose -f docker-compose.yaml --profile prod pull &&
                             docker compose -f docker-compose.yaml --profile prod up -d --force-recreate --remove-orphans &&
