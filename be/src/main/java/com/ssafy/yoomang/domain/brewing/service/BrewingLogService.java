@@ -1,10 +1,14 @@
 package com.ssafy.yoomang.domain.brewing.service;
 
 import com.ssafy.yoomang.domain.brewing.dto.request.BrewingLogRequest;
+import com.ssafy.yoomang.domain.brewing.dto.request.BrewingMemoRequest;
 import com.ssafy.yoomang.domain.brewing.dto.response.BrewingLogResponse;
+import com.ssafy.yoomang.domain.brewing.dto.response.BrewingMemoResponse;
 import com.ssafy.yoomang.domain.brewing.entity.BrewingLog;
+import com.ssafy.yoomang.domain.brewing.entity.BrewingMemo;
 import com.ssafy.yoomang.domain.brewing.entity.BrewingStatus;
 import com.ssafy.yoomang.domain.brewing.repository.BrewingLogRepository;
+import com.ssafy.yoomang.domain.brewing.repository.BrewingMemoRepository;
 import com.ssafy.yoomang.domain.recipe.entity.Literature;
 import com.ssafy.yoomang.domain.recipe.entity.Recipe;
 import com.ssafy.yoomang.domain.recipe.repository.LiteratureRepository;
@@ -34,6 +38,7 @@ public class BrewingLogService {
     private final UserService userService;
     // 🌟 추가: 문헌 조회를 위한 레포지토리
     private final LiteratureRepository literatureRepository;
+    private final BrewingMemoRepository brewingMemoRepository;
 
     // 1. 생성
     @Transactional
@@ -57,7 +62,6 @@ public class BrewingLogService {
                 .startDate(request.getStartDate())
                 .expectedEndDate(request.getExpectedEndDate())
                 .status(BrewingStatus.IN_PROGRESS)
-                .memo(request.getMemo())
                 .build();
 
         return BrewingLogResponse.from(brewingLogRepository.save(log));
@@ -114,9 +118,43 @@ public class BrewingLogService {
         }
 
         // 🌟 변경된 이름까지 포함하여 update
-        brewingLog.update(request.getTitle(), request.getExpectedEndDate(), newStatus, request.getMemo(), literatureName);
+        brewingLog.update(request.getTitle(), request.getExpectedEndDate(), newStatus, literatureName); // memo 부분 삭제
 
         // ... 경험치 로직 유지
         return BrewingLogResponse.from(brewingLog);
+    }
+
+    @Transactional
+    public BrewingMemoResponse createMemo(Long userId, Long logId, BrewingMemoRequest request) {
+        BrewingLog log = findAndVerifyOwner(userId, logId);
+
+        BrewingMemo memo = BrewingMemo.builder()
+                .brewingLog(log)
+                .title(request.getTitle())
+                .content(request.getContent())
+                .build();
+
+        return BrewingMemoResponse.from(brewingMemoRepository.save(memo));
+    }
+
+    @Transactional
+    public BrewingMemoResponse updateMemo(Long userId, Long logId, Long memoId, BrewingMemoRequest request) {
+        findAndVerifyOwner(userId, logId); // 일지 소유권 확인
+
+        BrewingMemo memo = brewingMemoRepository.findById(memoId)
+                .orElseThrow(() -> new IllegalArgumentException("메모를 찾을 수 없습니다."));
+
+        memo.update(request.getTitle(), request.getContent());
+        return BrewingMemoResponse.from(memo);
+    }
+
+    @Transactional
+    public void deleteMemo(Long userId, Long logId, Long memoId) {
+        findAndVerifyOwner(userId, logId);
+
+        BrewingMemo memo = brewingMemoRepository.findById(memoId)
+                .orElseThrow(() -> new IllegalArgumentException("메모를 찾을 수 없습니다."));
+
+        brewingMemoRepository.delete(memo);
     }
 }
