@@ -30,34 +30,19 @@ const HomeImageSliderSection: React.FC = () => {
 
   return (
     <section
+      className="relative w-full overflow-hidden pt-[400px] pb-5 min-h-[600px]"
       style={{
-        position: 'relative',
-        width: '100%',
-        overflow: 'hidden',
-        // 중간 섹션 범위(세로 높이)를 대폭 늘려서 배경 이미지가 웅장하게 보이도록 설정
         backgroundImage: `url(${backgroundImg})`,
         backgroundSize: 'cover',
         backgroundPosition: 'center center',
         backgroundRepeat: 'no-repeat',
-        // 슬라이더를 최하단에 가깝게 배치하기 위해 paddingTop을 대폭 늘립니다.
-        paddingTop: '400px',
-        paddingBottom: '20px',
-        minHeight: '600px',
       }}
     >
       {/* 슬라이더 트랙 */}
-      <div
-        style={{
-          position: 'relative',
-          width: '100%',
-          overflow: 'hidden',
-        }}
-      >
+      <div className="relative w-full overflow-hidden">
         <div
+          className="flex gap-4 w-max"
           style={{
-            display: 'flex',
-            gap: '16px',
-            width: 'max-content',
             animation: 'homeSectionMarquee 28s linear infinite',
             willChange: 'transform',
           }}
@@ -65,29 +50,14 @@ const HomeImageSliderSection: React.FC = () => {
           {duplicatedImages.map((item, index) => (
             <div
               key={index}
-              style={{
-                flexShrink: 0,
-                width: '240px',
-                // 세로 길이를 기존 h-80(320px)에서 절반 수준으로 줄임
-                height: '160px',
-                borderRadius: '16px',
-                overflow: 'hidden',
-                boxShadow: '0 8px 24px rgba(0,0,0,0.25)',
-                transition: 'transform 0.4s ease',
-              }}
+              className="shrink-0 w-[240px] h-[160px] rounded-2xl overflow-hidden shadow-[0_8px_24px_rgba(0,0,0,0.25)] transition-transform duration-[400ms] ease-in-out"
               onMouseEnter={(e) => { (e.currentTarget as HTMLDivElement).style.transform = 'scale(1.04)'; }}
               onMouseLeave={(e) => { (e.currentTarget as HTMLDivElement).style.transform = 'scale(1)'; }}
             >
               <img
                 src={item.src}
                 alt={item.alt}
-                style={{
-                  width: '100%',
-                  height: '100%',
-                  objectFit: 'cover',
-                  objectPosition: 'center',
-                  display: 'block',
-                }}
+                className="w-full h-full object-cover object-center block"
                 loading="lazy"
               />
             </div>

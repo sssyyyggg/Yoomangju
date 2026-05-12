@@ -29,24 +29,10 @@ const SourceNote: React.FC<SourceNoteProps> = ({ recipe }) => {
         border: '1px solid #e8ddd0',
       }}
     >
-      <p
-        style={{
-          margin: '0 0 6px',
-          fontSize: '14px',
-          fontWeight: 700,
-          color: '#7a5a30',
-        }}
-      >
+      <p className="m-0 mb-[6px] text-[14px] font-bold text-[#7a5a30]">
         📖 출처 문헌 안내
       </p>
-      <p
-        style={{
-          margin: '0 0 4px',
-          fontSize: '14px',
-          color: '#5a3a1a',
-          lineHeight: 1.7,
-        }}
-      >
+      <p className="m-0 mb-1 text-[14px] text-[#5a3a1a] leading-[1.7]">
         이 술은 『{sourceName}』에 기록된 전통 양조법입니다.
       </p>
     </Box>

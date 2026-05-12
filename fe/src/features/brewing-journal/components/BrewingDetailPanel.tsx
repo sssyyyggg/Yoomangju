@@ -92,17 +92,17 @@ const BrewingDetailPanel: React.FC<BrewingDetailPanelProps> = ({
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', height: '100%', overflowY: 'auto', paddingRight: '2px' }}>
+    <div className="flex flex-col gap-4 h-full overflow-y-auto pr-[2px]">
 
       {/* ── 상단: 이름 + 상태 배지 ── */}
-      <div style={{ background: 'linear-gradient(135deg, #fff8f0 0%, #fef3e2 100%)', borderRadius: '16px', padding: '20px 22px', border: '1px solid #f0dfc8', boxShadow: '0 2px 12px rgba(180,130,70,0.08)' }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <div style={{ flex: 1 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-              <h1 style={{ margin: 0, fontSize: '22px', fontWeight: 800, color: '#2a1505', letterSpacing: '-0.04em', lineHeight: 1.2 }}>
+      <div className="rounded-2xl py-5 px-[22px] border border-[#f0dfc8]" style={{ background: 'linear-gradient(135deg, #fff8f0 0%, #fef3e2 100%)', boxShadow: '0 2px 12px rgba(180,130,70,0.08)' }}>
+        <div className="flex items-center justify-between">
+          <div className="flex-1">
+            <div className="flex items-center gap-[10px]">
+              <h1 className="m-0 text-[22px] font-[800] text-[#2a1505] tracking-[-0.04em] leading-[1.2]">
                 {record.name}
               </h1>
-              <div style={{ display: 'flex', gap: '4px' }}>
+              <div className="flex gap-1">
                 <IconButton title="정보 수정" icon="✏️" onClick={() => onEditRecord?.(record)} />
                 <IconButton title="일지 삭제" icon="🗑️" danger onClick={() => {
                   if (window.confirm('이 양조 일지를 정말 삭제하시겠습니까?')) {
@@ -111,7 +111,7 @@ const BrewingDetailPanel: React.FC<BrewingDetailPanelProps> = ({
                 }} />
               </div>
             </div>
-            <p style={{ margin: '4px 0 0', fontSize: '12px', color: '#9a7a55' }}>
+            <p className="mt-1 mb-0 text-[12px] text-[#9a7a55]">
               {record.recipeSource ?? record.recipe}
             </p>
           </div>
@@ -122,7 +122,7 @@ const BrewingDetailPanel: React.FC<BrewingDetailPanelProps> = ({
       </div>
 
       {/* ── 핵심 정보 그리드 ── */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+      <div className="grid grid-cols-2 gap-[10px]">
         <InfoCard icon="📖" label="레시피"      value={record.recipe} />
         <InfoCard icon="📜" label="문헌명"      value={record.literatureName || record.recipeSource || '알 수 없음'} />
         <InfoCard icon="📅" label="시작일"      value={formatDate(record.startDate)} />
@@ -138,12 +138,12 @@ const BrewingDetailPanel: React.FC<BrewingDetailPanelProps> = ({
 
       {/* ── 메모 ── */}
       {record.memo && (
-        <div style={{ background: '#fffdf7', border: '1px solid #f0e0c8', borderRadius: '14px', padding: '14px 18px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '8px' }}>
-            <span style={{ fontSize: '14px' }}>📝</span>
-            <span style={{ fontSize: '13px', fontWeight: 700, color: '#5c3d1e' }}>양조 메모</span>
+        <div className="bg-[#fffdf7] border border-[#f0e0c8] rounded-[14px] py-[14px] px-[18px]">
+          <div className="flex items-center gap-[6px] mb-2">
+            <span className="text-[14px]">📝</span>
+            <span className="text-[13px] font-bold text-[#5c3d1e]">양조 메모</span>
           </div>
-          <p style={{ margin: 0, fontSize: '13px', color: '#7a5a30', lineHeight: 1.65 }}>{record.memo}</p>
+          <p className="m-0 text-[13px] text-[#7a5a30] leading-[1.65]">{record.memo}</p>
         </div>
       )}
 
@@ -166,11 +166,11 @@ const BrewingDetailPanel: React.FC<BrewingDetailPanelProps> = ({
 
       {/* ── 완성 처리 배너 (미완성 상태일 때만 표시) ── */}
       {record.status !== 'completed' && onComplete && (
-        <div style={{ padding: '16px 18px', background: 'linear-gradient(135deg, #f0fff4 0%, #e8f8ef 100%)', border: '1px solid #a7f3d0', borderRadius: '14px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
+        <div className="py-4 px-[18px] border border-[#a7f3d0] rounded-[14px]" style={{ background: 'linear-gradient(135deg, #f0fff4 0%, #e8f8ef 100%)' }}>
+          <div className="flex items-center justify-between gap-3">
             <div>
-              <p style={{ margin: 0, fontSize: '13px', fontWeight: 700, color: '#065f46' }}>한 업이 완성되었나요?</p>
-              <p style={{ margin: '2px 0 0', fontSize: '11px', color: '#34d399' }}>제조 완료를 클릭하면 '완성' 선반으로 이동됩니다.</p>
+              <p className="m-0 text-[13px] font-bold text-[#065f46]">한 업이 완성되었나요?</p>
+              <p className="mt-[2px] mb-0 text-[11px] text-[#34d399]">제조 완료를 클릭하면 '완성' 선반으로 이동됩니다.</p>
             </div>
             <Button
               size="small" variant="fill" color="primary"
@@ -200,11 +200,11 @@ const BrewingDetailPanel: React.FC<BrewingDetailPanelProps> = ({
 // EmptyDetailState — 항아리 미선택 시 빈 상태
 // ────────────────────────────────────────────────────────────────
 const EmptyDetailState: React.FC = () => (
-  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '100%', gap: '14px', color: '#c0a880' }}>
-    <span style={{ fontSize: '56px', opacity: 0.5 }}>🏺</span>
-    <div style={{ textAlign: 'center' }}>
-      <p style={{ margin: 0, fontSize: '15px', fontWeight: 600, color: '#b89a78' }}>항아리를 선택해주세요</p>
-      <p style={{ margin: '6px 0 0', fontSize: '12px', color: '#d0b898' }}>
+  <div className="flex flex-col items-center justify-center h-full gap-[14px] text-[#c0a880]">
+    <span className="text-[56px] opacity-50">🏺</span>
+    <div className="text-center">
+      <p className="m-0 text-[15px] font-semibold text-[#b89a78]">항아리를 선택해주세요</p>
+      <p className="mt-[6px] mb-0 text-[12px] text-[#d0b898]">
         왼쪽 선반에서 항아리를 클릭하면<br />양조 상세 정보가 표시됩니다.
       </p>
     </div>
@@ -222,12 +222,12 @@ interface InfoCardProps {
 }
 
 const InfoCard: React.FC<InfoCardProps> = ({ icon, label, value, highlight }) => (
-  <div style={{ background: '#fff', borderRadius: '12px', padding: '12px 14px', border: `1px solid ${highlight ? '#f0dfc8' : '#f0ece4'}`, boxShadow: highlight ? '0 2px 8px rgba(196,149,106,0.12)' : '0 1px 4px rgba(0,0,0,0.04)' }}>
-    <div style={{ display: 'flex', alignItems: 'center', gap: '5px', marginBottom: '5px' }}>
-      <span style={{ fontSize: '13px' }}>{icon}</span>
-      <span style={{ fontSize: '11px', color: '#9a8070', fontWeight: 600 }}>{label}</span>
+  <div className={`bg-white rounded-xl py-3 px-[14px] border ${highlight ? 'border-[#f0dfc8] shadow-[0_2px_8px_rgba(196,149,106,0.12)]' : 'border-[#f0ece4] shadow-[0_1px_4px_rgba(0,0,0,0.04)]'}`}>
+    <div className="flex items-center gap-[5px] mb-[5px]">
+      <span className="text-[13px]">{icon}</span>
+      <span className="text-[11px] text-[#9a8070] font-semibold">{label}</span>
     </div>
-    <p style={{ margin: 0, fontSize: '14px', fontWeight: 700, color: highlight ? '#C4956A' : '#3a2010', letterSpacing: '-0.02em' }}>
+    <p className={`m-0 text-[14px] font-bold tracking-[-0.02em] ${highlight ? 'text-[#C4956A]' : 'text-[#3a2010]'}`}>
       {value}
     </p>
   </div>

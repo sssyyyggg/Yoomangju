@@ -32,6 +32,12 @@ client = pymongo.MongoClient(MONGO_URI)
 db = client[DB_NAME]
 collection = db[COLLECTION_NAME]
 
+# similar_recipes 필드가 존재하는 문서가 하나라도 있는지 확인합니다.
+if collection.find_one({"similar_recipes": {"$exists": True}}):
+    print("✅ 이미 유사도 군집 정보가 존재합니다. 전체 공정을 건너뜁니다.")
+    client.close()
+    exit()
+
 print("📦 레시피 데이터 로드 중...")
 recipes_cursor = collection.find({})
 recipes_list = list(recipes_cursor)
