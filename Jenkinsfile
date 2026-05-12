@@ -35,11 +35,6 @@ pipeline {
                         returnStdout: true
                     ).trim()
 
-                    env.MR_NUMBER = sh(
-                        script: "git log -1 --pretty=%s | grep -oE '#[0-9]+' | tr -d '#' || echo 'unknown'",
-                        returnStdout: true
-                    ).trim()
-
                     env.TAG = "${env.BUILD_NUMBER}-${env.GIT_COMMIT_SHORT}"
                 }
             }
@@ -177,11 +172,6 @@ pipeline {
 
                     def repoUrl = (env.GIT_REPO ?: "").replace(".git", "")
 
-                    def mrLink = "N/A"
-                    if (env.MR_NUMBER != "unknown") {
-                        mrLink = "${repoUrl}/-/merge_requests/${env.MR_NUMBER}"
-                    }
-
                     def message = """
                     ${icon} **[Yoomangju CI/CD] 배포 ${statusText}**
 
@@ -191,11 +181,7 @@ pipeline {
                     🌿 브랜치: `${branch}`
                     🔖 커밋: `${commit}`
 
-                    ---
-
-                    - MR: [${env.MR_NUMBER}](${mrLink})
-
-                    - 빌드 번호: [#${buildNumber}](${buildUrl})
+                    빌드 번호: [#${buildNumber}](${buildUrl})
                     """.stripIndent()
 
                     notify(message)

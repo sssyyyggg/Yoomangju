@@ -17,6 +17,8 @@ public class SimulationResponseDto {
     private TastePrediction tastePrediction;
     private String expertFeedback;
 
+    private String ttsAudioBase64;
+
     @Getter
     @Setter
     @NoArgsConstructor
