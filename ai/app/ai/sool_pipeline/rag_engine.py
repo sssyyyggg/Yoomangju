@@ -44,6 +44,9 @@ class RAGEngine:
         if device == "auto":
             device = "cuda" if torch.cuda.is_available() else "cpu"
         self.reranker = CrossEncoder(settings.RERANKER_MODEL, device=device)
+        
+        # [최적화] 보충 로직(all_allowed)에서 매번 리스트를 생성하지 않도록 미리 캐싱
+        self._all_recipe_ids = [r_id for r_id in recipes if r_id.get("recipe_id")]
 
         # recipe_id 기준 원본 데이터 조회용 map 구성함.
         self.recipe_map = {
@@ -106,7 +109,7 @@ class RAGEngine:
         if is_negative_query:
             forbidden_ids = {
                 r_id for r_id, ingredients in self._ingredients_by_recipe_id.items()
-                if any(neg in ingredients for neg in analysis["negative"])
+                if any(neg in ing for ing in ingredients for neg in analysis["negative"])
             }
 
         # 3. 검색어 정제 및 보강 (부정 키워드 노이즈 제거 + 메타 키워드 추가)
@@ -114,7 +117,10 @@ class RAGEngine:
         if is_negative_query:
             for neg in analysis["negative"]:
                 search_query = search_query.replace(neg, "")
-            search_query = re.sub(r"(없이|안 들어가는|안들어가는|안 들어간|안들어간|제외|빼고|말고|없는|않은|않는|넣지)", "", search_query).strip()
+            search_query = re.sub(
+                r"(없이|안\s*들어가는|안들어가는|안\s*들어간|안들어간|제외|빼고|말고|없는|않은|않는|넣지|알려줘|전통주|추천|부탁|방법|레시피)", 
+                "", search_query
+            ).strip()
             if not search_query: 
                 search_query = refined_query
         
@@ -123,17 +129,24 @@ class RAGEngine:
             search_query += " " + " ".join(analysis["features"])
 
         # 4. 검색 실행 (부정 질문일 경우 검색 범위를 대폭 늘려 후보군 확보)
-        retriever = self.get_dynamic_retriever(intent)
-        search_k = 100 if is_negative_query else settings.FAISS_K
+        # [최적화] 이미 타겟 ID를 알고 있는 경우 고속 경로 사용 (연계 질문 1초 미만 보장)
+        is_narrow_search = target_recipe_ids and len(target_recipe_ids) <= 3
         
-        # 리트리버 k값 동적 설정 (Ensemble 내부 검색기들 조정)
-        for r in retriever.retrievers:
-            if hasattr(r, "k"):
-                r.k = search_k
-            if hasattr(r, "search_kwargs"):
-                r.search_kwargs["k"] = search_k
+        if is_narrow_search:
+            initial_docs = []
+        else:
+            retriever = self.get_dynamic_retriever(intent)
+            # 부정 질문은 필터링 후 남는 게 적으므로 100개 확보 (보충 로직 실행 방지)
+            search_k = 100 if is_negative_query else settings.FAISS_K
+            
+            # 리트리버 k값 동적 설정 (Ensemble 내부 검색기들 조정)
+            for r in retriever.retrievers:
+                if hasattr(r, "k"):
+                    r.k = search_k
+                if hasattr(r, "search_kwargs"):
+                    r.search_kwargs["k"] = search_k
 
-        initial_docs = retriever.invoke(search_query) or []
+            initial_docs = retriever.invoke(search_query) or []
         
         # 5. 금지 목록(부정 조건) 필터링
         if forbidden_ids:
@@ -142,10 +155,10 @@ class RAGEngine:
                 if doc.metadata.get("recipe_id") not in forbidden_ids
             ]
             
-            # 필터링 후 결과가 너무 적으면, 전체 레시피 중 금지되지 않은 것들로 보충
-            if len(initial_docs) < 10:
-                all_allowed = [r_id for r_id in self.recipe_map.keys() if r_id not in forbidden_ids]
-                initial_docs = self._inject_exact_matches(initial_docs, all_allowed[:30])
+            # 필터링 후 결과가 너무 적으면 보충 (캐싱된 ID 리스트 사용으로 O(1)에 가깝게 처리)
+            if not is_narrow_search and len(initial_docs) < 10:
+                safe_ids = [r["recipe_id"] for r in self._all_recipe_ids[:50] if r["recipe_id"] not in forbidden_ids]
+                initial_docs = self._inject_exact_matches(initial_docs, safe_ids[:20])
 
         # 6. 룰 라우터 타겟 ID 주입 (부정 조건에 걸리지 않는 것만)
         if target_recipe_ids:
@@ -156,7 +169,10 @@ class RAGEngine:
         keyword_boosts = analysis["positive"] if intent == SoolIntent.INGREDIENT_SEARCH else []
         if keyword_boosts:
             try:
+                # [최적화] 보충되는 키워드 문서들도 금지 목록(부정 조건)은 피해가야 함
                 keyword_only_docs = self.bm25.invoke(" ".join(keyword_boosts))
+                if forbidden_ids:
+                    keyword_only_docs = [d for d in keyword_only_docs if d.metadata.get("recipe_id") not in forbidden_ids]
                 initial_docs = keyword_only_docs[:10] + initial_docs
             except Exception:
                 pass
@@ -164,8 +180,7 @@ class RAGEngine:
         # 중복 제거 후 리랭크 후보 추출함.
         initial_docs = self._unique_by_content(initial_docs)
         
-        # 리랭킹 후보군도 부정 질문 시 더 많이 확보
-        rerank_k = 20 if is_negative_query else getattr(settings, "RERANK_CANDIDATE_K", 15)
+        rerank_k = 10 if is_negative_query else getattr(settings, "RERANK_CANDIDATE_K", 8)
         candidates = initial_docs[:rerank_k]
 
         if not candidates:

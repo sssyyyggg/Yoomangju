@@ -43,15 +43,36 @@ class SoolRouter:
                 found_sources=found_sources,
             )
 
-        complex_keywords = ["차이", "비교", "다른", "다르", "추천", "어떻게", "뭐가", "특징", "이유", "뭐", "무엇"]
-        is_complex = any(k in query for k in complex_keywords)
+        # 의도 판별용 키워드 정의
+        compare_keywords = ["비교", "차이", "다른", "다르", "공통점"]
+        recommend_keywords = ["추천", "추천해", "맛", "향", "알려줘", "뭐가", "어떤", "뭐있"]
+        detail_keywords = ["특징", "과정", "이유", "상세", "비율", "기간", "방법", "제조법", "설명", "출처"]
+        
+        has_compare = any(k in q or k in query for k in compare_keywords)
+        has_recommend = any(k in q or k in query for k in recommend_keywords)
+        has_detail = any(k in q or k in query for k in detail_keywords)
 
-        compare_keywords = ["비교", "차이", "다른", "다르"]
-        has_compare_keyword = any(k in query for k in compare_keywords)
+        # 0. 최우선 재료 필터 검색 (INGREDIENT_SEARCH)
+        neg_markers = ["안 들어", "안들어", "안 든", "안든", "제외", "빼고", "말고", "없는", "않은", "넣지", "못 먹"]
+        if any(m in q for m in neg_markers):
+            return RouteResult(
+                intent=SoolIntent.INGREDIENT_SEARCH,
+                confidence=0.95,
+                found_titles=found_titles,
+                found_sources=found_sources,
+            )
 
-        if (has_compare_keyword
-            or (len(actual_titles) >= 2 and is_complex)
-            or (len(found_sources) >= 2 and actual_titles and is_complex)):
+        pos_markers = ["들어간", "들어가는", "들어가", "넣은", "넣는", "포함된", "포함한", "있나", "있니"]
+        if any(m in q for m in pos_markers) and not actual_titles:
+            return RouteResult(
+                intent=SoolIntent.INGREDIENT_SEARCH,
+                confidence=0.90,
+                found_titles=found_titles,
+                found_sources=found_sources,
+            )
+
+        # 1. 비교 질문 (COMPARE)
+        if has_compare or (len(actual_titles) >= 2 and (has_recommend or has_detail)):
             return RouteResult(
                 intent=SoolIntent.COMPARE,
                 confidence=0.99,
@@ -59,22 +80,24 @@ class SoolRouter:
                 found_sources=found_sources,
             )
 
-        if len(actual_titles) == 1 and found_sources and not is_complex:
-            return RouteResult(
-                SoolIntent.SIMPLE_LOOKUP,
-                0.98,
-                target_title=actual_titles[0],
-                target_source=found_sources[0],
-                found_titles=found_titles,
-                found_sources=found_sources,
-            )
+        # 2. 상세 정보 질문 (RECIPE_DETAIL / SIMPLE_LOOKUP)
+        if len(actual_titles) == 1:
+            # 명시적으로 특징/과정 등을 묻거나 술 이름만 짧게 던진 경우
+            if has_detail or len(q) < 15:
+                return RouteResult(
+                    intent=SoolIntent.RECIPE_DETAIL,
+                    confidence=0.98,
+                    target_title=actual_titles[0],
+                    target_source=found_sources[0] if found_sources else None,
+                    found_titles=found_titles,
+                    found_sources=found_sources,
+                )
 
-        if len(actual_titles) == 1 and len(query) < 20 and not is_complex:
+        # 3. 추천 질문 (RECOMMEND) - 키워드가 있고 술 이름이 없는 경우 즉시 반환
+        if has_recommend and not actual_titles:
             return RouteResult(
-                SoolIntent.SIMPLE_LOOKUP,
-                0.95,
-                target_title=actual_titles[0],
-                target_source=found_sources[0] if found_sources else None,
+                intent=SoolIntent.RECOMMEND,
+                confidence=0.90,
                 found_titles=found_titles,
                 found_sources=found_sources,
             )

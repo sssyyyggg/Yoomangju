@@ -38,6 +38,17 @@ class ContextResolver:
                 explicit_sources=explicit_sources,
             )
 
+        # 명시적으로 술 이름을 2개 이상 언급했다면 맥락을 무시하고 깨끗하게 새로 검색함
+        if len(explicit_titles) >= 2:
+            return ContextResolution(
+                is_contextual=False,
+                context_type=ContextType.RECIPE,
+                route_question=q,
+                search_question=q,
+                explicit_titles=explicit_titles,
+                explicit_sources=explicit_sources,
+            )
+
         # 비교 질문이거나 명시적 참조가 있으면서 새로운 술 이름이 나온 경우 (연계 비교)
         if (has_current_ref or (session.current_recipe_id and is_comparison)) and explicit_titles:
             return ContextResolution(
