@@ -58,7 +58,7 @@ pipeline {
 
                             def be = docker.build(
                                 "${REGISTRY}/yoomang-be:${TAG}",
-                                "--no-cache --pull ./be"
+                                "--pull ./be"
                             )
                             def fe = docker.build(
                                 "${REGISTRY}/yoomang-fe:${TAG}",
@@ -89,7 +89,7 @@ pipeline {
                         scp -o StrictHostKeyChecking=no .env ubuntu@3.34.131.12:~/S14P31S102/.env
 
                         ssh -o StrictHostKeyChecking=no ubuntu@3.34.131.12 "
-                            export TAG=${env.TAG}
+                            export TAG=${env.TAG} &&
 
                             echo Deploy TAG=\$TAG
 
