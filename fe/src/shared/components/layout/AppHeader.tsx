@@ -47,7 +47,6 @@ const AppHeader: React.FC = () => {
     <>
       <header className="sticky top-0 z-[1000] flex h-16 w-full items-center border-b border-[#EAE4DC] bg-[#FAFAF8] font-['Noto_Sans_KR',sans-serif] shadow-[0_1px_6px_rgba(60,40,20,0.06)]">
         <div className="mx-auto flex w-full max-w-300 items-center justify-between gap-6 px-8 max-[768px]:px-4 max-[480px]:px-3">
-
           {/* 로고 (데스크탑·모바일 공통) */}
           <button
             className="flex shrink-0 cursor-pointer items-center py-1 transition-opacity duration-200 ease-[ease] hover:opacity-80"
@@ -115,10 +114,14 @@ const AppHeader: React.FC = () => {
                   <span className="flex size-9.5 items-center justify-center rounded-full">
                     <svg
                       xmlns="http://www.w3.org/2000/svg"
-                      width="20" height="20"
+                      width="20"
+                      height="20"
                       viewBox="0 0 24 24"
-                      fill="none" stroke="currentColor"
-                      strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.8"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
                       aria-hidden="true"
                     >
                       <circle cx="12" cy="8" r="4" />
@@ -161,7 +164,6 @@ const AppHeader: React.FC = () => {
               <Menu size={22} />
             </button>
           </div>
-
         </div>
       </header>
 
@@ -244,19 +246,21 @@ const AppHeader: React.FC = () => {
                 <div className="flex h-8 w-8 items-center justify-center rounded-full bg-[#f0e8dc]">
                   <svg
                     xmlns="http://www.w3.org/2000/svg"
-                    width="18" height="18"
+                    width="18"
+                    height="18"
                     viewBox="0 0 24 24"
-                    fill="none" stroke="currentColor"
-                    strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.8"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
                     aria-hidden="true"
                   >
                     <circle cx="12" cy="8" r="4" />
                     <path d="M4 20c0-4 3.6-7 8-7s8 3 8 7" />
                   </svg>
                 </div>
-                <span className="flex-1 text-left text-[15px] font-semibold">
-                  {user.nickname}
-                </span>
+                <span className="flex-1 text-left text-[15px] font-semibold">{user.nickname}</span>
               </button>
 
               {/* 로그아웃 버튼 */}
@@ -277,8 +281,6 @@ const AppHeader: React.FC = () => {
           )}
         </div>
       </div>
-
-
     </>
   );
 };
