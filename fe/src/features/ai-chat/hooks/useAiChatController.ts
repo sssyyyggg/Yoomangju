@@ -7,7 +7,6 @@ import { useResponsiveChatSidebar } from "@/features/ai-chat/hooks/useResponsive
 import { useAiChatStore } from "@/features/ai-chat/store/useAiChatStore";
 import type { ChatMessage } from "@/features/ai-chat/types";
 import {
-  createCanceledAssistantMessage,
   createErrorAssistantMessage,
   createPendingAssistantMessage,
   createPendingUserMessage,
@@ -23,7 +22,6 @@ export function useAiChatController() {
   const { activeSessionId, sidebarOpen, setActiveSession, setSidebarOpen, toggleSidebar } =
     useAiChatStore();
   const latestSessionIdRef = useRef<string | null>(activeSessionId);
-  const askAbortControllerRef = useRef<AbortController | null>(null);
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const roomsQuery = useChatRooms();
   const messagesQuery = useChatMessages(activeSessionId);
@@ -85,8 +83,6 @@ export function useAiChatController() {
       }
 
       const currentSessionId = latestSessionIdRef.current;
-      const abortController = new AbortController();
-      askAbortControllerRef.current = abortController;
 
       startTransition(() => setDraft(""));
       setPendingMessages([
@@ -98,7 +94,6 @@ export function useAiChatController() {
         const answer = await askChat.mutateAsync({
           sessionId: currentSessionId,
           question: nextQuestion,
-          signal: abortController.signal,
         });
         const nextSessionId = answer.sessionId ?? currentSessionId;
 
@@ -132,9 +127,7 @@ export function useAiChatController() {
         );
       } catch {
         const fallbackSessionId = latestSessionIdRef.current ?? currentSessionId;
-        const fallbackAssistantMessage = abortController.signal.aborted
-          ? createCanceledAssistantMessage(fallbackSessionId)
-          : createErrorAssistantMessage(fallbackSessionId);
+        const fallbackAssistantMessage = createErrorAssistantMessage(fallbackSessionId);
 
         setPendingMessages((messages) =>
           messages.map((message) => {
@@ -154,39 +147,10 @@ export function useAiChatController() {
             return message;
           })
         );
-      } finally {
-        if (askAbortControllerRef.current === abortController) {
-          askAbortControllerRef.current = null;
-        }
       }
     },
     [askChat, setActiveSession]
   );
-
-  const cancelQuestion = useCallback(() => {
-    const fallbackSessionId = latestSessionIdRef.current;
-
-    askAbortControllerRef.current?.abort();
-    askAbortControllerRef.current = null;
-    setPendingMessages((messages) =>
-      messages.map((message) => {
-        if (message.role === "user") {
-          return {
-            ...message,
-            sessionId: message.sessionId ?? fallbackSessionId,
-            isPending: false,
-            status: "sent",
-          };
-        }
-
-        if (message.role === "assistant" && message.status === "pending") {
-          return createCanceledAssistantMessage(message.sessionId ?? fallbackSessionId);
-        }
-
-        return message;
-      })
-    );
-  }, []);
 
   const loadMoreMessages = useCallback(() => {
     debugAiChat("loadMore requested by controller", {
@@ -217,7 +181,6 @@ export function useAiChatController() {
     shouldShowEmptyState,
     setDraft,
     createRoom,
-    cancelQuestion,
     loadMoreMessages,
     selectRoom,
     sendQuestion,

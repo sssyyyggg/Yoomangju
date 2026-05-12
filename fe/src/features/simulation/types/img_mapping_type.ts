@@ -1,16 +1,18 @@
-import defultNurukExcess from "@/assets/images/simulation/defult_nuruk_excess.png";
-import defultNurukShortage from "@/assets/images/simulation/defult_nuruk_shortage.png";
-import defultOverFermented from "@/assets/images/simulation/defult_over_fermented.png";
-import defultUnderFermented from "@/assets/images/simulation/defult_under_fermented.png";
-import defultWaterExcess from "@/assets/images/simulation/defult_water_excess.png";
-import defultWaterShortage from "@/assets/images/simulation/defult_water_shortage.png";
-import defaultPerfectBalance from "@/assets/images/alcohol/defult.png";
+import defaultNurukExcess from "@/assets/images/simulation/default_nuruk_excess.png";
+import defaultNurukShortage from "@/assets/images/simulation/default_nuruk_shortage.png";
+import defaultOverFermented from "@/assets/images/simulation/default_over_fermented.png";
+import defaultUnderFermented from "@/assets/images/simulation/default_under_fermented.png";
+import defaultWaterExcess from "@/assets/images/simulation/default_water_excess.png";
+import defaultWaterShortage from "@/assets/images/simulation/default_water_shortage.png";
+import defaultGrainShortage from "@/assets/images/simulation/default_GRAIN_SHORTAGE.png";
+import defaultPerfectBalance from "@/assets/images/alcohol/default.png";
 import jungtangjuNurukExcess from "@/assets/images/simulation/jungtangju_nuruk_excess.png";
 import jungtangjuNurukShortage from "@/assets/images/simulation/jungtangju_nuruk_shortage.png";
 import jungtangjuOverFermented from "@/assets/images/simulation/jungtangju_over_fermented.png";
 import jungtangjuUnderFermented from "@/assets/images/simulation/jungtangju_under_fermented.png";
 import jungtangjuWaterExcess from "@/assets/images/simulation/jungtangju_water_excess.png";
 import jungtangjuWaterShortage from "@/assets/images/simulation/jungtangju_water_shortage.png";
+import jungtangjuGrainShortage from "@/assets/images/simulation/jungtangju_GRAIN_SHORTAGE.png";
 import jungtangjuPerfectBalance from "@/assets/images/alcohol/jungtangju.png";
 import pureGrainWineNurukExcess from "@/assets/images/simulation/pureGrainWine_nuruk_excess.png";
 import pureGrainWineNurukShortage from "@/assets/images/simulation/pureGrainWine_nuruk_shortage.png";
@@ -18,6 +20,7 @@ import pureGrainWineOverFermented from "@/assets/images/simulation/pureGrainWine
 import pureGrainWineUnderFermented from "@/assets/images/simulation/pureGrainWine_under_fermented.png";
 import pureGrainWineWaterExcess from "@/assets/images/simulation/pureGrainWine_water_excess.png";
 import pureGrainWineWaterShortage from "@/assets/images/simulation/pureGrainWine_water_shortage.png";
+import pureGrainWineGrainShortage from "@/assets/images/simulation/pureGrainWine_GRAIN_SHORTAGE.png";
 import pureGrainWinePerfectBalance from "@/assets/images/alcohol/pureGrainWine.png";
 import yakjuNurukExcess from "@/assets/images/simulation/yakju_nuruk_excess.png";
 import yakjuNurukShortage from "@/assets/images/simulation/yakju_nuruk_shortage.png";
@@ -25,6 +28,7 @@ import yakjuOverFermented from "@/assets/images/simulation/yakju_over_fermented.
 import yakjuUnderFermented from "@/assets/images/simulation/yakju_under_fermented.png";
 import yakjuWaterExcess from "@/assets/images/simulation/yakju_water_excess.png";
 import yakjuWaterShortage from "@/assets/images/simulation/yakju_water_shortage.png";
+import yakjuGrainShortage from "@/assets/images/simulation/yakju_GRAIN_SHORTAGE.png";
 import yakjuPerfectBalance from "@/assets/images/alcohol/yakju.png";
 
 export const SIMULATION_CATEGORY_GRAIN_KEYS = [
@@ -39,8 +43,8 @@ export type SimulationCategoryGrain = (typeof SIMULATION_CATEGORY_GRAIN_KEYS)[nu
 
 export const SIMULATION_CATEGORY_GRAIN_IMAGE_PREFIX_MAP = {
   순곡주: "pureGrainWine",
-  None: "defult",
-  일반주: "defult",
+  None: "default",
+  일반주: "default",
   약용주: "yakju",
   중탕주: "jungtangju",
 } as const satisfies Record<SimulationCategoryGrain, SimulationResultImagePrefix>;
@@ -72,7 +76,7 @@ export const SIMULATION_RESULT_STATUS_LABEL_MAP = {
 } as const satisfies Record<SimulationResultStatus, string>;
 
 export const isSimulationResultStatus = (
-  status?: string | null,
+  status?: string | null
 ): status is SimulationResultStatus => {
   if (!status) {
     return false;
@@ -83,7 +87,7 @@ export const isSimulationResultStatus = (
 
 export const getSimulationStatusLabel = (
   status?: SimulationResultStatus | string | null,
-  fallback = "알 수 없음",
+  fallback = "알 수 없음"
 ) => {
   if (!status) {
     return fallback;
@@ -103,11 +107,11 @@ export const SIMULATION_RESULT_IMAGE_STATUS_MAP = {
   NURUK_SHORTAGE: "nuruk_shortage",
   OVER_FERMENTED: "over_fermented",
   UNDER_FERMENTED: "under_fermented",
-  GRAIN_SHORTAGE: "grain_shortage",
+  GRAIN_SHORTAGE: "GRAIN_SHORTAGE",
   PERFECT_BALANCE: "perfect_balance",
 } as const satisfies Record<SimulationResultStatus, SimulationResultImageStatusSuffix>;
 
-export type SimulationResultImagePrefix = "pureGrainWine" | "defult" | "yakju" | "jungtangju";
+export type SimulationResultImagePrefix = "pureGrainWine" | "default" | "yakju" | "jungtangju";
 
 export type SimulationResultImageStatusSuffix =
   | "water_excess"
@@ -116,7 +120,7 @@ export type SimulationResultImageStatusSuffix =
   | "nuruk_shortage"
   | "over_fermented"
   | "under_fermented"
-  | "grain_shortage"
+  | "GRAIN_SHORTAGE"
   | "perfect_balance";
 
 export type SimulationResultImageFilename =
@@ -132,20 +136,23 @@ export const SIMULATION_RESULT_IMAGE_SOURCE_MAP = {
   pureGrainWine_nuruk_shortage: pureGrainWineNurukShortage,
   pureGrainWine_over_fermented: pureGrainWineOverFermented,
   pureGrainWine_under_fermented: pureGrainWineUnderFermented,
+  pureGrainWine_GRAIN_SHORTAGE: pureGrainWineGrainShortage,
   pureGrainWine_perfect_balance: pureGrainWinePerfectBalance,
-  defult_water_excess: defultWaterExcess,
-  defult_water_shortage: defultWaterShortage,
-  defult_nuruk_excess: defultNurukExcess,
-  defult_nuruk_shortage: defultNurukShortage,
-  defult_over_fermented: defultOverFermented,
-  defult_under_fermented: defultUnderFermented,
-  defult_perfect_balance: defaultPerfectBalance,
+  default_water_excess: defaultWaterExcess,
+  default_water_shortage: defaultWaterShortage,
+  default_nuruk_excess: defaultNurukExcess,
+  default_nuruk_shortage: defaultNurukShortage,
+  default_over_fermented: defaultOverFermented,
+  default_under_fermented: defaultUnderFermented,
+  default_GRAIN_SHORTAGE: defaultGrainShortage,
+  default_perfect_balance: defaultPerfectBalance,
   yakju_water_excess: yakjuWaterExcess,
   yakju_water_shortage: yakjuWaterShortage,
   yakju_nuruk_excess: yakjuNurukExcess,
   yakju_nuruk_shortage: yakjuNurukShortage,
   yakju_over_fermented: yakjuOverFermented,
   yakju_under_fermented: yakjuUnderFermented,
+  yakju_GRAIN_SHORTAGE: yakjuGrainShortage,
   yakju_perfect_balance: yakjuPerfectBalance,
   jungtangju_water_excess: jungtangjuWaterExcess,
   jungtangju_water_shortage: jungtangjuWaterShortage,
@@ -153,6 +160,7 @@ export const SIMULATION_RESULT_IMAGE_SOURCE_MAP = {
   jungtangju_nuruk_shortage: jungtangjuNurukShortage,
   jungtangju_over_fermented: jungtangjuOverFermented,
   jungtangju_under_fermented: jungtangjuUnderFermented,
+  jungtangju_GRAIN_SHORTAGE: jungtangjuGrainShortage,
   jungtangju_perfect_balance: jungtangjuPerfectBalance,
 } as const satisfies Partial<Record<SimulationResultImageKey, string>>;
 

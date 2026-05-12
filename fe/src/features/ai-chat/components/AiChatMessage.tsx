@@ -4,7 +4,7 @@ import {
   formatChatMessageTime,
   parseNumberedSelection,
 } from "@/features/ai-chat/utils/chatMessage";
-import { AlertCircle, CircleStop, Sparkles } from "lucide-react";
+import { AlertCircle, Sparkles } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 
 type AiChatMessageProps = {
@@ -64,15 +64,6 @@ function AssistantStatusBadge({ message }: { message: ChatMessage }) {
       <span className="inline-flex items-center gap-1 rounded-full bg-red-50 px-2 py-1 footnote3 text-red-600">
         <AlertCircle className="size-3" />
         실패
-      </span>
-    );
-  }
-
-  if (message.status === "canceled") {
-    return (
-      <span className="inline-flex items-center gap-1 rounded-full bg-um-gray/20 px-2 py-1 footnote3 text-um-lilacAsh">
-        <CircleStop className="size-3" />
-        중단됨
       </span>
     );
   }
