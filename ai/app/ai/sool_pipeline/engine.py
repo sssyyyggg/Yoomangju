@@ -133,28 +133,28 @@ class SoolMasterEngine:
         question: str,
         session: SoolChatSession | None = None,
     ) -> str:
-        """명시적 신호를 우선하고, 진짜 연계 질문일 때만 세션 도메인을 유지함."""
+        """'현대' 키워드가 있거나 현대주 관련 연계 질문일 때만 현대주로 판별함."""
+
+        # 1. '현대' 키워드가 있으면 무조건 현대주
         if has_explicit_modern_keyword(question):
             return SoolDomain.MODERN
 
-        entity_domains = self._detect_entity_domains(question)
-        if len(entity_domains) == 1:
-            return next(iter(entity_domains))
-
-        if session and session.current_domain:
+        # 3. 명시적 키워드가 없을 때, 기존 맥락이 현대주이고 연계 질문인 경우만 현대주 유지
+        if session and session.current_domain == SoolDomain.MODERN:
+            # 선택 대기 중이면 해당 도메인 유지
             if session.last_action == "WAITING_FOR_SELECTION":
-                return session.current_domain
+                return SoolDomain.MODERN
 
-            scoped_session = self._scoped_session(session, session.current_domain)
-            context = self.get_context_resolver(session.current_domain).resolve_context(
+            scoped_session = self._scoped_session(session, SoolDomain.MODERN)
+            context = self.get_context_resolver(SoolDomain.MODERN).resolve_context(
                 question,
                 scoped_session,
             )
-            if context.context_type in [ContextType.SELECTION, ContextType.RESULT_LIST]:
-                return session.current_domain
-            if context.context_type == ContextType.RECIPE and context.is_contextual:
-                return session.current_domain
+            # 연계 질문(Contextual)으로 판명된 경우만 현대주 도메인 유지
+            if context.is_contextual:
+                return SoolDomain.MODERN
 
+        # 4. 그 외 모든 경우(새로운 전통주 질문 등)는 전통주로 분류
         return SoolDomain.TRADITIONAL
 
     def _detect_entity_domains(self, question: str) -> set[str]:

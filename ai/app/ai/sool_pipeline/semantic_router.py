@@ -12,75 +12,21 @@ from app.core.config import AI_DIR
 
 
 class SemanticRouter:
-    # 임계값 0.6로 변경 -> 정확도 향상
-    def __init__(self, threshold: float = 0.7, cache_dir: str | Path | None = None):
+    def __init__(
+        self,
+        threshold: float | None = None,
+        cache_dir: str | Path | None = None,
+        domain: str = SoolDomain.TRADITIONAL,
+    ):
         self.embedder = GmsEmbeddings()
         self.domain = domain
         self.threshold = threshold if threshold is not None else self._default_threshold(domain)
         self.cache_dir = Path(cache_dir) if cache_dir else AI_DIR / "cache"
-        self.vectors_file = self.cache_dir / "router_vectors.npy"
-        self.intents_file = self.cache_dir / "router_intents.json"
-        self.hash_file = self.cache_dir / "router_hash.json"
-        self.intent_examples = {
-            SoolIntent.RECOMMEND: [
-                "여름에 어울리는 시원한 전통주 추천해줘",
-                "초보자가 만들기 좋은 술 추천해줘",
-                "어떤 술이 좋을지 추천해줘",
-                "빠르게 만들 수 있는 술 알려줘",
-                "금방 완성되는 전통주 뭐 있어?",
-                "쉽게 빚을 수 있는 술 추천",
-                "시간이 오래 걸리는 술은 뭐야?",
-                "빠르게 만들 수 있는 술 뭐있어",
-                "가을에 마시기 좋은 술은 뭐가 있어?",
-                "달달한 맛이 강한 술 추천해줘",
-                "단맛 나는 술 알려줘",
-                "꽃향 나는 술 알려줘",
-                "과일향 나는 전통주 추천해줘",
-                "향이 좋은 술 뭐 있어?",
-                "쓴맛이 적은 술 추천해줘",
-                "부드러운 술 뭐가 있어?",
-                "깔끔한 맛의 술 알려줘",
-                "새콤달콤한 술 있어?",
-                "봄에 마시기 좋은 술 뭐야?",
-            ],
-            SoolIntent.COMPARE: [
-                "이화주랑 백하주의 차이가 뭐야",
-                "두 술의 공통점과 차이점을 비교해줘",
-                "A랑 B 중에 뭐가 더 만들기 쉬워",
-                "이 두 술이 어떻게 달라?",
-                "백하주와 이화주 비슷한 점은?",
-            ],
-            SoolIntent.INGREDIENT_SEARCH: [
-                "찹쌀 들어가는 술 찾아줘",
-                "물만 들어가는 레시피 있어?",
-                "꿀 들어가는 술 알려줘",
-                "과일 들어가는 전통주 추천해줘",
-                "집에 멥쌀밖에 없는데 만들 수 있는 술 있어?",
-                "몸에 좋은 약재가 들어가는 술 알려줘",
-                "보리 들어가는 술 뭐야?",
-                "누룩 없이 만드는 술도 있어?",
-                "누룩 안 들어가는 레시피 알려줘",
-                "멥쌀 안들어간 술 알려줘",
-                "찹쌀 빼고 만드는 술 있어?",
-                "멥쌀 없이 만들 수 있는 전통주 알려줘",
-                "쌀 안 들어가는 술 있어?",
-                "재료 없이 간단하게 만드는 술 있어?",
-            ],
-            SoolIntent.RECIPE_DETAIL: [
-                "이화주 빚는 방법 자세히 알려줘",
-                "밑술이랑 덧술 비율이 어떻게 돼",
-                "발효 기간은 며칠 정도 걸려",
-                "제조 과정 설명해줘",
-                "이 술의 특징이 뭐야?",
-                "어떤 특징이 있는지 알려줘",
-                "상세 정보가 궁금해",
-                "이 술에 대해 설명해줘",
-                "백화주 특징이 뭐야?",
-                "이화주 만드는 법 알려줘",
-                "숙성 기간이 얼마나 돼?",
-                "도수가 얼마나 돼?",
-            ],
-        }
+        suffix = "modern" if domain == SoolDomain.MODERN else "traditional"
+        self.vectors_file = self.cache_dir / f"router_vectors_{suffix}.npy"
+        self.intents_file = self.cache_dir / f"router_intents_{suffix}.json"
+        self.hash_file = self.cache_dir / f"router_hash_{suffix}.json"
+        self.intent_examples = self._intent_examples()
         self.vectors = []
         self.intents = []
         self._initialize_vectors()
