@@ -25,7 +25,6 @@ function AiChatScreen() {
     scrollContainerRef,
     selectRoom,
     sendQuestion,
-    cancelQuestion,
     setDraft,
     setSidebarOpen,
     shouldShowEmptyState,
@@ -38,7 +37,6 @@ function AiChatScreen() {
       draft={draft}
       disabled={!draft.trim()}
       locked={isAsking}
-      onCancel={cancelQuestion}
       onChangeDraft={setDraft}
       onSubmit={() => void sendQuestion(draft)}
     />
