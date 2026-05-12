@@ -23,5 +23,4 @@ public class BrewingLogRequest {
 
     private LocalDate expectedEndDate;
     private BrewingStatus status; // 수정 시 사용
-    private String memo;
 }
