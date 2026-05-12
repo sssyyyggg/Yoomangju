@@ -1,8 +1,13 @@
 import os
+import sys
+
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+if sys.path and os.path.abspath(sys.path[0]) == SCRIPT_DIR:
+    sys.path.pop(0)
+
 import json
 import pickle
 import hashlib
-import sys
 
 from tqdm import tqdm
 from openai import OpenAI
@@ -16,6 +21,10 @@ from langchain_text_splitters import RecursiveCharacterTextSplitter
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '../../../')))
 from app.core.config import settings
 
+# Traditional dataset embedder.
+# Keep this file on final_DB.json. Use docs_embedder_nowadays.py for the modern
+# product-catalog dataset so the two retrieval spaces remain isolated.
+
 CHUNK_SIZE = 400  
 CHUNK_OVERLAP = 50
 
@@ -23,6 +32,17 @@ from app.ai.sool_pipeline.embedder import GmsEmbeddings
 
 def make_hash(text: str):
     return hashlib.md5(text.encode("utf-8")).hexdigest()
+
+
+def _faiss_index_name() -> str:
+    if not settings.faiss_index_path:
+        return "index"
+    index_path = settings.faiss_index_path
+    pkl_path = settings.faiss_index_pkl_path or index_path.with_suffix(".pkl")
+    if pkl_path.parent != index_path.parent or pkl_path.stem != index_path.stem:
+        raise ValueError("FAISS_INDEX_PATH and FAISS_INDEX_PKL_PATH must share directory and stem")
+    return index_path.stem
+
 
 def build_indices():
     if not os.path.exists(settings.data_path):
@@ -90,7 +110,7 @@ def build_indices():
     
     # FAISS 저장
     vectorstore = FAISS.from_documents(all_docs, embeddings)
-    vectorstore.save_local(settings.faiss_index_dir)
+    vectorstore.save_local(settings.faiss_index_dir, index_name=_faiss_index_name())
 
     # BM25 저장
     bm25_retriever = BM25Retriever.from_documents(all_docs)

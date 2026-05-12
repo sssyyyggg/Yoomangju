@@ -32,6 +32,7 @@ class Settings(BaseSettings):
     OPENAI_EMBEDDING_DIM: int | None = None
     EMBEDDING_BATCH_SIZE: int = 100
     EMBEDDING_MAX_RETRIES: int = 3
+    ADMIN_API_KEY: str | None = None
 
     # Redis
     REDIS_HOST: str = "localhost"
@@ -57,6 +58,12 @@ class Settings(BaseSettings):
     FAISS_DOCS_PATH: str | None = None
     FAISS_INDEX_DIR: str | None = None
     BM25_PKL_PATH: str
+
+    MODERN_FAISS_INDEX_PATH: str
+    MODERN_FAISS_INDEX_PKL_PATH: str | None = None
+    MODERN_BM25_PKL_PATH: str
+    AUTO_BUILD_MISSING_INDICES: bool = False
+
     MAPPING_MAP_PATH: str | None = None
 
     # Score
@@ -135,6 +142,31 @@ class Settings(BaseSettings):
         return resolve_ai_path(self.BM25_PKL_PATH)
 
     @property
+    def modern_faiss_index_path(self) -> Path:
+        return resolve_ai_path(self.MODERN_FAISS_INDEX_PATH)
+
+    @property
+    def modern_faiss_index_pkl_path(self) -> Path:
+        if self.MODERN_FAISS_INDEX_PKL_PATH:
+            return resolve_ai_path(self.MODERN_FAISS_INDEX_PKL_PATH)
+        return self.modern_faiss_index_path.with_suffix(".pkl")
+
+    @property
+    def modern_faiss_index_dir(self) -> Path:
+        return self.modern_faiss_index_path.parent
+
+    @property
+    def modern_faiss_index_name(self) -> str:
+        index_path = self.modern_faiss_index_path
+        pkl_path = self.modern_faiss_index_pkl_path
+        if index_path.parent != pkl_path.parent or index_path.stem != pkl_path.stem:
+            raise ValueError("MODERN_FAISS_INDEX_PATH and MODERN_FAISS_INDEX_PKL_PATH must share directory and stem")
+        return index_path.stem
+
+    @property
+    def modern_bm25_pkl_path(self) -> Path:
+        return resolve_ai_path(self.MODERN_BM25_PKL_PATH)
+
     def mapping_map_path(self) -> Path | None:
         if not self.MAPPING_MAP_PATH:
             return None

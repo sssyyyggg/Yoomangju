@@ -2,7 +2,7 @@
 
 from openai import OpenAI, OpenAIError
 
-from app.ai.sool_pipeline.types import LLMResult, TokenUsage
+from app.ai.sool_pipeline.types import LLMResult, SoolDomain, TokenUsage
 from app.core.config import settings
 from app.core.errors import AIServiceError, ErrorCode
 
@@ -13,7 +13,12 @@ client = OpenAI(
 )
 
 
-def generate_answer(question: str, context: str, intent: str = "UNKNOWN") -> LLMResult:
+def generate_answer(
+    question: str,
+    context: str,
+    intent: str = "UNKNOWN",
+    domain: str = SoolDomain.TRADITIONAL,
+) -> LLMResult:
     """검색 context 기반 최종 답변 생성함."""
     intent_guide = {
         "RECIPE_DETAIL": "제조법, 재료, 과정 중심으로 답변함.",
@@ -23,8 +28,15 @@ def generate_answer(question: str, context: str, intent: str = "UNKNOWN") -> LLM
         "UNKNOWN": "질문과 가장 관련 있는 정보만 사용해 답변함.",
     }.get(intent, "질문과 가장 관련 있는 정보만 사용해 답변함.")
 
+    if domain == SoolDomain.MODERN:
+        domain_expert = "현대주 제품 정보와 추천 질문에 답변하는 전문가"
+        system_prompt = "You are a helpful assistant specialized in modern Korean liquor products."
+    else:
+        domain_expert = "전통주 레시피와 추천 질문에 답변하는 전문가"
+        system_prompt = "You are a helpful assistant specialized in traditional Korean liquor."
+
     prompt = f"""
-당신은 전통주 레시피와 추천 질문에 답변하는 전문가입니다.
+당신은 {domain_expert}입니다.
 
 규칙:
 - 반드시 제공된 정보만 사용함

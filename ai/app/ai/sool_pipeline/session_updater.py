@@ -9,6 +9,7 @@ def update_current_from_recipe(
     recipe: dict,
     intent: str,
     query: str,
+    domain: str | None = None,
 ) -> None:
     """직접 조회된 레시피로 현재 술 캐시 갱신함."""
     session.update_current(
@@ -17,6 +18,7 @@ def update_current_from_recipe(
         source=recipe.get("source") or recipe.get("book_name"),
         intent=intent,
         query=query,
+        domain=domain,
     )
 
 
@@ -25,6 +27,7 @@ def update_current_from_context(
     context: ContextResolution,
     intent: str,
     query: str,
+    domain: str | None = None,
 ) -> None:
     """질문에 새 술이 명시된 경우 현재 recipe 기준을 먼저 교체함."""
     if context.context_type != ContextType.RECIPE:
@@ -41,6 +44,7 @@ def update_current_from_context(
         source=context.target_source,
         intent=intent,
         query=query,
+        domain=domain,
     )
 
 
@@ -49,6 +53,7 @@ def update_current_from_docs(
     docs: list,
     intent: str,
     query: str,
+    domain: str | None = None,
 ) -> None:
     """RAG top 문서로 현재 술 캐시 갱신함. 추천 목록은 갱신 안 함."""
     if intent in [SoolIntent.RECOMMEND, SoolIntent.INGREDIENT_SEARCH, SoolIntent.COMPARE]:
@@ -62,6 +67,7 @@ def update_current_from_docs(
         source=metadata.get("source"),
         intent=intent,
         query=query,
+        domain=domain,
     )
 
 
@@ -70,6 +76,7 @@ def update_last_results_from_docs(
     docs: list,
     intent: str,
     query: str,
+    domain: str | None = None,
 ) -> None:
     """추천/재료검색 결과 목록을 Redis 세션에 저장함."""
     if intent not in [SoolIntent.RECOMMEND, SoolIntent.INGREDIENT_SEARCH]:
@@ -93,10 +100,11 @@ def update_last_results_from_docs(
                 "source": metadata.get("source"),
                 "content_preview": getattr(doc, "page_content", "")[:500],
                 "metadata": dict(metadata),
+                "domain": domain,
             }
         )
 
-    session.update_last_results(results, intent, query)
+    session.update_last_results(results, intent, query, domain=domain)
     if results:
         titles = ", ".join(item.get("title") or "" for item in results[:3])
         session.summary = f"사용자는 {query} 질문으로 {titles} 등을 추천받았다."
