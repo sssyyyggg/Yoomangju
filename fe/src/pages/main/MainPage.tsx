@@ -6,21 +6,12 @@ import BottomCharacterSection from '@/features/main/components/BottomCharacterSe
 
 const MainPage: React.FC = () => {
   return (
-    // position: static(기본)인 block 컨테이너. absolute 자식이 없으므로 섹션들이 순서대로 쌓임.
-    <div
-      style={{
-        display: 'flex',
-        flexDirection: 'column',
-        minHeight: '100vh',
-        width: '100%',
-        backgroundColor: '#ffffff',
-      }}
-    >
+    <div className="flex flex-col min-h-screen w-full bg-white">
       {/* 공통 상단 네비게이션 헤더 */}
       <AppHeader />
 
       {/* 메인 본문: 3개 섹션이 위→아래 순서로 나열됨 */}
-      <main style={{ display: 'flex', flexDirection: 'column', flex: 1, width: '100%' }}>
+      <main className="flex flex-col flex-1 w-full">
         {/* 1. 상단 헤드라인 */}
         <TopHeadlineSection />
 
@@ -32,16 +23,7 @@ const MainPage: React.FC = () => {
       </main>
 
       {/* 푸터 */}
-      <footer
-        style={{
-          width: '100%',
-          backgroundColor: '#FAF6F0',
-          padding: '28px 16px',
-          textAlign: 'center',
-          color: '#9a7a55',
-          fontSize: '14px',
-        }}
-      >
+      <footer className="w-full bg-[#FAF6F0] py-7 px-4 text-center text-[#9a7a55] text-sm">
         <p>© 2026 유망주. All rights reserved.</p>
       </footer>
     </div>
