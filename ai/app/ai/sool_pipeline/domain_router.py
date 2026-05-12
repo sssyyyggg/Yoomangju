@@ -7,9 +7,16 @@ from app.ai.sool_pipeline.types import SoolDomain
 MODERN_KEYWORD = "현대"
 
 
-def has_explicit_modern_keyword(question: str) -> bool:
-    """질문에 현대주 도메인 명시 키워드가 있는지 확인함."""
-    return MODERN_KEYWORD in (question or "")
+def has_explicit_modern_keyword(query: str) -> bool:
+    """현대주 관련 명시적 키워드가 포함되어 있는지 확인함."""
+    modern_keywords = ["현대", "요즘", "시판", "마트"]
+    return any(k in (query or "") for k in modern_keywords)
+
+
+def has_explicit_traditional_keyword(query: str) -> bool:
+    """전통주 관련 명시적 키워드가 포함되어 있는지 확인함."""
+    traditional_keywords = ["전통주", "고대", "옛날", "문헌", "고문헌"]
+    return any(k in (query or "") for k in traditional_keywords)
 
 
 def resolve_domain(question: str, session: SoolChatSession | None = None) -> str:

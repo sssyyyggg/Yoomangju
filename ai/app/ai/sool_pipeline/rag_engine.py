@@ -65,6 +65,17 @@ class RAGEngine:
             if item.get("recipe_id")
         }
 
+        # 재료 매핑 데이터 로드함.
+        mapping_data = {}
+        mapping_path = settings.mapping_map_path()
+        if mapping_path and mapping_path.exists():
+            import json
+            try:
+                with open(mapping_path, "r", encoding="utf-8") as f:
+                    mapping_data = json.load(f)
+            except Exception:
+                pass
+
         # 재료 검색 보정용 전체 재료 목록 구성함.
         ingredient_set = set(ingredients or [])
         for item in recipes:
@@ -72,7 +83,7 @@ class RAGEngine:
                 if ingredient:
                     ingredient_set.add(ingredient)
         self.all_ingredients = sorted(ingredient_set, key=len, reverse=True)
-        self.analyzer = QueryAnalyzer(self.all_ingredients)
+        self.analyzer = QueryAnalyzer(self.all_ingredients, mapping_data=mapping_data)
 
         # recipe_id → ingredients_flat 평탄화 캐시. 매 요청 중첩 dict 접근 제거용.
         self._ingredients_by_recipe_id: dict[str, list[str]] = {
@@ -192,8 +203,16 @@ class RAGEngine:
             # 타겟 문서와 필터링된 검색 결과를 합침 (타겟 문서 우선)
             initial_docs = target_docs + filtered_initial
 
-        # 재료 검색이면 질문 속 재료명을 추출해서 실제 재료 매칭에 보정 줌.
-        keyword_boosts = analysis["positive"] if intent == SoolIntent.INGREDIENT_SEARCH else []
+        # 질문 속 재료명 및 매핑맵에서 확장된 키워드들을 추출하여 가산점(부스트) 대상으로 선정
+        # 인텐트와 상관없이 매핑된 키워드가 있으면 검색 품질 향상을 위해 부스트 적용
+        keyword_boosts = list(analysis.get("positive", []))
+        expanded = analysis.get("expanded_terms", "")
+        if expanded:
+            keyword_boosts.extend([t.strip() for t in expanded.split() if t.strip()])
+        
+        # 중복 제거
+        keyword_boosts = list(set(keyword_boosts))
+        
         if keyword_boosts:
             try:
                 # [최적화] 보충되는 키워드 문서들도 금지 목록(부정 조건)은 피해가야 함
@@ -225,8 +244,9 @@ class RAGEngine:
 
         ranked = sorted(candidates, key=lambda x: x.metadata.get("rerank_score", -10.0), reverse=True)
         
-        # 리랭커 점수 임계값 완화 (부정 질문은 더 낮게 설정)
-        threshold = -5.0 if is_negative_query else 0.01
+        # 리랭커 점수 임계값 (1.0으로 고정하여 검색 결과 확보)
+        # 일반 질문은 1.0 이상, 부정 질문은 -1.0 이상인 경우만 결과로 인정
+        threshold = -1.0 if is_negative_query else 1.0
         ranked = [doc for doc in ranked if doc.metadata.get("rerank_score", -10.0) >= threshold]
         
         ranked = self.dedupe_docs(ranked, intent=intent)
@@ -403,18 +423,29 @@ class RAGEngine:
                 filtered.append(doc)
                 continue
             real_ingredients = self._ingredients_by_recipe_id[recipe_id]
-            if any(ing in real_ingredients for ing in excluded_ingredients):
+            # 제외할 단어(예: 멥쌀)가 실제 재료명(예: 멥쌀가루)의 일부인 경우에도 필터링함
+            if any(any(ex in ing for ing in real_ingredients) for ex in excluded_ingredients):
                 continue
             filtered.append(doc)
         return filtered
 
 
     def _doc_has_any_keyword(self, doc, keyword_boosts: list[str]):
-        """문서의 실제 레시피 재료 목록에 추출 재료가 있는지 확인함."""
+        """문서의 재료 목록 또는 본문에 추출 키워드 중 하나라도 포함되어 있는지 확인함 (부분 일치)."""
         recipe_id = doc.metadata.get("recipe_id")
-        if not recipe_id or recipe_id not in self._ingredients_by_recipe_id:
-            return False
-        return any(kb in self._ingredients_by_recipe_id[recipe_id] for kb in keyword_boosts)
+        content = doc.page_content
+        
+        for kb in keyword_boosts:
+            # 1. 본문(page_content)에서 확인
+            if kb in content:
+                return True
+            
+            # 2. 실제 재료 목록(ingredients_flat)에서 확인
+            if recipe_id and recipe_id in self._ingredients_by_recipe_id:
+                real_ingredients = self._ingredients_by_recipe_id[recipe_id]
+                if any(kb in ing for ing in real_ingredients):
+                    return True
+        return False
 
     @staticmethod
     def _unique_by_content(docs: list):

@@ -285,17 +285,21 @@ class ContextResolver:
             "이거", "그거", "얘", "이 술", "그 술", "이 레시피", "그 레시피",
             "여기", "해당", "앞에서", "방금", "재료", "과정", "방법", "출처",
             "얼마나", "비율", "도수", "발효", "숙성", "이 책", "그 책", "저 책", "이 문헌", "그 문헌", "저 문헌",
-            "차이", "비교", "비슷", "공통"
+            "차이", "비교", "비슷", "공통","방금","아까"
         ]
         has_marker = any(marker in q for marker in markers)
 
         if has_marker:
             return True
 
-        # [추가] 지시어가 없더라도 맛, 도수, 재료 등 술의 특정 속성만 묻는 짧은 질문은 연계로 인정
-        attribute_markers = ["맛", "향", "도수", "재료", "성분", "방법", "과정", "출처", "문헌", "내용", "특징", "비율"]
-        if len(q) <= 10 and any(m in q for m in attribute_markers):
-            # 단, "추천", "찾아", "있어", "알려줘" 등 검색 의도가 명확하면 연계가 아닌 새로운 질문으로 간주
+        # [개선] 지시어가 없더라도 술의 특정 속성을 묻는 질문은 연계로 인정
+        attribute_markers = [
+            "맛", "향", "도수", "재료", "성분", "방법", "과정", "출처", "문헌", "내용", "특징", "비율",
+            "계절", "양조장", "어울리는", "가격", "용량", "도수", "지역", "음식", "안주"
+        ]
+        # 문장 길이를 20자로 완화하여 자연스러운 질문도 수용
+        if len(q) <= 20 and any(m in q for m in attribute_markers):
+            # 단, 검색 의도가 명확한 키워드가 포함되면 새로운 검색으로 간주
             search_markers = ["추천", "찾아", "검색", "있음", "있나", "있어", "있나요", "알려줘", "뭐야", "뭐있"]
             if not any(m in q for m in search_markers):
                 return True
@@ -327,9 +331,9 @@ class ContextResolver:
         if self.question_has_known_title(question):
             return False
         q = question.strip()
-        # 명시적인 지시어 패턴
-        markers = ["이 중", "그 중", "목록", "결과", "추천한", "위에", "앞에서", "방금"]
-        if any(marker in q for marker in markers):
+        # 명시적인 지시어 패턴 (공백 제거 후 매칭하여 유연성 확보)
+        markers = ["이 중", "그 중", "목록", "결과", "추천한", "위에", "앞에서", "방금", "이중", "그중"]
+        if any(marker.replace(" ", "") in q for marker in markers):
             return True
             
         # 지시어가 없더라도 이전 인텐트가 추천/검색이었고 질문이 필터링 성격이면 목록 연계로 인정

@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from app.ai.sool_pipeline.context_resolver import ContextResolver
 from app.ai.sool_pipeline.data_repository import PipelineData, load_pipeline_data, recipe_collection_name
 from app.ai.sool_pipeline.direct_lookup import DirectLookupService
-from app.ai.sool_pipeline.domain_router import has_explicit_modern_keyword, strip_domain_keyword
+from app.ai.sool_pipeline.domain_router import has_explicit_modern_keyword, strip_domain_keyword, has_explicit_traditional_keyword
 from app.ai.sool_pipeline.index_manager import ensure_indices
 from app.ai.sool_pipeline.intent_router import SoolRouter
 from app.ai.sool_pipeline.llm import generate_answer
@@ -135,13 +135,17 @@ class SoolMasterEngine:
     ) -> str:
         """'현대' 키워드가 있거나 현대주 관련 연계 질문일 때만 현대주로 판별함."""
 
-        # 1. '현대' 키워드가 있으면 무조건 현대주
+        # 1. 명시적 현대주 키워드 확인 (우선순위 높음)
         if has_explicit_modern_keyword(question):
             return SoolDomain.MODERN
 
-        # 3. 명시적 키워드가 없을 때, 기존 맥락이 현대주이고 연계 질문인 경우만 현대주 유지
+        # 2. 명시적 전통주 키워드 확인 (현대주 문맥 이탈용)
+        if has_explicit_traditional_keyword(question):
+            return SoolDomain.TRADITIONAL
+
+        # 3. 명시적 키워드가 없을 때, 기존 맥락이 현대주인 경우의 유지 로직
         if session and session.current_domain == SoolDomain.MODERN:
-            # 선택 대기 중이면 해당 도메인 유지
+            # 선택 대기 중이면 무조건 유지
             if session.last_action == "WAITING_FOR_SELECTION":
                 return SoolDomain.MODERN
 
@@ -150,8 +154,15 @@ class SoolMasterEngine:
                 question,
                 scoped_session,
             )
-            # 연계 질문(Contextual)으로 판명된 경우만 현대주 도메인 유지
+            
+            # 연계 질문(Contextual)이거나, 혹은 전통주 전용 술 이름이 질문에 포함되지 않았다면 현대주 유지
+            # (현대주 대화 도중에 뜬금없이 고대로 넘어가는 것을 방지)
             if context.is_contextual:
+                return SoolDomain.MODERN
+            
+            # 전통주 도메인 전용 술 이름이 있는지 확인
+            traditional_titles = self.get_context_resolver(SoolDomain.TRADITIONAL).find_titles_in_question(question)
+            if not traditional_titles:
                 return SoolDomain.MODERN
 
         # 4. 그 외 모든 경우(새로운 전통주 질문 등)는 전통주로 분류
@@ -371,6 +382,14 @@ class SoolMasterEngine:
         route = resources.context_resolver.adjust_context_route(question, route, context)
         route = resources.context_resolver.merge_context_matches(route, context)
         timings["route_ms"] = self._elapsed_ms(t0)
+
+        # [최적화] 확신도가 너무 낮거나 의도가 불분명하면 RAG 검색 전 조기 종료
+        if route.intent == SoolIntent.UNKNOWN and route.confidence < 0.3:
+            answer = "관련 정보를 찾지 못했습니다."
+            final_answer = f"{answer}\n\n---\n질문 분류: {route.intent} (confidence={route.confidence:.2f})"
+            timings["total_ms"] = self._elapsed_ms(total_start)
+            session.update(question, final_answer)
+            return PipelineResult(question, final_answer, route, False, "low_confidence", timings=timings)
 
         if route.intent == SoolIntent.GREETING:
             answer = self.formatter.greeting(domain=domain)
