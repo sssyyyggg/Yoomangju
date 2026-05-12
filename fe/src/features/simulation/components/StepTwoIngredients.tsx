@@ -110,14 +110,16 @@ const IngredientRow = ({ ingredient, onAmountChange }: IngredientRowProps) => {
   };
 
   return (
-    <div className="flex flex-col gap-4 rounded-[22px] border border-[#dcc49e] bg-[#fffaf0]/80 p-4 shadow-[0_8px_20px_rgba(94,65,35,0.06)] md:flex-row md:items-center">
-      <div className="flex shrink-0 items-center justify-start gap-4 md:w-67.5">
-        <div className="flex size-16 shrink-0 items-center justify-center rounded-2xl border border-[#e0c9a4] bg-[#f4e4c6]">
-          <img src={imageSrc} alt="" className="size-11 object-contain" />
+    <div className="flex flex-col gap-4 rounded-[22px] border border-[#dcc49e] bg-[#fffaf0]/80 p-4 shadow-[0_8px_20px_rgba(94,65,35,0.06)] max-[484px]:gap-3 max-[484px]:p-3 md:flex-row md:items-center">
+      <div className="flex shrink-0 items-center justify-start gap-4 max-[484px]:gap-3 md:w-67.5">
+        <div className="flex size-16 shrink-0 items-center justify-center rounded-2xl border border-[#e0c9a4] bg-[#f4e4c6] max-[484px]:size-13">
+          <img src={imageSrc} alt="" className="size-11 object-contain max-[484px]:size-9" />
         </div>
 
         <div className="min-w-0 text-left">
-          <p className="truncate font-gowun text-xl text-[#2f2418]">{ingredient.name}</p>
+          <p className="truncate font-gowun text-xl text-[#2f2418] max-[484px]:text-lg">
+            {ingredient.name}
+          </p>
           <p className="mt-1 text-xs font-semibold text-[#9c7b4e]">
             레시피 기준 {formatAmountForDisplay(ingredient.baseAmount, ingredient.unit)}
           </p>
@@ -125,7 +127,7 @@ const IngredientRow = ({ ingredient, onAmountChange }: IngredientRowProps) => {
       </div>
 
       <div className="min-w-0 flex-1 rounded-2xl border border-[#ead8bb] bg-white/55 px-3 py-3 md:ml-auto">
-        <div className="grid grid-cols-[32px_minmax(120px,1fr)_32px_96px] items-center gap-3">
+        <div className="grid grid-cols-[32px_minmax(0,1fr)_32px_96px] items-center gap-3 max-[484px]:grid-cols-[28px_minmax(0,1fr)_28px] max-[484px]:gap-x-2 max-[484px]:gap-y-2">
           <AmountStepButton
             direction="decrease"
             disabled={ingredient.currentAmount <= ingredient.minAmount}
@@ -149,9 +151,13 @@ const IngredientRow = ({ ingredient, onAmountChange }: IngredientRowProps) => {
             onPressStart={() => startPressing(10)}
             onPressEnd={stopPressing}
           />
-          <IngredientAmount amount={ingredient.currentAmount} unit={ingredient.unit} />
+          <IngredientAmount
+            amount={ingredient.currentAmount}
+            unit={ingredient.unit}
+            className="max-[484px]:hidden"
+          />
         </div>
-        <div className="mt-1 grid grid-cols-[32px_minmax(120px,1fr)_32px_96px] gap-3 text-[13px] font-semibold text-[#9c7b4e]">
+        <div className="mt-1 grid grid-cols-[32px_minmax(0,1fr)_32px_96px] gap-3 text-[13px] font-semibold text-[#9c7b4e] max-[484px]:grid-cols-[28px_minmax(0,1fr)_28px] max-[484px]:gap-x-2">
           <span />
           <div className="flex justify-between">
             <span>{formatAmountForDisplay(ingredient.minAmount, ingredient.unit)}</span>
@@ -160,6 +166,11 @@ const IngredientRow = ({ ingredient, onAmountChange }: IngredientRowProps) => {
           <span />
           <span />
         </div>
+        <IngredientAmount
+          amount={ingredient.currentAmount}
+          unit={ingredient.unit}
+          className="mt-2 hidden w-auto text-right max-[484px]:block"
+        />
       </div>
     </div>
   );
@@ -190,7 +201,7 @@ const AmountStepButton = ({
     onPointerUp={onPressEnd}
     onPointerCancel={onPressEnd}
     onPointerLeave={onPressEnd}
-    className="flex size-6 shrink-0 touch-none items-center justify-center rounded-full border border-[#d6bc91] bg-[#fffaf0] text-[#9c7b4e] transition hover:border-[#c8932f] hover:text-[#6b4320] disabled:cursor-not-allowed disabled:opacity-45"
+    className="flex size-6 shrink-0 touch-none items-center justify-center rounded-full border border-[#d6bc91] bg-[#fffaf0] text-[#9c7b4e] transition hover:border-[#c8932f] hover:text-[#6b4320] disabled:cursor-not-allowed disabled:opacity-45 max-[484px]:size-7"
     aria-label={label}
   >
     {direction === "decrease" ? <Minus className="size-5" /> : <Plus className="size-5" />}
@@ -200,10 +211,16 @@ const AmountStepButton = ({
 type IngredientAmountProps = {
   amount: number;
   unit: string;
+  className?: string;
 };
 
-const IngredientAmount = ({ amount, unit }: IngredientAmountProps) => (
-  <p className="w-24 shrink-0 text-right text-xl font-bold text-[#5d3e1d] md:text-2xl">
+const IngredientAmount = ({ amount, unit, className = "" }: IngredientAmountProps) => (
+  <p
+    className={[
+      "w-24 shrink-0 text-right text-xl font-bold text-[#5d3e1d] max-[484px]:text-lg md:text-2xl",
+      className,
+    ].join(" ")}
+  >
     {formatAmountForDisplay(amount, unit)}
   </p>
 );

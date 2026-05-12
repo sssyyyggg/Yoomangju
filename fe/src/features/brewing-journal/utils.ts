@@ -54,19 +54,27 @@ export function mapApiToRecord(apiData: BrewingLogDetailResponse): BrewingRecord
     literatureName: apiData.literatureName,
     startDate: startDate,
     expectedEndDate: expectedEndDate,
-    memo: apiData.memo,
+    memo: '',
     progress: 0,
     volume: "0L",
     stages: [],
-    logs: [
-      {
-        id: `init-${apiData.logId}`,
-        date: startDate,
-        title: '양조 시작',
-        content: apiData.memo || '전통주 양조를 시작했습니다.',
-        author: '나',
-      }
-    ],
+    logs: apiData.memos && apiData.memos.length > 0
+      ? apiData.memos.map(memo => ({
+          id: String(memo.memoId),
+          date: memo.createdAt,
+          title: memo.title || '양조 기록',
+          content: memo.content,
+          author: '나',
+        }))
+      : [
+          {
+            id: `init-${apiData.logId}`,
+            date: startDate,
+            title: '양조 시작',
+            content: '전통주 양조를 시작했습니다.',
+            author: '나',
+          }
+        ],
     createdAt: apiData.updatedAt || startDate,
     mappingKey: apiData.mappingKey,
   };
