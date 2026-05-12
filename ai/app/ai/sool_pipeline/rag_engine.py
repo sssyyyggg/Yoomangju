@@ -176,10 +176,21 @@ class RAGEngine:
                 safe_ids = [r["recipe_id"] for r in self._all_recipe_ids[:50] if r["recipe_id"] not in forbidden_ids]
                 initial_docs = self._inject_exact_matches(initial_docs, safe_ids[:20])
 
-        # 6. 룰 라우터 타겟 ID 주입 (부정 조건에 걸리지 않는 것만)
+        # 6. 룰 라우터 타겟 ID 필터링 (엄격 적용)
         if target_recipe_ids:
             safe_targets = [rid for rid in target_recipe_ids if rid not in forbidden_ids]
-            initial_docs = self._inject_exact_matches(initial_docs, safe_targets)
+            # 타겟 ID에 해당하는 문서들만 확보
+            target_docs = self._inject_exact_matches([], safe_targets)
+            
+            # [수정] target_recipe_ids가 있다면, 일반 검색 결과(initial_docs) 중에서도 
+            # 타겟에 포함되지 않는 것은 제거하여 "그 결과 내에서"만 검색되도록 강제함
+            filtered_initial = [
+                doc for doc in initial_docs 
+                if doc.metadata.get("recipe_id") in safe_targets
+            ]
+            
+            # 타겟 문서와 필터링된 검색 결과를 합침 (타겟 문서 우선)
+            initial_docs = target_docs + filtered_initial
 
         # 재료 검색이면 질문 속 재료명을 추출해서 실제 재료 매칭에 보정 줌.
         keyword_boosts = analysis["positive"] if intent == SoolIntent.INGREDIENT_SEARCH else []

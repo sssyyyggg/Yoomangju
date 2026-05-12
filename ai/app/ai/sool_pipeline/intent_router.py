@@ -80,13 +80,16 @@ class SoolRouter:
                 found_sources=found_sources,
             )
 
-        # 2. 상세 정보 질문 (RECIPE_DETAIL / SIMPLE_LOOKUP)
+        # 2. 상세 정보 질문 
         if len(actual_titles) == 1:
-            # 명시적으로 특징/과정 등을 묻거나 술 이름만 짧게 던진 경우
-            if has_detail or len(q) < 15:
+            hard_keywords = ["맛", "향", "어때", "비교", "차이", "특징", "이유", "상세"]
+            has_hard_request = any(k in q for k in hard_keywords)
+            
+            # 명시적인 상세 키워드가 없다면 SIMPLE_LOOKUP으로 즉시 반환
+            if not has_hard_request:
                 return RouteResult(
-                    intent=SoolIntent.RECIPE_DETAIL,
-                    confidence=0.98,
+                    intent=SoolIntent.SIMPLE_LOOKUP,
+                    confidence=0.95,
                     target_title=actual_titles[0],
                     target_source=found_sources[0] if found_sources else None,
                     found_titles=found_titles,

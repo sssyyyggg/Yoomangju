@@ -292,6 +292,14 @@ class ContextResolver:
         if has_marker:
             return True
 
+        # [추가] 지시어가 없더라도 맛, 도수, 재료 등 술의 특정 속성만 묻는 짧은 질문은 연계로 인정
+        attribute_markers = ["맛", "향", "도수", "재료", "성분", "방법", "과정", "출처", "문헌", "내용", "특징", "비율"]
+        if len(q) <= 10 and any(m in q for m in attribute_markers):
+            # 단, "추천", "찾아", "있어", "알려줘" 등 검색 의도가 명확하면 연계가 아닌 새로운 질문으로 간주
+            search_markers = ["추천", "찾아", "검색", "있음", "있나", "있어", "있나요", "알려줘", "뭐야", "뭐있"]
+            if not any(m in q for m in search_markers):
+                return True
+
         if self._looks_like_new_search_question(q):
             return False
 
@@ -319,8 +327,27 @@ class ContextResolver:
         if self.question_has_known_title(question):
             return False
         q = question.strip()
+        # 명시적인 지시어 패턴
         markers = ["이 중", "그 중", "목록", "결과", "추천한", "위에", "앞에서", "방금"]
-        return any(marker in q for marker in markers)
+        if any(marker in q for marker in markers):
+            return True
+            
+        # 지시어가 없더라도 이전 인텐트가 추천/검색이었고 질문이 필터링 성격이면 목록 연계로 인정
+        if session.current_intent in [SoolIntent.RECOMMEND, SoolIntent.INGREDIENT_SEARCH]:
+            # 질문에 새로운 술 이름이 없고, 명시적인 '필터링' 종결어미(~로, ~거 등)가 있는 경우만 연계로 인정
+            if not self.question_has_known_title(question):
+                 # "~로", "~거", "~것", "~꺼" 등 결과를 좁히는 뉘앙스인 경우
+                 refinement_endings = ["로", "거", "것", "꺼", "루"]
+                 is_refinement = any(q.endswith(e) or q.endswith(e + "요") or q.endswith(e + "로") for e in refinement_endings)
+                 
+                 # 혹은 질문이 매우 짧은 키워드 형태인 경우 (예: "도수 높은")
+                 if is_refinement or len(q) <= 8:
+                     # 단, "있음?", "찾아줘" 같은 새로운 검색 종결어는 제외
+                     if any(m in q for m in ["있음", "있나", "있니", "찾아", "검색"]):
+                         return False
+                     return True
+                 
+        return False
 
     def _looks_like_new_search_question(self, question: str) -> bool:
         """연계보다 새 검색으로 봐야 하는 탐색형/조건형 질문 패턴을 판단함."""

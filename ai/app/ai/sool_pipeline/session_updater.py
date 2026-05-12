@@ -56,8 +56,6 @@ def update_current_from_docs(
     domain: str | None = None,
 ) -> None:
     """RAG top 문서로 현재 술 캐시 갱신함. 추천 목록은 갱신 안 함."""
-    if intent in [SoolIntent.RECOMMEND, SoolIntent.INGREDIENT_SEARCH, SoolIntent.COMPARE]:
-        return
     if not docs:
         return
     metadata = getattr(docs[0], "metadata", {})

@@ -264,8 +264,14 @@ class SoolMasterEngine:
         intent = route.intent if route else SoolIntent.UNKNOWN
 
         target_recipe_ids = set()
-        if context and context.target_recipe_id:
-            target_recipe_ids.add(context.target_recipe_id)
+        if context:
+            if context.target_recipe_id:
+                target_recipe_ids.add(context.target_recipe_id)
+            if context.context_type == ContextType.RESULT_LIST and context.last_results:
+                for res in context.last_results:
+                    rid = res.get("recipe_id")
+                    if rid:
+                        target_recipe_ids.add(rid)
 
         found_titles = route.found_titles if route else None
         found_sources = route.found_sources if route else None
