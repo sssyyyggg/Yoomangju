@@ -14,12 +14,15 @@
 
 from dataclasses import dataclass, field
 from datetime import date, datetime
+import json
+from pathlib import Path
 from typing import Any
 
 from bson import ObjectId
 from pymongo.errors import PyMongoError
 
 from app.ai.sool_pipeline_v2.models import SoolDomain
+from app.core.config import AI_DIR, settings
 from app.core.database import db_client
 from app.core.errors import AIServiceError, ErrorCode
 
@@ -55,8 +58,18 @@ async def load_pipeline_data(domain: str = SoolDomain.TRADITIONAL) -> PipelineDa
         recipes=recipes,
         sources=_derive_sources_from_recipes(recipes),
         ingredients=_derive_ingredients_from_recipes(recipes),
-        mapping_data={},
+        mapping_data=load_mapping_data(),
     )
+
+
+def load_mapping_data() -> dict[str, Any]:
+    mapping_path = _resolve_mapping_map_path()
+    if not mapping_path or not mapping_path.exists():
+        return {}
+    try:
+        return json.loads(mapping_path.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, OSError):
+        return {}
 
 
 async def _load_collection_documents(collection_name: str) -> list[dict[str, Any]]:
@@ -92,3 +105,11 @@ def _json_safe_document(value: Any) -> Any:
     if isinstance(value, dict):
         return {key: _json_safe_document(item) for key, item in value.items()}
     return value
+
+
+def _resolve_mapping_map_path() -> Path | None:
+    configured = settings.mapping_map_path()
+    if configured:
+        return configured
+
+    return None
