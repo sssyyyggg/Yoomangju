@@ -30,7 +30,6 @@ const DEFAULT_FORM: BrewingFormData = {
   expectedEndDate: '',
   status: 'preparing',
   volume: '0L',
-  memo: '',
 };
 
 import { recipesApi } from '@/features/recipes/api';
@@ -62,6 +61,16 @@ const BrewingCreateModal: React.FC<BrewingCreateModalProps> = ({
     };
     fetchLits();
   }, []);
+
+  // ── 초기 문헌명으로 문헌 ID 자동 매핑 (수정 모드 등에서 Id가 없을 때) ──
+  React.useEffect(() => {
+    if (literatures.length > 0 && form.literatureName && !form.literatureId) {
+      const matchedLit = literatures.find(l => l.title === form.literatureName);
+      if (matchedLit) {
+        setForm(prev => ({ ...prev, literatureId: matchedLit.id }));
+      }
+    }
+  }, [literatures, form.literatureName, form.literatureId]);
   // ── 레시피 검색 API 연동 (디바운스 적용) ──
   React.useEffect(() => {
     const fetchRecipes = async () => {
@@ -325,17 +334,6 @@ const BrewingCreateModal: React.FC<BrewingCreateModalProps> = ({
                 onChange={(v) => handleChange('status', v as BrewingStatus)}
                 options={STATUS_OPTIONS}
                 fullWidth
-              />
-            </FormField>
-
-            {/* 메모 */}
-            <FormField label="양조 메모">
-              <textarea
-                placeholder="재료 비율, 특이사항, 목표 등을 자유롭게 기록하세요..."
-                value={form.memo}
-                onChange={(e) => handleChange('memo', e.target.value)}
-                rows={3}
-                className="w-full py-[10px] px-[14px] border border-[#f0dfc8] rounded-[10px] bg-white text-[13px] text-[#3a2010] outline-none resize-y font-inherit leading-[1.6] box-border transition-colors duration-150 focus:border-[#C4956A] focus:shadow-[0_0_0_3px_rgba(196,149,106,0.15)]"
               />
             </FormField>
           </div>

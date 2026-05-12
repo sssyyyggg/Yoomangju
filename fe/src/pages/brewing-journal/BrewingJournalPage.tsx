@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import type { BrewingFormData, BrewingLogEntry, BrewingRecord, BrewingLogDetailResponse } from '@/features/brewing-journal/types';
+import type { BrewingFormData, BrewingRecord, BrewingLogDetailResponse } from '@/features/brewing-journal/types';
 import type { ShelfFilter } from '@/features/brewing-journal/components/BrewingShelf';
 import BrewingShelf from '@/features/brewing-journal/components/BrewingShelf';
 import BrewingDetailPanel from '@/features/brewing-journal/components/BrewingDetailPanel';
@@ -17,7 +17,7 @@ import AppHeader from '@/shared/components/layout/AppHeader';
 //   - shelfFilter → GET /api/brewing-records?status=active|completed 쿼리 파라미터로 연동
 // ────────────────────────────────────────────────────────────────
 
-import { useBrewingLogList, useRegisterBrewingLog, useUpdateBrewingLog, useDeleteBrewingLog } from '@/features/brewing-journal/hooks';
+import { useBrewingLogList, useRegisterBrewingLog, useUpdateBrewingLog, useDeleteBrewingLog, useCreateMemo } from '@/features/brewing-journal/hooks';
 import { mapApiToRecord } from '@/features/brewing-journal/utils';
 
 const BrewingJournalPage: React.FC = () => {
@@ -60,6 +60,7 @@ const BrewingJournalPage: React.FC = () => {
   const { mutate: registerLog } = useRegisterBrewingLog();
   const { mutate: updateLog } = useUpdateBrewingLog();
   const { mutate: deleteLog } = useDeleteBrewingLog();
+  const { mutate: createMemo } = useCreateMemo();
 
   // ── 필터링된 선반 목록 ──
   const filteredRecords = useMemo(() => {
@@ -103,10 +104,25 @@ const BrewingJournalPage: React.FC = () => {
       startDate: formData.startDate,
       expectedEndDate: formData.expectedEndDate,
       status: 'IN_PROGRESS',
-      memo: formData.memo,
     }, {
-      onSuccess: () => {
-        setIsModalOpen(false);
+      onSuccess: (response: any) => {
+        // Axios interceptor에 따라 response.data 객체 안에 있거나, response 최상단에 있을 수 있음
+        const newLogId = response?.data?.logId ?? response?.logId;
+        if (newLogId) {
+          createMemo({
+            logId: newLogId,
+            data: {
+              title: '양조 시작',
+              content: '전통주 양조를 시작했습니다.',
+            }
+          }, {
+            onSuccess: () => {
+              setIsModalOpen(false);
+            }
+          });
+        } else {
+          setIsModalOpen(false);
+        }
       }
     });
   };
@@ -123,7 +139,6 @@ const BrewingJournalPage: React.FC = () => {
         startDate: formData.startDate,
         expectedEndDate: formData.expectedEndDate,
         status: formData.status === 'completed' ? 'COMPLETED' : 'IN_PROGRESS',
-        memo: formData.memo,
       }
     }, {
       onSuccess: () => {
@@ -149,7 +164,6 @@ const BrewingJournalPage: React.FC = () => {
         startDate: record.startDate,
         expectedEndDate: record.expectedEndDate,
         status: 'COMPLETED',
-        memo: record.memo || '',
       }
     }, {
       onSuccess: () => {
@@ -165,12 +179,6 @@ const BrewingJournalPage: React.FC = () => {
         setSelectedId(null);
       }
     });
-  };
-
-  // ── 양조 기록(로그) 변경 동기화 ──
-  // TODO: 백엔드 타임라인 API 구현 시 연결
-  const handleLogsChange = (recordId: string, logs: BrewingLogEntry[]) => {
-    console.log('로그 변경 요청 (미구현):', recordId, logs);
   };
 
   return (
@@ -327,7 +335,6 @@ const BrewingJournalPage: React.FC = () => {
 
           <BrewingDetailPanel
             record={selectedRecord}
-            onLogsChange={handleLogsChange}
             onComplete={handleComplete}
             onDeleteRecord={handleDelete}
             onEditRecord={() => {
@@ -359,7 +366,6 @@ const BrewingJournalPage: React.FC = () => {
             expectedEndDate: selectedRecord.expectedEndDate,
             status: selectedRecord.status,
             volume: selectedRecord.volume,
-            memo: selectedRecord.memo || '',
           } : undefined}
           onClose={() => setIsModalOpen(false)}
           onSubmit={modalMode === 'create' ? handleCreate : handleUpdate}
