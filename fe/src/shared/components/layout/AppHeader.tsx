@@ -278,61 +278,7 @@ const AppHeader: React.FC = () => {
         </div>
       </div>
 
-      {/* ── 모바일 전용 화면 하단 고정 바 ── */}
-      <div className="fixed bottom-0 left-0 w-full bg-[#FAFAF8] border-t border-[#EAE4DC] p-3 flex items-center justify-between z-[900] shadow-[0_-4px_12px_rgba(0,0,0,0.04)] md:hidden">
-        {showGuestLinks ? (
-          <div className="flex w-full justify-center gap-8">
-            {GUEST_LINKS.map((link) => (
-              <button
-                key={link.path}
-                type="button"
-                onClick={() => handleNavigate(link.path)}
-                className="cursor-pointer py-2 text-[15px] font-bold text-[#6b5a47] hover:text-[#3d2c1e]"
-              >
-                {link.label}
-              </button>
-            ))}
-          </div>
-        ) : (
-          <>
-            <button
-              className="flex flex-1 items-center gap-2.5 rounded-full border border-[#DDD5CA] px-4 py-2 text-[#5a4535] transition-colors hover:bg-[#f5f0eb] mr-3"
-              onClick={() => handleNavigate("/mypage")}
-              aria-label="마이페이지로 이동"
-            >
-              <div className="flex h-7 w-7 items-center justify-center rounded-full bg-[#f0e8dc]">
-                <svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  width="16" height="16"
-                  viewBox="0 0 24 24"
-                  fill="none" stroke="currentColor"
-                  strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"
-                >
-                  <circle cx="12" cy="8" r="4" />
-                  <path d="M4 20c0-4 3.6-7 8-7s8 3 8 7" />
-                </svg>
-              </div>
-              <span className="overflow-hidden text-ellipsis whitespace-nowrap text-[14px] font-bold">
-                {user.nickname}
-              </span>
-            </button>
 
-            <button
-              type="button"
-              onClick={handleLogout}
-              disabled={logoutMutation.isPending}
-              className="flex shrink-0 items-center justify-center gap-2 rounded-full bg-[#f5f0eb] px-4 py-2.5 text-[13px] font-bold text-[#9a7a60] transition-colors hover:bg-[#e8decb] disabled:opacity-60"
-            >
-              {logoutMutation.isPending ? (
-                <Loader2 className="w-4 animate-spin" />
-              ) : (
-                <LogOut className="w-4" />
-              )}
-              로그아웃
-            </button>
-          </>
-        )}
-      </div>
     </>
   );
 };

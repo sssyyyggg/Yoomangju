@@ -5,7 +5,10 @@ import type {
   BrewingLogDetailResponse,
   BrewingLogListResponse,
   BrewingLogUpdateRequest,
-  BrewingApiResponse 
+  BrewingApiResponse,
+  BrewingMemoRegistRequest,
+  BrewingMemoUpdateRequest,
+  BrewingMemoResponse
 } from "./types";
 
 export const brewingJournalApi = {
@@ -59,6 +62,41 @@ export const brewingJournalApi = {
    */
   deleteLog: async (logId: number) => {
     const response = await api.delete<BrewingApiResponse<void>>(`/api/log/${logId}`);
+    return response.data;
+  },
+
+  /**
+   * 메모 작성
+   * POST /api/log/{logId}/memos
+   */
+  createMemo: async (logId: number, data: BrewingMemoRegistRequest) => {
+    const response = await api.post<BrewingMemoResponse>(
+      `/api/log/${logId}/memos`,
+      data
+    );
+    return response.data;
+  },
+
+  /**
+   * 메모 삭제
+   * DELETE /api/log/{logId}/memos/{memoId}
+   */
+  deleteMemo: async (logId: number, memoId: number) => {
+    const response = await api.delete<BrewingApiResponse<void>>(
+      `/api/log/${logId}/memos/${memoId}`
+    );
+    return response.data;
+  },
+
+  /**
+   * 메모 수정
+   * PATCH /api/log/{logId}/memos/{memoId}
+   */
+  updateMemo: async (logId: number, memoId: number, data: BrewingMemoUpdateRequest) => {
+    const response = await api.patch<BrewingMemoResponse>(
+      `/api/log/${logId}/memos/${memoId}`,
+      data
+    );
     return response.data;
   },
 };
