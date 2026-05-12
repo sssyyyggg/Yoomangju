@@ -1,11 +1,14 @@
 package com.ssafy.yoomang.domain.brewing.entity;
 
-import com.ssafy.yoomang.domain.user.entity.User;
 import com.ssafy.yoomang.domain.recipe.entity.Recipe;
+import com.ssafy.yoomang.domain.user.entity.User;
 import com.ssafy.yoomang.global.entity.BaseTimeEntity;
 import jakarta.persistence.*;
 import lombok.*;
+
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
 
 @Entity
 @Table(name = "brewing_logs")
@@ -41,8 +44,10 @@ public class BrewingLog extends BaseTimeEntity { // 생성/수정일 자동화 �
     @Column(length = 20, name = "status", nullable = false)
     private BrewingStatus status; // 예: PROCEEDING, COMPLETED
 
-    @Column(columnDefinition = "TEXT")
-    private String memo;
+    // 신규 리스트 추가 (Cascade를 통해 일지 삭제 시 메모도 자동 삭제되도록 설정)
+    @OneToMany(mappedBy = "brewingLog", cascade = CascadeType.ALL, orphanRemoval = true)
+    @Builder.Default
+    private List<BrewingMemo> memos = new ArrayList<>();
 
     @Column(name = "literature_name")
     private String literatureName; // 🌟 추가: 문헌 이름 저장
@@ -52,13 +57,11 @@ public class BrewingLog extends BaseTimeEntity { // 생성/수정일 자동화 �
     @Builder.Default // @Builder 사용 시 기본값 설정을 위해 필요함
     private Boolean isExpGranted = false;
 
-    // 🌟 수정: literatureName 파라미터 추가
-    public void update(String title, LocalDate expectedEndDate, BrewingStatus status, String memo, String literatureName) {
+    public void update(String title, LocalDate expectedEndDate, BrewingStatus status, String literatureName) {
         if (title != null) this.title = title;
         if (expectedEndDate != null) this.expectedEndDate = expectedEndDate;
         if (status != null) this.status = status;
-        if (memo != null) this.memo = memo;
-        if (literatureName != null) this.literatureName = literatureName; // 반영
+        if (literatureName != null) this.literatureName = literatureName;
     }
 
     // 신규: 양조 완료 비즈니스 메서드 (상태 변경 + 경험치 지급 여부 반환)
