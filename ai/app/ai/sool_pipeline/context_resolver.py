@@ -33,7 +33,10 @@ class ContextResolver:
         q = question.strip()
         explicit_titles = self.find_titles_in_question(q)
         explicit_sources = self.find_sources_in_question(q)
-        
+
+        if self._has_explicit_other_domain_marker(q):
+            return ContextResolution(route_question=q, search_question=q)
+
         has_current_ref = self._has_current_recipe_reference(q, session)
         is_comparison = self._is_comparison_question(q)
 
@@ -392,7 +395,7 @@ class ContextResolver:
         found = []
         for value in original_list:
             base = clean_map.get(value, "")
-            if base and base in query and value not in found:
+            if ContextResolver._matches_candidate(query, base) and value not in found:
                 found.append(value)
 
         filtered = []
@@ -407,3 +410,17 @@ class ContextResolver:
             if not is_sub:
                 filtered.append(value)
         return filtered
+
+    def _has_explicit_other_domain_marker(self, question: str) -> bool:
+        if self.domain == SoolDomain.MODERN:
+            return "전통주" in question
+        return any(marker in question for marker in ["현대주", "현대"])
+
+    @staticmethod
+    def _matches_candidate(query: str, base: str) -> bool:
+        if not base:
+            return False
+        if len(base) == 1:
+            pattern = rf"(?<![가-힣A-Za-z0-9]){re.escape(base)}(?![가-힣A-Za-z0-9])"
+            return re.search(pattern, query) is not None
+        return base in query

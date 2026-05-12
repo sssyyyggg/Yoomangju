@@ -9,7 +9,11 @@ from dataclasses import dataclass
 from app.ai.sool_pipeline.context_resolver import ContextResolver
 from app.ai.sool_pipeline.data_repository import PipelineData, load_pipeline_data, recipe_collection_name
 from app.ai.sool_pipeline.direct_lookup import DirectLookupService
-from app.ai.sool_pipeline.domain_router import has_explicit_modern_keyword, strip_domain_keyword
+from app.ai.sool_pipeline.domain_router import (
+    has_explicit_modern_keyword,
+    has_explicit_traditional_keyword,
+    strip_domain_keyword,
+)
 from app.ai.sool_pipeline.index_manager import ensure_indices
 from app.ai.sool_pipeline.intent_router import SoolRouter
 from app.ai.sool_pipeline.llm import generate_answer
@@ -136,6 +140,8 @@ class SoolMasterEngine:
         """명시적 신호를 우선하고, 진짜 연계 질문일 때만 세션 도메인을 유지함."""
         if has_explicit_modern_keyword(question):
             return SoolDomain.MODERN
+        if has_explicit_traditional_keyword(question):
+            return SoolDomain.TRADITIONAL
 
         entity_domains = self._detect_entity_domains(question)
         if len(entity_domains) == 1:
@@ -338,7 +344,10 @@ class SoolMasterEngine:
         timings = {}
         total_start = time.perf_counter()
 
+        previous_domain = session.current_domain
         domain = self.resolve_domain(question, session)
+        if previous_domain and previous_domain != domain:
+            session.reset_for_domain_change(domain)
         resources = self._get_resources(domain)
         scoped_session = self._scoped_session(session, domain)
         context = resources.context_resolver.resolve_context(question, scoped_session)

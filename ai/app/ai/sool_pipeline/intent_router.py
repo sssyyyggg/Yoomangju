@@ -103,7 +103,7 @@ class SoolRouter:
         found = []
         for value in candidates:
             base = self._base_cache.get(value) or self._base_name(value)
-            if base and base in query and value not in found:
+            if self._matches_candidate(query, base) and value not in found:
                 found.append(value)
 
         filtered = []
@@ -122,3 +122,12 @@ class SoolRouter:
     @staticmethod
     def _base_name(value: str) -> str:
         return re.sub(r"\(.*?\)", "", value).strip()
+
+    @staticmethod
+    def _matches_candidate(query: str, base: str) -> bool:
+        if not base:
+            return False
+        if len(base) == 1:
+            pattern = rf"(?<![가-힣A-Za-z0-9]){re.escape(base)}(?![가-힣A-Za-z0-9])"
+            return re.search(pattern, query) is not None
+        return base in query
