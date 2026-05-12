@@ -1,7 +1,7 @@
 package com.ssafy.yoomang.domain.user.service;
 
-import com.ssafy.yoomang.domain.user.dto.UserResponseDto;
 import com.ssafy.yoomang.domain.user.dto.request.UserUpdateRequestDto;
+import com.ssafy.yoomang.domain.user.dto.response.UserResponseDto;
 import com.ssafy.yoomang.domain.user.entity.User;
 import com.ssafy.yoomang.domain.user.entity.UserLevel;
 import com.ssafy.yoomang.domain.user.repository.UserLevelRepository;
