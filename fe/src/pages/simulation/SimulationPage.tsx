@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import AppHeader from "@/shared/components/layout/AppHeader";
 import simulationBackgroundImage from "@/assets/images/simulation/simulation_background_img.png";
 import {
@@ -229,12 +229,12 @@ const SimulationPage = () => {
 
       <main className="mx-auto max-w-6xl px-3 py-4 md:px-7">
         <section
-          className="min-h-[calc(100vh-28px)] overflow-hidden rounded-2xl border border-[#d7be96]/85 bg-[#fff8e9]/92 p-4 shadow-[0_24px_70px_rgba(94,65,35,0.14)] backdrop-blur md:p-7"
-          style={{
-            backgroundImage: ` url(${simulationBackgroundImage})`,
-            backgroundPosition: "center",
-            backgroundSize: "cover",
-          }}
+          className="overflow-hidden rounded-2xl border border-[#d7be96]/85 bg-[#fff8e9]/92 bg-[image:var(--simulation-background-image)] bg-cover bg-center p-4 shadow-[0_24px_70px_rgba(94,65,35,0.14)] backdrop-blur md:p-7"
+          style={
+            {
+              "--simulation-background-image": `url(${simulationBackgroundImage})`,
+            } as CSSProperties
+          }
         >
           <StepProgressBar currentStep={step} onStepChange={setStep} />
 

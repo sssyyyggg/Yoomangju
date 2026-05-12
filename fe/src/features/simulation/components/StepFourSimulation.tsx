@@ -1,6 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { motion } from "framer-motion";
-import { Pause, Play, Sparkles, Volume2 } from "lucide-react";
+import {
+  CheckCircle2,
+  FlaskConical,
+  Pause,
+  Play,
+  Sparkles,
+  Sprout,
+  Timer,
+  Volume2,
+  Waves,
+} from "lucide-react";
 import { BROWN_CTA_CLASS, FERMENTATION_PHASES } from "@/features/simulation/constants";
 import { displayValue, getFeedbackPreview } from "@/features/simulation/hooks";
 import {
@@ -40,6 +50,7 @@ type StepFourSimulationProps = {
 };
 
 const AUDIO_CHUNK_SIZE = 8192;
+const FERMENTATION_PHASE_ICONS = [Sprout, Waves, FlaskConical, Timer, CheckCircle2] as const;
 
 const inferAudioMimeType = (base64: string) => {
   if (base64.startsWith("UklGR")) {
@@ -211,18 +222,22 @@ const StepFourSimulation = ({
                   transition={{ duration: 0.25 }}
                 />
               </div>
-              <div className="mt-4 grid grid-cols-5 gap-2">
+              <div className="mt-4 grid grid-cols-5 gap-2 max-[484px]:gap-1.5">
                 {FERMENTATION_PHASES.map((item) => {
                   const isCurrent = item === phase;
+                  const PhaseIcon =
+                    FERMENTATION_PHASE_ICONS[FERMENTATION_PHASES.indexOf(item)] ?? Sparkles;
                   return (
                     <div
                       key={item}
                       className={[
-                        "rounded-xl px-2 py-2 text-center text-[11px] font-bold",
+                        "flex min-h-9 items-center justify-center rounded-xl px-2 py-2 text-center text-[11px] font-bold max-[484px]:min-h-8 max-[484px]:px-1",
                         isCurrent ? "bg-[#d9a034] text-white" : "bg-white/70 text-[#8b6a3d]",
                       ].join(" ")}
+                      title={item}
                     >
-                      {item}
+                      <span className="max-[484px]:sr-only">{item}</span>
+                      <PhaseIcon className="hidden size-4 max-[484px]:block" aria-hidden="true" />
                     </div>
                   );
                 })}
