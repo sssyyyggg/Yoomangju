@@ -308,6 +308,22 @@ class RetrievalService:
         ranked = self._dedupe_docs(ranked, plan.query_type)
         return search_query, ranked[:self._final_k(plan.query_type)]
 
+    def docs_to_payload(self, docs: list) -> list[dict[str, Any]]:
+        payload = []
+        for doc in docs:
+            metadata = dict(getattr(doc, "metadata", {}))
+            payload.append(
+                {
+                    "title": metadata.get("title"),
+                    "source": metadata.get("source"),
+                    "recipe_id": metadata.get("recipe_id"),
+                    "rerank_score": metadata.get("rerank_score"),
+                    "content_preview": getattr(doc, "page_content", "")[:300],
+                    "metadata": metadata,
+                }
+            )
+        return payload
+
     @staticmethod
     def _resolve_faiss_load_args(
         faiss_index_dir: Path | None,

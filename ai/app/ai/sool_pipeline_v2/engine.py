@@ -12,7 +12,46 @@ v2 파이프라인 최상위 오케스트레이션.
 - 세부 답변 템플릿 작성
 """
 
-from app.ai.sool_pipeline_v2.data import PipelineData
+from __future__ import annotations
+
+import asyncio
+import logging
+import time
+from dataclasses import dataclass
+
+from app.ai.sool_pipeline_v2.analysis import AnalysisService
+from app.ai.sool_pipeline_v2.answering import AnsweringService
+from app.ai.sool_pipeline_v2.data import PipelineData, load_pipeline_data, recipe_collection_name
+from app.ai.sool_pipeline_v2.indexing import ensure_indices
+from app.ai.sool_pipeline_v2.lookup import DirectLookupServiceV2
+from app.ai.sool_pipeline_v2.models import (
+    PipelineResult,
+    QueryType,
+    RouteResult,
+    ScopeType,
+    SoolDomain,
+    legacy_intent_from_query_type,
+)
+from app.ai.sool_pipeline_v2.retrieval import RetrievalService, build_retrieval_plan
+from app.ai.sool_pipeline_v2.session import (
+    SoolChatSessionV2,
+    update_current_from_docs,
+    update_current_from_recipe,
+    update_current_from_scope,
+    update_last_results_from_docs,
+)
+from app.core.config import settings
+
+
+log = logging.getLogger("uvicorn.error")
+
+
+@dataclass
+class DomainResourcesV2:
+    pipeline_data: PipelineData
+    raw_data: list[dict]
+    lookup: DirectLookupServiceV2
+    retrieval: RetrievalService | None = None
 
 
 class SoolMasterEngineV2:
@@ -20,10 +59,260 @@ class SoolMasterEngineV2:
         self,
         traditional_pipeline_data: PipelineData,
         modern_pipeline_data: PipelineData,
+        load_rag: bool = False,
     ):
-        self.traditional_pipeline_data = traditional_pipeline_data
-        self.modern_pipeline_data = modern_pipeline_data
+        self.analysis_service = AnalysisService(traditional_pipeline_data, modern_pipeline_data)
+        self.answering_service = AnsweringService()
+        self.resources_by_domain = {
+            SoolDomain.TRADITIONAL: self._build_resources(SoolDomain.TRADITIONAL, traditional_pipeline_data),
+            SoolDomain.MODERN: self._build_resources(SoolDomain.MODERN, modern_pipeline_data),
+        }
+        if load_rag:
+            for domain in self.resources_by_domain:
+                self.resources_by_domain[domain].retrieval = self._create_retrieval_service(domain)
+
+    def _build_resources(self, domain: str, pipeline_data: PipelineData) -> DomainResourcesV2:
+        return DomainResourcesV2(
+            pipeline_data=pipeline_data,
+            raw_data=pipeline_data.recipes,
+            lookup=DirectLookupServiceV2(pipeline_data.recipes),
+        )
+
+    def _get_resources(self, domain: str) -> DomainResourcesV2:
+        return self.resources_by_domain.get(domain, self.resources_by_domain[SoolDomain.TRADITIONAL])
+
+    def _create_retrieval_service(self, domain: str) -> RetrievalService:
+        ensure_indices(domain)
+        resources = self._get_resources(domain)
+        if domain == SoolDomain.MODERN:
+            return RetrievalService(
+                recipes=resources.raw_data,
+                ingredients=resources.pipeline_data.ingredients,
+                mapping_data=resources.pipeline_data.mapping_data,
+                faiss_index_dir=settings.modern_faiss_index_dir,
+                faiss_index_name=settings.modern_faiss_index_name,
+                bm25_pkl_path=settings.modern_bm25_pkl_path,
+                domain=SoolDomain.MODERN,
+            )
+        return RetrievalService(
+            recipes=resources.raw_data,
+            ingredients=resources.pipeline_data.ingredients,
+            mapping_data=resources.pipeline_data.mapping_data,
+            domain=SoolDomain.TRADITIONAL,
+        )
+
+    def _get_retrieval_service(self, domain: str) -> RetrievalService:
+        resources = self._get_resources(domain)
+        if not resources.retrieval:
+            resources.retrieval = self._create_retrieval_service(domain)
+        return resources.retrieval
+
+    def handle_request(
+        self,
+        session: SoolChatSessionV2,
+        question: str,
+        run_llm: bool = True,
+    ) -> PipelineResult:
+        timings: dict[str, float] = {}
+        total_start = time.perf_counter()
+
+        analysis, scope = self.analysis_service.analyze(question, session)
+        previous_domain = session.current_domain
+        if previous_domain and previous_domain != analysis.domain:
+            session.reset_for_domain_change(analysis.domain)
+            analysis, scope = self.analysis_service.analyze(question, session)
+
+        resources = self._get_resources(analysis.domain)
+
+        if scope.scope_type == ScopeType.SELECTION:
+            recipe, message = resources.lookup.handle_selection(session, question)
+            answer = message or self.answering_service.formatter.direct_recipe(recipe)
+            legacy_intent = legacy_intent_from_query_type(QueryType.SIMPLE_LOOKUP)
+            route = RouteResult(
+                intent=legacy_intent,
+                confidence=analysis.confidence,
+                target_title=recipe.get("title") if recipe else None,
+                target_source=(recipe.get("source") or recipe.get("book_name")) if recipe else None,
+            )
+            if recipe:
+                update_current_from_recipe(session, recipe, legacy_intent, question, domain=analysis.domain)
+            session.current_domain = analysis.domain
+            session.update(question, answer)
+            timings["total_ms"] = self._elapsed_ms(total_start)
+            return PipelineResult(question, answer, route, False, "direct_lookup", timings=timings)
+
+        if analysis.query_type == QueryType.SIMPLE_LOOKUP and analysis.entities.titles:
+            title = analysis.entities.titles[0]
+            source = analysis.entities.sources or None
+            recipe, message = resources.lookup.lookup(session, title=title, source=source)
+            legacy_intent = legacy_intent_from_query_type(analysis.query_type)
+            route = RouteResult(
+                intent=legacy_intent,
+                confidence=analysis.confidence,
+                target_title=title,
+                target_source=analysis.entities.sources[0] if analysis.entities.sources else None,
+                found_titles=list(analysis.entities.titles),
+                found_sources=list(analysis.entities.sources),
+            )
+            if message:
+                session.current_domain = analysis.domain
+                session.update(question, message)
+                timings["total_ms"] = self._elapsed_ms(total_start)
+                return PipelineResult(question, message, route, False, "selection_required", timings=timings)
+            if recipe:
+                answer = self.answering_service.formatter.direct_recipe(recipe)
+                update_current_from_recipe(session, recipe, legacy_intent, question, domain=analysis.domain)
+                session.current_domain = analysis.domain
+                session.update(question, answer)
+                timings["total_ms"] = self._elapsed_ms(total_start)
+                return PipelineResult(question, answer, route, False, "direct_lookup", timings=timings)
+
+        docs: list = []
+        refined_query = analysis.search_query or question
+        t0 = time.perf_counter()
+        if analysis.query_type not in [QueryType.GREETING, QueryType.HELP, QueryType.OUT_OF_DOMAIN]:
+            retrieval_service = self._get_retrieval_service(analysis.domain)
+            plan = build_retrieval_plan(analysis)
+            refined_query, docs = retrieval_service.retrieve(analysis, plan)
+            timings["retrieve_ms"] = self._elapsed_ms(t0)
+
+        answer_recipe = self._resolve_answer_recipe(scope, docs, analysis.domain)
+        t1 = time.perf_counter()
+        answer_result = self.answering_service.answer(
+            question=question,
+            analysis=analysis,
+            docs=docs,
+            recipe=answer_recipe,
+            run_llm=run_llm,
+        )
+        timings["answer_ms"] = self._elapsed_ms(t1)
+
+        legacy_intent = legacy_intent_from_query_type(analysis.query_type)
+        route = RouteResult(
+            intent=legacy_intent,
+            confidence=analysis.confidence,
+            target_title=scope.target_title or (analysis.entities.titles[0] if analysis.entities.titles else None),
+            target_source=scope.target_source or (analysis.entities.sources[0] if analysis.entities.sources else None),
+            found_titles=list(analysis.entities.titles),
+            found_sources=list(analysis.entities.sources),
+        )
+
+        final_answer = answer_result.answer
+        if answer_result.evidence:
+            final_answer = f"{final_answer}\n\n---\n응답 방식: {answer_result.answer_type}\n{answer_result.evidence}"
+        final_answer = f"{final_answer}\n\n---\n질문 분류: {route.intent} (confidence={route.confidence:.2f})"
+
+        update_current_from_scope(session, scope, analysis.query_type, refined_query, domain=analysis.domain)
+        update_current_from_docs(session, docs, analysis.query_type, refined_query, domain=analysis.domain)
+        update_last_results_from_docs(session, docs, analysis.query_type, refined_query, domain=analysis.domain)
+        session.current_domain = analysis.domain
+        session.update(question, final_answer)
+
+        retrieval_payload = None
+        if analysis.query_type not in [QueryType.GREETING, QueryType.HELP, QueryType.OUT_OF_DOMAIN]:
+            retrieval_service = self._get_retrieval_service(analysis.domain)
+            retrieval_payload = {
+                "refined_query": refined_query,
+                "is_followup": scope.is_contextual,
+                "domain": analysis.domain,
+                "collection": recipe_collection_name(analysis.domain),
+                "rag_used": True,
+                "selected_index": settings.modern_faiss_index_name if analysis.domain == SoolDomain.MODERN else "index",
+                "context_type": scope.scope_type,
+                "followup_reason": self._followup_reason(scope),
+                "route_question": scope.route_question or question,
+                "search_question": analysis.search_query or question,
+                "reference_recipe_ids": self._reference_recipe_ids(scope, docs),
+                "target_recipe_id": scope.target_recipe_id,
+                "docs": retrieval_service.docs_to_payload(docs),
+                "query_type": analysis.query_type,
+            }
+
+        timings["total_ms"] = self._elapsed_ms(total_start)
+        return PipelineResult(
+            question=question,
+            answer=final_answer,
+            route=route,
+            llm_generated=answer_result.llm_called,
+            answer_type=answer_result.answer_type,
+            token_usage=answer_result.token_usage,
+            timings=timings,
+            retrieval=retrieval_payload,
+        )
+
+    def _resolve_answer_recipe(self, scope, docs: list, domain: str) -> dict | None:
+        target_recipe_id = scope.target_recipe_id
+        if not target_recipe_id and docs:
+            target_recipe_id = getattr(docs[0], "metadata", {}).get("recipe_id")
+        if not target_recipe_id:
+            return None
+        resources = self._get_resources(domain)
+        for recipe in resources.raw_data:
+            if str(recipe.get("recipe_id")) == str(target_recipe_id):
+                return recipe
+        return None
+
+    @staticmethod
+    def _followup_reason(scope) -> str:
+        if scope.scope_type == ScopeType.SELECTION:
+            return "WAITING_FOR_SELECTION"
+        if scope.scope_type == ScopeType.LAST_RESULTS and scope.is_contextual:
+            return "LAST_RESULTS_SCOPE"
+        if scope.scope_type == ScopeType.CURRENT_RECIPE and scope.is_contextual:
+            return "CURRENT_RECIPE_CONTEXT"
+        if scope.scope_type == ScopeType.EXPLICIT_RECIPE and scope.target_recipe_id:
+            return "EXPLICIT_RECIPE_IN_QUESTION"
+        return "NONE"
+
+    @staticmethod
+    def _reference_recipe_ids(scope, docs: list) -> list[str]:
+        recipe_ids: list[str] = []
+
+        def add_recipe_id(value):
+            if value is None:
+                return
+            recipe_id = str(value)
+            if recipe_id not in recipe_ids:
+                recipe_ids.append(recipe_id)
+
+        add_recipe_id(scope.target_recipe_id)
+        for doc in docs or []:
+            add_recipe_id(getattr(doc, "metadata", {}).get("recipe_id"))
+        return recipe_ids
+
+    @staticmethod
+    def _elapsed_ms(start: float) -> float:
+        return round((time.perf_counter() - start) * 1000, 2)
+
+
+_engine_v2: SoolMasterEngineV2 | None = None
+_engine_v2_lock = asyncio.Lock()
 
 
 def get_engine_v2() -> SoolMasterEngineV2:
-    raise RuntimeError("v2 엔진이 아직 연결되지 않았습니다. 런타임 연결 전에 v2 파이프라인 구현을 완료해야 합니다.")
+    global _engine_v2
+    if _engine_v2 is None:
+        raise RuntimeError("v2 엔진이 초기화되지 않았습니다. get_engine_v2_async()를 사용해야 합니다.")
+    return _engine_v2
+
+
+async def get_engine_v2_async() -> SoolMasterEngineV2:
+    global _engine_v2
+    if _engine_v2 is not None:
+        return _engine_v2
+
+    async with _engine_v2_lock:
+        if _engine_v2 is None:
+            traditional_pipeline_data = await load_pipeline_data(SoolDomain.TRADITIONAL)
+            modern_pipeline_data = await load_pipeline_data(SoolDomain.MODERN)
+            _engine_v2 = SoolMasterEngineV2(traditional_pipeline_data, modern_pipeline_data)
+    return _engine_v2
+
+
+def reset_rag_engine_cache_v2(domain: str | None = None) -> None:
+    if _engine_v2 is None:
+        return
+    if domain in (None, SoolDomain.TRADITIONAL):
+        _engine_v2.resources_by_domain[SoolDomain.TRADITIONAL].retrieval = None
+    if domain in (None, SoolDomain.MODERN):
+        _engine_v2.resources_by_domain[SoolDomain.MODERN].retrieval = None
