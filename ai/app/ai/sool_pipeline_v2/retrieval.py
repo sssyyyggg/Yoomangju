@@ -181,6 +181,12 @@ def build_retrieval_plan(analysis: QuestionAnalysis) -> RetrievalPlan:
     if query_type == QueryType.SIMPLE_LOOKUP:
         candidate_strategy = "exact"
         rerank_strategy = "skip"
+    elif analysis.scope == "LAST_RESULTS" and query_type == QueryType.RECOMMEND:
+        candidate_strategy = "scoped_results_recommend"
+        rerank_strategy = "small"
+    elif analysis.scope == "LAST_RESULTS" and query_type == QueryType.INGREDIENT_SEARCH:
+        candidate_strategy = "scoped_results_constrained"
+        rerank_strategy = "small"
     elif analysis.scope in ["CURRENT_RECIPE", "EXPLICIT_RECIPE"] and query_type in [QueryType.ATTRIBUTE_DETAIL, QueryType.PROCEDURE_DETAIL]:
         candidate_strategy = "scoped_detail"
         rerank_strategy = "small"
@@ -274,6 +280,22 @@ class RetrievalService:
         analyzed = self.query_analyzer.analyze(plan.search_query, plan.query_type)
         search_query = self._build_search_query(plan.search_query, analyzed)
         forbidden_ids = self._build_forbidden_recipe_ids(plan.exclude_ingredients or analyzed["negative"])
+        keyword_boosts = plan.include_ingredients or analyzed["positive"]
+
+        if plan.candidate_strategy in ["scoped_results_recommend", "scoped_results_constrained"]:
+            initial_docs = self._scoped_result_candidates(plan.target_recipe_ids)
+            initial_docs = self._apply_negative_filter(initial_docs, forbidden_ids)
+            if plan.candidate_strategy == "scoped_results_constrained" and keyword_boosts:
+                initial_docs = self._apply_positive_filter(initial_docs, keyword_boosts)
+            initial_docs = self._unique_by_content(initial_docs)
+            if not initial_docs:
+                return search_query, []
+
+            candidate_count = self._rerank_candidate_k(plan, bool(forbidden_ids))
+            candidates = initial_docs[:candidate_count]
+            ranked = self._rerank_candidates(search_query, candidates, keyword_boosts, bool(forbidden_ids))
+            ranked = self._dedupe_docs(ranked, plan.query_type)
+            return search_query, ranked[:self._final_k(plan.query_type)]
 
         retriever = self._get_dynamic_retriever(plan)
         self._set_retriever_k(retriever, self._search_k(plan, bool(forbidden_ids)))
@@ -286,7 +308,6 @@ class RetrievalService:
 
         initial_docs = self._apply_negative_filter(initial_docs, forbidden_ids)
 
-        keyword_boosts = plan.include_ingredients or analyzed["positive"]
         if plan.query_type == QueryType.INGREDIENT_SEARCH and keyword_boosts:
             try:
                 keyword_docs = self.bm25.invoke(" ".join(keyword_boosts))
@@ -387,6 +408,8 @@ class RetrievalService:
             return 0.8, 0.2
         if plan.candidate_strategy == "constrained":
             return 0.7, 0.3
+        if plan.candidate_strategy in ["scoped_results_recommend", "scoped_results_constrained"]:
+            return 0.0, 1.0
         return settings.BM25_WEIGHT, settings.FAISS_WEIGHT
 
     @staticmethod
@@ -403,7 +426,7 @@ class RetrievalService:
             return 100
         if plan.candidate_strategy == "exact":
             return 8
-        if plan.candidate_strategy in ["scoped_detail", "compare"]:
+        if plan.candidate_strategy in ["scoped_detail", "compare", "scoped_results_recommend", "scoped_results_constrained"]:
             return max(12, settings.RERANK_CANDIDATE_K)
         return settings.FAISS_K
 
@@ -443,11 +466,25 @@ class RetrievalService:
             injected.extend(self._docs_by_recipe_id.get(str(recipe_id), []))
         return injected[:10] + initial_docs if injected else initial_docs
 
+    def _scoped_result_candidates(self, recipe_ids: list[str] | None) -> list:
+        if not recipe_ids:
+            return []
+        scoped_docs = []
+        for recipe_id in recipe_ids:
+            scoped_docs.extend(self._docs_by_recipe_id.get(str(recipe_id), []))
+        return scoped_docs
+
     @staticmethod
     def _apply_negative_filter(docs: list, forbidden_ids: set[str]) -> list:
         if not forbidden_ids:
             return docs
         return [doc for doc in docs if str(doc.metadata.get("recipe_id")) not in forbidden_ids]
+
+    def _apply_positive_filter(self, docs: list, required_keywords: list[str]) -> list:
+        if not required_keywords:
+            return docs
+        filtered = [doc for doc in docs if self._doc_has_any_keyword(doc, required_keywords)]
+        return filtered or docs
 
     def _doc_has_any_keyword(self, doc, keyword_boosts: list[str]) -> bool:
         recipe_id = str(doc.metadata.get("recipe_id"))
