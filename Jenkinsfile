@@ -94,6 +94,9 @@ pipeline {
                         ssh -o StrictHostKeyChecking=no ubuntu@3.34.131.12 "
                             cd ~/S14P31S102 &&
 
+                            cp /tmp/.env .env
+                            echo \"TAG=${env.TAG}\" >> .env
+
                             docker compose -f docker-compose.yaml --profile prod pull &&
                             docker compose -f docker-compose.yaml --profile prod up -d --force-recreate --remove-orphans &&
 
