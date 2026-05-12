@@ -1,4 +1,11 @@
+def ENABLE_NOTIFY = false
+
 def notify = { msg ->
+    if (!ENABLE_NOTIFY) {
+        echo "Notification skipped"
+        return
+    }
+
     withCredentials([string(credentialsId: 'mattermost-webhook', variable: 'MM_WEBHOOK')]) {
         sh """
         curl -X POST -H 'Content-Type: application/json' \
@@ -45,8 +52,6 @@ pipeline {
                 withCredentials([file(credentialsId: 'yoomang-env', variable: 'ENV_FILE')]) {
                     sh """
                     cp $ENV_FILE .env
-                    grep -v '^TAG=' .env > .env.tmp && mv .env.tmp .env
-                    echo "TAG=${env.TAG}" >> .env
                     """
                 }
             }
@@ -95,8 +100,10 @@ pipeline {
                         ssh -o StrictHostKeyChecking=no ubuntu@3.34.131.12 "
                             cd ~/S14P31S102 &&
 
-                            docker compose --env-file .env -f docker-compose.yaml --profile prod pull &&
-                            docker compose --env-file .env -f docker-compose.yaml --profile prod up -d --force-recreate --remove-orphans &&
+                            git pull origin develop &&
+
+                            TAG=${env.TAG} docker compose -f docker-compose.yaml --profile prod pull &&
+                            TAG=${env.TAG} docker compose -f docker-compose.yaml --profile prod up -d --force-recreate --remove-orphans &&
 
                             docker image prune -f
                         "
@@ -161,35 +168,41 @@ pipeline {
         }
 
         always {
-            withCredentials([string(credentialsId: 'mattermost-webhook', variable: 'MM_WEBHOOK')]) {
-                script {
-                    def status = currentBuild.currentResult
-                    def isSuccess = (status == 'SUCCESS')
+            script {
+                if (ENABLE_NOTIFY) {
 
-                    def icon = isSuccess ? '✅' : '❌'
-                    def emoji = isSuccess ? ':jenkins_muscle:' : ':angry_jenkins_face:'
-                    def statusText = isSuccess ? '성공' : '실패'
+                    withCredentials([string(credentialsId: 'mattermost-webhook', variable: 'MM_WEBHOOK')]) {
+                        def status = currentBuild.currentResult
+                        def isSuccess = (status == 'SUCCESS')
 
-                    def branch = env.GIT_BRANCH_NAME ?: "unknown"
-                    def commit = env.GIT_COMMIT_SHORT ?: "unknown"
-                    def buildUrl = env.BUILD_URL
-                    def buildNumber = env.BUILD_NUMBER
+                        def icon = isSuccess ? '✅' : '❌'
+                        def emoji = isSuccess ? ':jenkins_muscle:' : ':angry_jenkins_face:'
+                        def statusText = isSuccess ? '성공' : '실패'
 
-                    def repoUrl = (env.GIT_REPO ?: "").replace(".git", "")
+                        def branch = env.GIT_BRANCH_NAME ?: "unknown"
+                        def commit = env.GIT_COMMIT_SHORT ?: "unknown"
+                        def buildUrl = env.BUILD_URL
+                        def buildNumber = env.BUILD_NUMBER
 
-                    def message = """
-                    ${icon} **[Yoomangju CI/CD] 배포 ${statusText}**
+                        def repoUrl = (env.GIT_REPO ?: "").replace(".git", "")
 
-                    ${emoji} 배포 결과: **${statusText}**
-                    📦 서비스: yoomangju (BE / FE / AI)
+                        def message = """
+                        ${icon} **[Yoomangju CI/CD] 배포 ${statusText}**
 
-                    🌿 브랜치: `${branch}`
-                    🔖 커밋: `${commit}`
+                        ${emoji} 배포 결과: **${statusText}**
+                        📦 서비스: yoomangju (BE / FE / AI)
 
-                    빌드 번호: [#${buildNumber}](${buildUrl})
-                    """.stripIndent()
+                        🌿 브랜치: `${branch}`
+                        🔖 커밋: `${commit}`
 
-                    notify(message)
+                        빌드 번호: [#${buildNumber}](${buildUrl})
+                        """.stripIndent()
+
+                        notify(message)
+                    }
+
+                } else {
+                    echo "Notifications disabled"
                 }
             }
         }
