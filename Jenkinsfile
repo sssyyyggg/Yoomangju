@@ -1,4 +1,4 @@
-def ENABLE_NOTIFY = false
+def ENABLE_NOTIFY = true
 
 def notify = { msg ->
     if (!ENABLE_NOTIFY) {
