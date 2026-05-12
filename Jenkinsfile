@@ -91,10 +91,12 @@ pipeline {
                         ssh -o StrictHostKeyChecking=no ubuntu@3.34.131.12 "
                             cd ~/S14P31S102 &&
 
-                            echo Deploy TAG=${env.TAG}
+                            export TAG=${env.TAG}
 
-                            TAG=${env.TAG} docker compose -f docker-compose.yaml --profile prod pull &&
-                            TAG=${env.TAG} docker compose -f docker-compose.yaml --profile prod up -d --force-recreate --remove-orphans &&
+                            echo Deploy TAG=\$TAG
+
+                            docker compose -f docker-compose.yaml --profile prod pull &&
+                            docker compose -f docker-compose.yaml --profile prod up -d --force-recreate --remove-orphans &&
 
                             docker image prune -f
                         "
