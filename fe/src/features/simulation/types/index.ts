@@ -55,6 +55,7 @@ export interface SimulationResult {
   estimatedAbv: string;
   tastePrediction: TastePrediction;
   expertFeedback: string;
+  ttsAudioBase64: string;
 }
 
 export interface RunSimulationResponse {

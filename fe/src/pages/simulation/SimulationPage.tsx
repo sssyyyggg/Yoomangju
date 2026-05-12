@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import AppHeader from "@/shared/components/layout/AppHeader";
 import simulationBackgroundImage from "@/assets/images/simulation/simulation_background_img.png";
 import {
@@ -30,6 +30,10 @@ import {
   type SimulationStep,
 } from "@/features/simulation/types";
 
+const SIMULATION_PROGRESS_DURATION_MS = 35_000;
+const SIMULATION_PROGRESS_PENDING_MAX = 95;
+const SIMULATION_PROGRESS_INTERVAL_MS = 250;
+
 const SimulationPage = () => {
   const [step, setStep] = useState<SimulationStep>(1);
   const [keywordInput, setKeywordInput] = useState("");
@@ -45,6 +49,7 @@ const SimulationPage = () => {
   const [isFermenting, setIsFermenting] = useState(false);
   const [isResultCardOpen, setIsResultCardOpen] = useState(false);
   const [isResultRevealed, setIsResultRevealed] = useState(false);
+  const progressStartedAtRef = useRef<number | null>(null);
 
   const {
     data: recipeListResponse,
@@ -90,7 +95,7 @@ const SimulationPage = () => {
         name: ingredient.name,
         imageSrc: getIngredientImageSrc(getSimulationIngredientImageKey(ingredient.name)),
       })),
-    [adjustableIngredients],
+    [adjustableIngredients]
   );
 
   const canMoveToConditions = Boolean(recipeDetail && adjustableIngredients.length > 0);
@@ -98,20 +103,27 @@ const SimulationPage = () => {
 
   useEffect(() => {
     if (!isFermenting) {
+      progressStartedAtRef.current = null;
       return;
     }
 
+    progressStartedAtRef.current = Date.now();
+
     const timerId = window.setInterval(() => {
-      setProgress((currentProgress) => {
-        const nextProgress = currentProgress + 4;
+      if (simulationResult) {
+        setProgress(100);
+        return;
+      }
 
-        if (nextProgress >= 100) {
-          return simulationResult ? 100 : 96;
-        }
+      const startedAt = progressStartedAtRef.current ?? Date.now();
+      const elapsedMs = Date.now() - startedAt;
+      const pendingProgress = Math.min(
+        SIMULATION_PROGRESS_PENDING_MAX,
+        Math.floor((elapsedMs / SIMULATION_PROGRESS_DURATION_MS) * SIMULATION_PROGRESS_PENDING_MAX)
+      );
 
-        return nextProgress;
-      });
-    }, 180);
+      setProgress(pendingProgress);
+    }, SIMULATION_PROGRESS_INTERVAL_MS);
 
     return () => window.clearInterval(timerId);
   }, [isFermenting, simulationResult]);
@@ -293,6 +305,7 @@ const SimulationPage = () => {
                 sweetness={simulationResult?.tastePrediction?.sweetness}
                 acidity={simulationResult?.tastePrediction?.acidity}
                 expertFeedback={simulationResult?.expertFeedback}
+                ttsAudioBase64={simulationResult?.ttsAudioBase64}
                 onBack={() => setStep(3)}
                 onRunSimulation={handleRunSimulation}
                 onReset={resetFlow}
