@@ -19,16 +19,27 @@ class DirectLookupServiceV2:
     def __init__(self, raw_data: list[dict]):
         self.raw_data = raw_data
         self.recipes_by_title: dict[str, list[dict]] = {}
+        self.recipes_by_source: dict[str, list[dict]] = {}
         self.recipes_by_id: dict[str, dict] = {}
         for recipe in raw_data:
             title = recipe.get("title")
             if title:
                 self.recipes_by_title.setdefault(title, []).append(recipe)
+            source = recipe.get("source") or recipe.get("book_name")
+            if source:
+                self.recipes_by_source.setdefault(source, []).append(recipe)
             recipe_id = recipe.get("recipe_id")
             if recipe_id:
                 self.recipes_by_id[str(recipe_id)] = recipe
 
-    def lookup(self, session, title: str, source=None):
+    def lookup(self, session, title: str | None = None, source=None):
+        if title:
+            return self._lookup_by_title(session, title=title, source=source)
+        if source:
+            return self._lookup_by_source(session, source=source)
+        return None, None
+
+    def _lookup_by_title(self, session, title: str, source=None):
         matched = self.recipes_by_title.get(title, [])
 
         if source:
@@ -51,6 +62,32 @@ class DirectLookupServiceV2:
             ]
             message = (
                 f"'{title}' 레시피가 {len(matched)}개 있습니다. "
+                f"번호를 골라주세요. 취소하려면 '취소'를 입력하세요.\n"
+                + "\n".join(options)
+            )
+            return None, message
+
+        if len(matched) == 1:
+            return matched[0], None
+
+        return None, None
+
+    def _lookup_by_source(self, session, source):
+        if isinstance(source, str):
+            source = [source]
+        matched = []
+        for source_name in source:
+            matched.extend(self.recipes_by_source.get(source_name, []))
+
+        if len(matched) > 1:
+            session.last_action = "WAITING_FOR_SELECTION"
+            session.pending_results = [self._selection_payload(recipe) for recipe in matched]
+            options = [
+                f"{idx + 1}. {recipe.get('title') or '제목 미상'}"
+                for idx, recipe in enumerate(session.pending_results)
+            ]
+            message = (
+                f"해당 문헌의 레시피가 {len(matched)}개 있습니다. "
                 f"번호를 골라주세요. 취소하려면 '취소'를 입력하세요.\n"
                 + "\n".join(options)
             )

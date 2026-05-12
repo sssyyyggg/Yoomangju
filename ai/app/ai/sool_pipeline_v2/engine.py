@@ -168,8 +168,8 @@ class SoolMasterEngineV2:
             )
             return PipelineResult(question, answer, route, False, "direct_lookup", timings=timings)
 
-        if analysis.query_type == QueryType.SIMPLE_LOOKUP and analysis.entities.titles:
-            title = analysis.entities.titles[0]
+        if analysis.query_type == QueryType.SIMPLE_LOOKUP and (analysis.entities.titles or analysis.entities.sources):
+            title = analysis.entities.titles[0] if analysis.entities.titles else None
             source = analysis.entities.sources or None
             lookup_started_at = time.perf_counter()
             recipe, message = resources.lookup.lookup(session, title=title, source=source)
@@ -188,9 +188,10 @@ class SoolMasterEngineV2:
                 session.update(question, message)
                 timings["total_ms"] = self._elapsed_ms(total_start)
                 log.info(
-                    '[service] lookup_selection_required session_id=%s title="%s" lookup_ms=%s total_ms=%s',
+                    '[service] lookup_selection_required session_id=%s title="%s" source="%s" lookup_ms=%s total_ms=%s',
                     session.session_id,
                     title,
+                    analysis.entities.sources[0] if analysis.entities.sources else None,
                     timings.get("lookup_ms"),
                     timings.get("total_ms"),
                 )
@@ -202,9 +203,10 @@ class SoolMasterEngineV2:
                 session.update(question, answer)
                 timings["total_ms"] = self._elapsed_ms(total_start)
                 log.info(
-                    '[service] lookup_done session_id=%s title="%s" recipe_id=%s lookup_ms=%s total_ms=%s',
+                    '[service] lookup_done session_id=%s title="%s" source="%s" recipe_id=%s lookup_ms=%s total_ms=%s',
                     session.session_id,
                     title,
+                    analysis.entities.sources[0] if analysis.entities.sources else None,
                     recipe.get("recipe_id"),
                     timings.get("lookup_ms"),
                     timings.get("total_ms"),
@@ -250,16 +252,6 @@ class SoolMasterEngineV2:
 
         if analysis.query_type == QueryType.RATIO_CALCULATION:
             answer_recipe = self._resolve_answer_recipe(scope, [], analysis.domain)
-            t1 = time.perf_counter()
-            answer_result = self.answering_service.answer(
-                question=question,
-                analysis=analysis,
-                docs=[],
-                recipe=answer_recipe,
-                run_llm=False,
-            )
-            timings.update(answer_result.timings)
-            timings["answer_ms"] = self._elapsed_ms(t1)
             legacy_intent = legacy_intent_from_query_type(analysis.query_type)
             route = RouteResult(
                 intent=legacy_intent,
@@ -269,15 +261,32 @@ class SoolMasterEngineV2:
                 found_titles=list(analysis.entities.titles),
                 found_sources=list(analysis.entities.sources),
             )
-            final_answer = f"{answer_result.answer}\n\n---\n질문 분류: {route.intent} (confidence={route.confidence:.2f})"
-            update_current_from_scope(session, scope, analysis.query_type, analysis.search_query or question, domain=analysis.domain)
+            t1 = time.perf_counter()
+            if not answer_recipe:
+                answer_text = self.answering_service.formatter.ratio_anchor_required()
+                answer_result = None
+            else:
+                answer_result = self.answering_service.answer(
+                    question=question,
+                    analysis=analysis,
+                    docs=[],
+                    recipe=answer_recipe,
+                    run_llm=False,
+                )
+                timings.update(answer_result.timings)
+                answer_text = answer_result.answer
+            timings["answer_ms"] = self._elapsed_ms(t1)
+            final_answer = f"{answer_text}\n\n---\n질문 분류: {route.intent} (confidence={route.confidence:.2f})"
+            if answer_recipe:
+                update_current_from_scope(session, scope, analysis.query_type, analysis.search_query or question, domain=analysis.domain)
             session.current_domain = analysis.domain
             session.update(question, final_answer)
             timings["total_ms"] = self._elapsed_ms(total_start)
             log.info(
-                "[service] ratio_done session_id=%s target_recipe_id=%s answer_ms=%s total_ms=%s",
+                "[service] ratio_done session_id=%s target_recipe_id=%s anchored=%s answer_ms=%s total_ms=%s",
                 session.session_id,
                 scope.target_recipe_id,
+                bool(answer_recipe),
                 timings.get("answer_ms"),
                 timings.get("total_ms"),
             )
@@ -286,7 +295,7 @@ class SoolMasterEngineV2:
                 answer=final_answer,
                 route=route,
                 llm_generated=False,
-                answer_type=answer_result.answer_type,
+                answer_type=answer_result.answer_type if answer_result else "ratio_anchor_required",
                 timings=timings,
                 retrieval=None,
             )
