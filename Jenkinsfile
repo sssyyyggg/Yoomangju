@@ -58,7 +58,7 @@ pipeline {
 
                             def be = docker.build(
                                 "${REGISTRY}/yoomang-be:${TAG}",
-                                "./be"
+                                "--no-cache --pull ./be"
                             )
                             def fe = docker.build(
                                 "${REGISTRY}/yoomang-fe:${TAG}",
@@ -66,7 +66,7 @@ pipeline {
                             )
                             def ai = docker.build(
                                 "${REGISTRY}/yoomang-ai:${TAG}",
-                                "-f ./ai/Dockerfile ."
+                                "--no-cache --pull -f ./ai/Dockerfile ."
                             )
 
                             be.push("${TAG}")
