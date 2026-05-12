@@ -88,13 +88,18 @@ pipeline {
                         sh """
                         scp -o StrictHostKeyChecking=no .env ubuntu@3.34.131.12:~/S14P31S102/.env
 
-                        ssh -o StrictHostKeyChecking=no ubuntu@3.34.131.12 '
+                        ssh -o StrictHostKeyChecking=no ubuntu@3.34.131.12 "
+                            export TAG=${env.TAG}
+
+                            echo Deploy TAG=\$TAG
+
                             cd ~/S14P31S102 &&
-                            TAG=${env.TAG} docker compose -f docker-compose.yaml --profile prod pull &&
-                            TAG=${env.TAG} docker compose -f docker-compose.yaml --profile prod up -d --force-recreate --remove-orphans &&
+
+                            docker compose -f docker-compose.yaml --profile prod pull &&
+                            docker compose -f docker-compose.yaml --profile prod up -d --force-recreate --remove-orphans &&
 
                             docker image prune -f
-                        '
+                        "
                         """
                     }
                 }
