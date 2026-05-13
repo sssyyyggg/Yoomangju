@@ -147,11 +147,51 @@ pipeline {
                                 curl -k -f https://yoomangju.kr/api/health &&
                                 curl -k -f https://yoomangju.kr/ai/health
                             "
+
+                            ssh -o StrictHostKeyChecking=no ubuntu@3.34.131.12 "
+                                mkdir -p ~/S14P31S102 &&
+
+                                echo ${TAG} >> ~/S14P31S102/.deploy_version &&
+
+                                tail -n 3 ~/S14P31S102/.deploy_version \
+                                > ~/S14P31S102/.deploy_version.tmp &&
+
+                                mv ~/S14P31S102/.deploy_version.tmp \
+                                ~/S14P31S102/.deploy_version
+                            "
                             '''
                         }
                     } catch (e) {
-                        notify("🔴 HealthCheck 실패\n```" + e.toString() + "```")
-                        error("Health check failed")
+
+                        sshagent(['ec2-ssh-key']) {
+                            sh '''
+                            ssh -o StrictHostKeyChecking=no ubuntu@3.34.131.12 "
+
+                                if [ ! -f ~/S14P31S102/.deploy_version ]; then
+                                    echo 'No deploy history found'
+                                    exit 1
+                                fi
+
+                                PREV_TAG=\$(tail -n 2 ~/S14P31S102/.deploy_version | head -n 1)
+
+                                if [ -z \"\$PREV_TAG\" ]; then
+                                    echo 'No rollback target'
+                                    exit 1
+                                fi
+
+                                echo 'Rollback target:' \$PREV_TAG
+
+                                cd ~/S14P31S102 &&
+
+                                TAG=\$PREV_TAG docker compose -f docker-compose.yaml --profile prod pull &&
+
+                                TAG=\$PREV_TAG docker compose -f docker-compose.yaml --profile prod up -d --force-recreate --remove-orphans
+                            "
+                            '''
+                        }
+
+                        notify("🔴 배포 실패 → 자동 롤백 수행")
+                        error("Deploy failed + rollback executed")
                     }
                 }
             }
