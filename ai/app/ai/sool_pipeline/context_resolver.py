@@ -328,13 +328,17 @@ class ContextResolver:
     def _looks_like_result_scope_question(self, question: str, session: SoolChatSession) -> bool:
         if not session.last_results:
             return False
+            
+        q = question.strip()
+        # [우선순위 상향] 명시적인 지시어 패턴 (공백 제거 후 매칭하여 유연성 확보)
+        # 지시어가 있으면 술 이름이 있더라도 연계(목록 필터링)로 볼 확률이 높음
+        markers = ["이 중", "그 중", "목록", "결과", "추천한", "위에", "앞에서", "방금", "이중", "그중", "다시", "한번더", "한번 더"]
+        q_no_space = q.replace(" ", "")
+        if any(marker.replace(" ", "") in q_no_space for marker in markers):
+            return True
+
         if self.question_has_known_title(question):
             return False
-        q = question.strip()
-        # 명시적인 지시어 패턴 (공백 제거 후 매칭하여 유연성 확보)
-        markers = ["이 중", "그 중", "목록", "결과", "추천한", "위에", "앞에서", "방금", "이중", "그중"]
-        if any(marker.replace(" ", "") in q for marker in markers):
-            return True
             
         # 지시어가 없더라도 이전 인텐트가 추천/검색이었고 질문이 필터링 성격이면 목록 연계로 인정
         if session.current_intent in [SoolIntent.RECOMMEND, SoolIntent.INGREDIENT_SEARCH]:
@@ -429,13 +433,22 @@ class ContextResolver:
             return SoolIntent.RECOMMEND
         return SoolIntent.RECIPE_DETAIL
 
-    @staticmethod
-    def _find_matches_fast(query: str, original_list: list[str], clean_map: dict[str, str]) -> list[str]:
+    def _find_matches_fast(self, query: str, original_list: list[str], clean_map: dict[str, str]) -> list[str]:
         found = []
         for value in original_list:
             base = clean_map.get(value, "")
-            if base and base in query and value not in found:
-                found.append(value)
+            if not base:
+                continue
+
+            # 3글자 이상은 포함 여부만 체크
+            if len(base) >= 3:
+                if base in query and value not in found:
+                    found.append(value)
+            # 1-2글자는 독립 단어/조사 결합 시에만 인정
+            else:
+                pattern = rf"(?:^|\s){re.escape(base)}(?:$|\s|[은는이가을를의도만])"
+                if re.search(pattern, query) and value not in found:
+                    found.append(value)
 
         filtered = []
         for value in found:
