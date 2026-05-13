@@ -222,6 +222,27 @@ class SoolChatSessionV2:
     def has_active_result_set(self) -> bool:
         return bool((self.result_set or {}).get("recipe_ids"))
 
+    def has_active_compare_context(self) -> bool:
+        left = (self.compare_context or {}).get("left") or {}
+        right = (self.compare_context or {}).get("right") or {}
+        return bool(left.get("recipe_id") and right.get("recipe_id"))
+
+    def compare_recipe_ids(self) -> list[str]:
+        recipe_ids: list[str] = []
+        for key in ("left", "right"):
+            recipe_id = ((self.compare_context or {}).get(key) or {}).get("recipe_id")
+            if recipe_id and str(recipe_id) not in recipe_ids:
+                recipe_ids.append(str(recipe_id))
+        return recipe_ids
+
+    def compare_recipes(self) -> list[dict]:
+        recipes: list[dict] = []
+        for key in ("left", "right"):
+            item = ((self.compare_context or {}).get(key) or {})
+            if item.get("recipe_id"):
+                recipes.append(dict(item))
+        return recipes
+
     def invalidate_non_recipe_context(self):
         self.clear_current_focus()
         self.clear_result_set()

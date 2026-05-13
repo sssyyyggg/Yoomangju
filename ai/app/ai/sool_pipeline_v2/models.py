@@ -54,6 +54,7 @@ class ScopeType:
     SELECTION = "SELECTION"
     CURRENT_RECIPE = "CURRENT_RECIPE"
     LAST_RESULTS = "LAST_RESULTS"
+    COMPARE_CONTEXT = "COMPARE_CONTEXT"
     EXPLICIT_RECIPE = "EXPLICIT_RECIPE"
 
 
@@ -132,6 +133,7 @@ class ScopeResolution:
     explicit_titles: list[str] = field(default_factory=list)
     explicit_sources: list[str] = field(default_factory=list)
     last_results: list[dict[str, Any]] = field(default_factory=list)
+    compare_recipes: list[dict[str, Any]] = field(default_factory=list)
 
 
 @dataclass

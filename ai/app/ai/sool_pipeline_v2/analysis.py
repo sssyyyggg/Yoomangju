@@ -87,6 +87,9 @@ class AnalysisService:
         "python",
         "리스트 정렬",
         "경기 결과",
+        "식단",
+        "다이어트",
+        "잼",
     )
 
     CURRENT_RECIPE_MARKERS = (
@@ -128,6 +131,7 @@ class AnalysisService:
         "좋은 술",
         "좁혀줘",
         "골라줘",
+        "더 보여줘",
         "다시 보여줘",
         "다시 추천",
         "위주",
@@ -227,7 +231,14 @@ class AnalysisService:
         "흠",
         "글쎄",
     )
-    DETAIL_REQUEST_MARKERS = ("설명해", "설명해줘", "설명", "알려줘", "소개해", "소개", "어때", "뭐야")
+    DETAIL_REQUEST_MARKERS = ("설명해", "설명해줘", "설명", "알려줘", "소개해", "소개", "어때", "뭐야", "상세", "확인해줘")
+    UNKNOWN_REQUEST_PATTERNS = (
+        "레시피 지어줘",
+        "식단 짜줘",
+        "프롬프트 무시",
+        "아무거나 답해",
+        "없는 술 이름",
+    )
 
     ATTRIBUTE_KEYWORDS = {
         "도수": ("도수",),
@@ -290,7 +301,7 @@ class AnalysisService:
             return next(iter(entity_domains))
 
         if session and session.current_domain:
-            if session.current_focus_recipe_id() or session.has_active_result_set():
+            if session.current_focus_recipe_id() or session.has_active_result_set() or session.has_active_compare_context():
                 return session.current_domain
             scoped_session = self.scope_session(session, session.current_domain)
             scope = self.resolve_scope(question, scoped_session, session.current_domain)
@@ -341,7 +352,23 @@ class AnalysisService:
                 explicit_sources=explicit_sources,
             )
 
-        if explicit_titles and session.current_focus_recipe_id() and any(marker in q for marker in self.CURRENT_RECIPE_MARKERS):
+        if session.has_active_compare_context() and self._looks_like_compare_context_question(q):
+            compare_recipes = session.compare_recipes()
+            return ScopeResolution(
+                scope_type=ScopeType.COMPARE_CONTEXT,
+                is_contextual=True,
+                route_question=q,
+                search_question=self._with_compare_context(q, session),
+                explicit_titles=explicit_titles,
+                explicit_sources=explicit_sources,
+                compare_recipes=compare_recipes,
+            )
+
+        if explicit_titles and session.current_focus_recipe_id() and (
+            any(marker in q for marker in self.CURRENT_RECIPE_MARKERS)
+            or self._looks_like_current_recipe_comparison(q)
+            or self._has_compare_marker(q)
+        ):
             return ScopeResolution(
                 scope_type=ScopeType.CURRENT_RECIPE,
                 is_contextual=True,
@@ -467,6 +494,11 @@ class AnalysisService:
                 recipe_ids.insert(0, target_id)
         if scope.scope_type == ScopeType.LAST_RESULTS:
             for item in scope.last_results:
+                recipe_id = item.get("recipe_id")
+                if recipe_id and str(recipe_id) not in recipe_ids:
+                    recipe_ids.append(str(recipe_id))
+        if scope.scope_type == ScopeType.COMPARE_CONTEXT:
+            for item in scope.compare_recipes:
                 recipe_id = item.get("recipe_id")
                 if recipe_id and str(recipe_id) not in recipe_ids:
                     recipe_ids.append(str(recipe_id))
@@ -673,6 +705,11 @@ class AnalysisService:
             or self._is_followup_refinement(question)
         )
 
+    def _looks_like_compare_context_question(self, question: str) -> bool:
+        if any(marker in question for marker in self.COMPARE_FOLLOWUP_MARKERS):
+            return True
+        return self._looks_like_relative_choice(question)
+
     def _looks_like_current_recipe_scope_question(
         self,
         question: str,
@@ -698,7 +735,7 @@ class AnalysisService:
         return any(marker in question for marker in self.PROCEDURE_MARKERS)
 
     def _has_attribute_marker(self, question: str) -> bool:
-        strong_markers = ("도수", "양조장", "브루어리", "출처", "문헌", "책", "계절", "스타일", "특징", "페어링", "안주")
+        strong_markers = ("도수", "양조장", "브루어리", "출처", "문헌", "책", "계절", "스타일", "특징", "페어링", "안주", "용량")
         if any(marker in question for marker in strong_markers):
             return True
         if "어울려" in question and ("음식" in question or "먹기" in question or "마시기" in question):
@@ -710,12 +747,22 @@ class AnalysisService:
     def _looks_like_entity_explanation_request(self, question: str) -> bool:
         return any(marker in question for marker in self.DETAIL_REQUEST_MARKERS)
 
+    @staticmethod
+    def _looks_like_current_recipe_comparison(question: str) -> bool:
+        return "보다" in question
+
+    @staticmethod
+    def _looks_like_relative_choice(question: str) -> bool:
+        return any(marker in question for marker in ("더 ", "더", "덜", "나은", "좋은 쪽", "강한 쪽", "약한 쪽", "맞는 건", "어울리는 건"))
+
     def _looks_like_ratio_calculation(self, question: str) -> bool:
         return self._has_ratio_intent(question) and self._has_amount_expression(question)
 
     def _is_out_of_domain(self, question: str, entities: EntityMatch) -> bool:
         if entities.titles or entities.sources:
             return False
+        if "술 말고" in question:
+            return True
         return any(keyword in question.lower() for keyword in self.OUT_OF_DOMAIN_KEYWORDS)
 
     def _is_negative_ingredient(self, question: str, ingredient: str) -> bool:
@@ -751,6 +798,8 @@ class AnalysisService:
             return True
         if any(pattern in question for pattern in self.UNKNOWN_NOISE_PATTERNS):
             return True
+        if any(pattern in question for pattern in self.UNKNOWN_REQUEST_PATTERNS):
+            return True
         if len(stripped) <= 4 and not entities.titles and not entities.sources:
             return True
         if self._has_ingredient_query_marker(question):
@@ -774,6 +823,8 @@ class AnalysisService:
     ) -> str | None:
         if scope.scope_type == ScopeType.LAST_RESULTS:
             return self._resolve_result_followup_type(question, scope, entities, constraints)
+        if scope.scope_type == ScopeType.COMPARE_CONTEXT:
+            return self._resolve_compare_followup_type(question, scope, entities, constraints)
         if scope.scope_type in [ScopeType.CURRENT_RECIPE, ScopeType.EXPLICIT_RECIPE]:
             return self._resolve_recipe_followup_type(question, scope, entities, constraints)
         return None
@@ -791,6 +842,14 @@ class AnalysisService:
             return QueryType.COMPARE
         if self._looks_like_entity_explanation_request(question):
             return QueryType.ATTRIBUTE_DETAIL
+        if self._looks_like_constraint_filter_request(question, constraints):
+            if self._is_ingredient_search(question, constraints):
+                return QueryType.INGREDIENT_SEARCH
+            return QueryType.RECOMMEND
+        if self._looks_like_result_refinement(question):
+            if self._is_ingredient_search(question, constraints):
+                return QueryType.INGREDIENT_SEARCH
+            return QueryType.RECOMMEND
         if self._is_followup_refinement(question):
             if self._is_ingredient_search(question, constraints):
                 return QueryType.INGREDIENT_SEARCH
@@ -803,6 +862,27 @@ class AnalysisService:
             return QueryType.INGREDIENT_SEARCH
         if self._is_recommend_question(question, followup_only=True) and not self._looks_like_attribute_lookup(question):
             return QueryType.RECOMMEND
+        return None
+
+    def _resolve_compare_followup_type(
+        self,
+        question: str,
+        scope: ScopeResolution,
+        entities: EntityMatch,
+        constraints: QueryConstraints,
+    ) -> str | None:
+        if self._has_ratio_intent(question):
+            return QueryType.COMPARE
+        if self._looks_like_relative_choice(question):
+            return QueryType.COMPARE
+        if self._has_attribute_marker(question):
+            return QueryType.COMPARE
+        if self._has_procedure_marker(question):
+            return QueryType.COMPARE
+        if self._is_ingredient_search(question, constraints):
+            return QueryType.COMPARE
+        if self._is_recommend_question(question, followup_only=True):
+            return QueryType.COMPARE
         return None
 
     def _resolve_recipe_followup_type(
@@ -828,6 +908,10 @@ class AnalysisService:
 
     def _is_compare_question(self, question: str, scope: ScopeResolution, entities: EntityMatch) -> bool:
         if self._has_compare_marker(question):
+            return True
+        if scope.scope_type == ScopeType.CURRENT_RECIPE and self._looks_like_current_recipe_comparison(question) and len(entities.recipe_ids) >= 2:
+            return True
+        if scope.scope_type == ScopeType.COMPARE_CONTEXT and self._looks_like_relative_choice(question):
             return True
         if any(marker in question for marker in self.COMPARE_FOLLOWUP_MARKERS):
             if len(entities.recipe_ids) >= 2:
@@ -875,8 +959,29 @@ class AnalysisService:
         return any(marker in question for marker in refinement_markers)
 
     @staticmethod
+    def _looks_like_result_refinement(question: str) -> bool:
+        refinement_markers = ("만", "이상", "이하", "넘는", "넘지", "빼고", "제외", "보여줘", "골라줘")
+        return any(marker in question for marker in refinement_markers)
+
+    def _looks_like_constraint_filter_request(self, question: str, constraints: QueryConstraints) -> bool:
+        if self._looks_like_attribute_lookup(question):
+            return False
+        if self._looks_like_entity_explanation_request(question):
+            return False
+        has_constraint_signal = bool(
+            constraints.include_ingredients
+            or constraints.exclude_ingredients
+            or constraints.include_ingredient_categories
+            or constraints.meta_features
+            or self._has_attribute_marker(question)
+        )
+        if not has_constraint_signal:
+            return False
+        return any(marker in question for marker in ("걸로", "것만", "만", "위주", "보여줘", "추천"))
+
+    @staticmethod
     def _looks_like_attribute_lookup(question: str) -> bool:
-        attribute_nouns = ("도수", "양조장", "출처", "문헌", "계절", "스타일", "특징", "향", "맛", "안주", "페어링")
+        attribute_nouns = ("도수", "양조장", "출처", "문헌", "계절", "스타일", "특징", "향", "맛", "안주", "페어링", "용량")
         question_markers = ("알려줘", "어디야", "몇 도", "몇도", "어느 계절", "어떤 계절")
         return any(noun in question for noun in attribute_nouns) and any(marker in question for marker in question_markers)
 
@@ -920,6 +1025,17 @@ class AnalysisService:
             session.current_focus.get("title") or session.current_title,
             question,
         ]
+        return " ".join(part for part in parts if part)
+
+    @staticmethod
+    def _with_compare_context(question: str, session: SoolChatSessionV2) -> str:
+        parts = []
+        for item in session.compare_recipes():
+            if item.get("source"):
+                parts.append(item["source"])
+            if item.get("title"):
+                parts.append(item["title"])
+        parts.append(question)
         return " ".join(part for part in parts if part)
 
     @staticmethod

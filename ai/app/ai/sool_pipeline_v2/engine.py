@@ -369,7 +369,10 @@ class SoolMasterEngineV2:
 
         docs: list = []
         refined_query = analysis.search_query or question
-        clarification_message = self._clarify_compare_targets(session, analysis, scope)
+        clarification_message = (
+            self._clarify_ambiguous_recipe_targets(analysis, scope)
+            or self._clarify_compare_targets(session, analysis, scope)
+        )
         if clarification_message:
             route = RouteResult(
                 intent=legacy_intent_from_query_type(analysis.query_type),
@@ -550,6 +553,8 @@ class SoolMasterEngineV2:
             return "WAITING_FOR_SELECTION"
         if scope.scope_type == ScopeType.LAST_RESULTS and scope.is_contextual:
             return "LAST_RESULTS_SCOPE"
+        if scope.scope_type == ScopeType.COMPARE_CONTEXT and scope.is_contextual:
+            return "COMPARE_CONTEXT_SCOPE"
         if scope.scope_type == ScopeType.CURRENT_RECIPE and scope.is_contextual:
             return "CURRENT_RECIPE_CONTEXT"
         if scope.scope_type == ScopeType.EXPLICIT_RECIPE and scope.target_recipe_id:
@@ -568,6 +573,8 @@ class SoolMasterEngineV2:
                 recipe_ids.append(recipe_id)
 
         add_recipe_id(scope.target_recipe_id)
+        for item in getattr(scope, "compare_recipes", []) or []:
+            add_recipe_id(item.get("recipe_id"))
         for doc in docs or []:
             add_recipe_id(getattr(doc, "metadata", {}).get("recipe_id"))
         return recipe_ids
@@ -601,6 +608,7 @@ class SoolMasterEngineV2:
             "scope_type": scope.scope_type,
             "last_results_titles": [item.get("title") for item in session.last_results[:5] if item.get("title")],
             "last_results_sources": [item.get("source") for item in session.last_results[:5] if item.get("source")],
+            "compare_titles": [item.get("title") for item in session.compare_recipes() if item.get("title")],
             "summary": session.summary,
         }
 
@@ -625,7 +633,20 @@ class SoolMasterEngineV2:
                 title = analysis.entities.titles[0]
                 return f"'{title}' 레시피가 여러 문헌에 있습니다. 어떤 문헌 기준으로 비교할까요?"
             return None
+        if scope.scope_type == ScopeType.COMPARE_CONTEXT and not session.has_active_compare_context():
+            return "비교 문맥이 남아 있지 않습니다. 비교할 두 술 이름을 다시 알려주세요."
         return None
+
+    @staticmethod
+    def _clarify_ambiguous_recipe_targets(analysis, scope) -> str | None:
+        if analysis.query_type not in [QueryType.ATTRIBUTE_DETAIL, QueryType.PROCEDURE_DETAIL, QueryType.SIMPLE_LOOKUP]:
+            return None
+        if len(scope.explicit_titles) != 1 or scope.explicit_sources:
+            return None
+        if len(analysis.entities.recipe_ids) <= 1:
+            return None
+        title = scope.explicit_titles[0]
+        return f"'{title}' 레시피가 여러 문헌에 있습니다. 어떤 문헌 기준으로 볼까요?"
 
     @staticmethod
     def _apply_verification(analysis, verification):

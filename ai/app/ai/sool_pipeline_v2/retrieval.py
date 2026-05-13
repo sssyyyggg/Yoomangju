@@ -181,6 +181,12 @@ def build_retrieval_plan(analysis: QuestionAnalysis) -> RetrievalPlan:
     if query_type == QueryType.SIMPLE_LOOKUP:
         candidate_strategy = "exact"
         rerank_strategy = "skip"
+    elif query_type == QueryType.COMPARE and len(analysis.entities.recipe_ids) == 2:
+        candidate_strategy = "scoped_compare_context"
+        rerank_strategy = "small"
+    elif analysis.scope == "COMPARE_CONTEXT" and query_type == QueryType.COMPARE:
+        candidate_strategy = "scoped_compare_context"
+        rerank_strategy = "small"
     elif analysis.scope == "LAST_RESULTS" and query_type == QueryType.COMPARE:
         candidate_strategy = "scoped_results_compare"
         rerank_strategy = "small"
@@ -298,7 +304,7 @@ class RetrievalService:
 
         ingredient_seed_docs = self._ingredient_seed_candidates(keyword_boosts, category_filters)
 
-        if plan.candidate_strategy in ["scoped_results_recommend", "scoped_results_constrained", "scoped_results_compare", "scoped_results_detail"]:
+        if plan.candidate_strategy in ["scoped_results_recommend", "scoped_results_constrained", "scoped_results_compare", "scoped_results_detail", "scoped_compare_context", "scoped_detail"]:
             initial_docs = self._scoped_result_candidates(plan.target_recipe_ids)
             initial_docs = self._apply_negative_filter(initial_docs, forbidden_ids)
             if plan.candidate_strategy == "scoped_results_constrained":
@@ -428,7 +434,7 @@ class RetrievalService:
             return 0.8, 0.2
         if plan.candidate_strategy == "constrained":
             return 0.7, 0.3
-        if plan.candidate_strategy in ["scoped_results_recommend", "scoped_results_constrained", "scoped_results_compare", "scoped_results_detail"]:
+        if plan.candidate_strategy in ["scoped_results_recommend", "scoped_results_constrained", "scoped_results_compare", "scoped_results_detail", "scoped_compare_context", "scoped_detail"]:
             return 0.0, 1.0
         return settings.BM25_WEIGHT, settings.FAISS_WEIGHT
 
@@ -446,7 +452,7 @@ class RetrievalService:
             return 100
         if plan.candidate_strategy == "exact":
             return 8
-        if plan.candidate_strategy in ["scoped_detail", "compare", "scoped_results_recommend", "scoped_results_constrained", "scoped_results_compare", "scoped_results_detail"]:
+        if plan.candidate_strategy in ["scoped_detail", "compare", "scoped_results_recommend", "scoped_results_constrained", "scoped_results_compare", "scoped_results_detail", "scoped_compare_context"]:
             return max(12, settings.RERANK_CANDIDATE_K)
         return settings.FAISS_K
 
