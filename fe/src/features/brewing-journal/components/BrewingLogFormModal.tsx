@@ -69,17 +69,12 @@ const BrewingLogFormModal: React.FC<BrewingLogFormModalProps> = ({
         aria-modal="true"
         aria-label={mode === 'create' ? '양조 기록 추가' : '양조 기록 편집'}
         onClick={onClose}
-        className="fixed inset-0 z-[1100] flex items-center justify-center p-5"
-        style={{ background: 'rgba(20, 10, 0, 0.50)', backdropFilter: 'blur(4px)' }}
+        className="fixed inset-0 z-[1100] flex items-center justify-center p-5 bg-[rgba(20,10,0,0.50)] backdrop-blur-[4px]"
       >
         {/* 패널 */}
         <div
           onClick={(e) => e.stopPropagation()}
-          className="w-full max-w-[460px] rounded-[20px] border border-[#f0dfc8] overflow-hidden shadow-[0_20px_60px_rgba(80,40,10,0.22)]"
-          style={{
-            background: 'linear-gradient(160deg, #fffdf8 0%, #fdf6ea 100%)',
-            animation: 'logModalIn 0.22s ease',
-          }}
+          className="w-full max-w-[460px] rounded-[20px] border border-[#f0dfc8] overflow-hidden shadow-[0_20px_60px_rgba(80,40,10,0.22)] bg-[linear-gradient(160deg,#fffdf8_0%,#fdf6ea_100%)] animate-[logModalIn_0.22s_ease]"
         >
           {/* 모달 헤더 */}
           <div className="px-6 pt-5 pb-4 border-b border-[#f0e4cc] flex items-center justify-between">
@@ -131,18 +126,9 @@ const BrewingLogFormModal: React.FC<BrewingLogFormModalProps> = ({
                     if (errors.content) setErrors((p) => ({ ...p, content: undefined }));
                   }}
                   rows={4}
-                  className="w-full px-[14px] py-[10px] rounded-[10px] bg-white text-[13px] text-[#3a2010] outline-none box-border resize-y leading-[1.65] transition-[border-color,box-shadow] duration-150 font-inherit"
-                  style={{
-                    border: `1px solid ${errors.content ? '#c0392b' : '#f0dfc8'}`,
-                  }}
-                  onFocus={(e) => {
-                    e.currentTarget.style.borderColor = '#C4956A';
-                    e.currentTarget.style.boxShadow = '0 0 0 3px rgba(196,149,106,0.15)';
-                  }}
-                  onBlur={(e) => {
-                    e.currentTarget.style.borderColor = errors.content ? '#c0392b' : '#f0dfc8';
-                    e.currentTarget.style.boxShadow = 'none';
-                  }}
+                  className={`w-full px-[14px] py-[10px] rounded-[10px] bg-white text-[13px] text-[#3a2010] outline-none box-border resize-y leading-[1.65] transition-[border-color,box-shadow] duration-150 font-inherit border focus:border-[#C4956A] focus:shadow-[0_0_0_3px_rgba(196,149,106,0.15)] ${
+                    errors.content ? 'border-[#c0392b]' : 'border-[#f0dfc8]'
+                  }`}
                 />
               </div>
             </FormField>

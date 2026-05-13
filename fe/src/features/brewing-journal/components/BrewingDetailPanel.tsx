@@ -133,7 +133,7 @@ const BrewingDetailPanel: React.FC<BrewingDetailPanelProps> = ({
     <div className="flex flex-col gap-4 h-full overflow-y-auto pr-[2px]">
 
       {/* ── 상단: 이름 + 상태 배지 ── */}
-      <div className="rounded-2xl py-5 px-[22px] border border-[#f0dfc8]" style={{ background: 'linear-gradient(135deg, #fff8f0 0%, #fef3e2 100%)', boxShadow: '0 2px 12px rgba(180,130,70,0.08)' }}>
+      <div className="rounded-2xl py-5 px-[22px] border border-[#f0dfc8] bg-[linear-gradient(135deg,#fff8f0_0%,#fef3e2_100%)] shadow-[0_2px_12px_rgba(180,130,70,0.08)]">
         <div className="flex items-center justify-between">
           <div className="flex-1">
             <div className="flex items-center gap-[10px]">
@@ -204,7 +204,7 @@ const BrewingDetailPanel: React.FC<BrewingDetailPanelProps> = ({
 
       {/* ── 완성 처리 배너 (미완성 상태일 때만 표시) ── */}
       {record.status !== 'completed' && onComplete && (
-        <div className="py-4 px-[18px] border border-[#a7f3d0] rounded-[14px]" style={{ background: 'linear-gradient(135deg, #f0fff4 0%, #e8f8ef 100%)' }}>
+        <div className="py-4 px-[18px] border border-[#a7f3d0] rounded-[14px] bg-[linear-gradient(135deg,#f0fff4_0%,#e8f8ef_100%)]">
           <div className="flex items-center justify-between gap-3">
             <div>
               <p className="m-0 text-[13px] font-bold text-[#065f46]">한 업이 완성되었나요?</p>
