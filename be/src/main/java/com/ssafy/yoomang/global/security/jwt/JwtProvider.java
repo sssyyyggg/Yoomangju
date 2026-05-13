@@ -43,7 +43,7 @@ public class JwtProvider {
                 .compact();
     }
 
-    // 추가: 토큰에서 userId 추출
+    // 토큰에서 userId 추출
     public Long getUserId(String token) {
         Claims claims = Jwts.parserBuilder()
                 .setSigningKey(key)
@@ -54,7 +54,7 @@ public class JwtProvider {
         return Long.parseLong(claims.getSubject());
     }
 
-    // 추가: 토큰 유효성 검증
+    // 토큰 유효성 검증
     public boolean validateToken(String token) {
         try {
             Jwts.parserBuilder().setSigningKey(key).build().parseClaimsJws(token);
@@ -67,7 +67,7 @@ public class JwtProvider {
         return false;
     }
 
-    // 🌟 추가: 토큰의 남은 유효시간 계산 (Redis TTL용)
+    // 토큰의 남은 유효시간 계산 (Redis TTL용)
     public Long getExpiration(String token) {
         Date expirationDate = Jwts.parserBuilder()
                 .setSigningKey(key)

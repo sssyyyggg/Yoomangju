@@ -31,7 +31,7 @@ public class RedisConfig {
         // LettuceClientConfiguration을 통해 RESP2 사용 강제
         LettuceClientConfiguration clientConfig = LettuceClientConfiguration.builder()
                 .clientOptions(ClientOptions.builder()
-                        .protocolVersion(ProtocolVersion.RESP2) // 이 부분이 핵심입니다!
+                        .protocolVersion(ProtocolVersion.RESP2)
                         .build())
                 .build();
 

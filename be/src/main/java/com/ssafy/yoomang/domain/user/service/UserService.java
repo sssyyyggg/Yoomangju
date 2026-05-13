@@ -26,7 +26,7 @@ public class UserService {
         return UserResponseDto.from(user);
     }
 
-    @Transactional // 🌟 닉네임 수정 기능 부활
+    @Transactional
     public UserResponseDto updateMyInfo(Long userId, UserUpdateRequestDto requestDto) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new RuntimeException("사용자를 찾을 수 없습니다."));
@@ -45,7 +45,6 @@ public class UserService {
 
         if (!user.getUserLevel().getId().equals(appropriateLevel.getId())) {
             user.levelUp(appropriateLevel);
-            log.info("🎉 User {} leveled up to {}!", userId, appropriateLevel.getLevelName());
         }
     }
 }

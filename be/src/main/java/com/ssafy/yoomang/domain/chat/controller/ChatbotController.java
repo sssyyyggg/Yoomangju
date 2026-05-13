@@ -33,7 +33,7 @@ public class ChatbotController {
         }
     }
 
-    // 2. 채팅방 목록 조회
+    // 채팅방 목록 조회
     @GetMapping
     @Operation(
             summary = "채팅방 목록 조회",
@@ -50,7 +50,7 @@ public class ChatbotController {
     }
 
 
-    // 3. 채팅 기록 조회 (무한 스크롤)
+    // 채팅 기록 조회 (무한 스크롤)
     @GetMapping("/{sessionId}/messages")
     @Operation(
             summary = "채팅 기록 조회 (무한 스크롤)",
@@ -70,8 +70,8 @@ public class ChatbotController {
     }
 
 
-    // 4. 질문 전송 (첫 질문 시 자동 생성)
-    @PostMapping("/ask") // {sessionId} 제거
+    // 질문 전송 (첫 질문 시 자동 생성)
+    @PostMapping("/ask")
     @Operation(
             summary = "AI 챗봇에게 질문 전송 (첫 질문 시 채팅방 자동 생성)",
             description = "사용자가 입력한 질문을 AI 서버(FastAPI)로 전송합니다.<br>" +

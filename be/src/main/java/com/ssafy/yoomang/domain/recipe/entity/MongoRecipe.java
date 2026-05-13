@@ -40,7 +40,7 @@ public class MongoRecipe {
     private String categoryGrain;
 
     // ==========================================
-    // 여기 아래부터 군집 필드
+    // 군집 필드
     // ==========================================
     @Field("similar_recipes")
     private List<SimilarRecipe> similarRecipes;
@@ -92,14 +92,12 @@ public class MongoRecipe {
     @NoArgsConstructor(access = AccessLevel.PROTECTED)
     public static class IngredientDetail {
         private String name;
-        private Double amount; // JSON의 15000, 9000 같은 숫자가 여기에 담깁니다.
+        private Double amount;
         private String unit;   // "g", "ml" 등
         private String form;   // "가루누룩" 등
     }
 
-    // ... 기존 코드들 ...
-
-    // 파이썬 스크립트로 추가한 시뮬레이션 메타데이터 3종 세트 추가
+    // 파이썬 스크립트(cluster)로 추가한 시뮬레이션 메타데이터 추가
     @Field("isSimulatable")
     private Boolean isSimulatable;
 
