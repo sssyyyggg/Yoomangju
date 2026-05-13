@@ -4,7 +4,10 @@ import com.ssafy.yoomang.domain.brewing.entity.BrewingLog;
 import com.ssafy.yoomang.domain.brewing.entity.BrewingStatus;
 import lombok.Builder;
 import lombok.Getter;
+
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
 
 @Getter
 @Builder
@@ -17,10 +20,17 @@ public class BrewingLogResponse {
     private LocalDate startDate;
     private LocalDate expectedEndDate;
     private BrewingStatus status;
-    private String memo;
+//    private String memo;
+    private List<BrewingMemoResponse> memos;
     private String mappingKey;
 
     public static BrewingLogResponse from(BrewingLog log) {
+
+        // 메모 리스트 변환 로직 추가
+        List<BrewingMemoResponse> memoResponses = log.getMemos() != null
+                ? log.getMemos().stream().map(BrewingMemoResponse::from).toList()
+                : new ArrayList<>();
+
         return BrewingLogResponse.builder()
                 .logId(log.getId())
                 .recipeId(log.getRecipe() != null ? log.getRecipe().getId() : null)
@@ -31,7 +41,7 @@ public class BrewingLogResponse {
                 .startDate(log.getStartDate())
                 .expectedEndDate(log.getExpectedEndDate())
                 .status(log.getStatus())
-                .memo(log.getMemo())
+                .memos(memoResponses) // 교체된 부분
                 .build();
     }
 }

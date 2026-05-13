@@ -10,6 +10,7 @@ import { calcElapsedDays, calcRemainDays, formatDate } from '../utils';
 // 레시피 군집(AI 추천) 연동을 위한 Import
 import { useRecipeCluster } from '../../recipes/hooks';
 import SimilarRecipeSection from '../../recipes/components/SimilarRecipeSection';
+import { useCreateMemo, useDeleteMemo, useUpdateMemo } from '../hooks';
 
 // ────────────────────────────────────────────────────────────────
 // 뱃지 색상 매핑
@@ -28,7 +29,6 @@ const getBadgeColor = (status: string): 'grey' | 'blue' | 'green' | 'red' => {
 // ────────────────────────────────────────────────────────────────
 interface BrewingDetailPanelProps {
   record: BrewingRecord | null;
-  onLogsChange?: (recordId: string, logs: BrewingLogEntry[]) => void;
   /** 양조 상세 정보 자체를 수정할 때 호출 */
   onEditRecord?: (record: BrewingRecord) => void;
   /** 양조 일지 삭제 시 호출 */
@@ -46,11 +46,15 @@ type ModalState =
 // BrewingDetailPanel — 오른쪽 상세 정보 패널 (메인)
 // ────────────────────────────────────────────────────────────────
 const BrewingDetailPanel: React.FC<BrewingDetailPanelProps> = ({
-  record, onLogsChange, onEditRecord, onDeleteRecord, onComplete,
+  record, onEditRecord, onDeleteRecord, onComplete,
 }) => {
   const [logs, setLogs] = useState<BrewingLogEntry[]>(record?.logs ?? []);
   const [modal, setModal] = useState<ModalState>({ open: false });
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
+  
+  const { mutate: createMemo } = useCreateMemo();
+  const { mutate: deleteMemo } = useDeleteMemo();
+  const { mutate: updateMemo } = useUpdateMemo();
 
   // AI 군집 추천 데이터 패치 (record 변경 시 hook 호출이 보장되도록 최상단 배치)
   const { data: clusterData, isLoading: isClusterLoading } = useRecipeCluster(record?.mappingKey);
@@ -60,7 +64,7 @@ const BrewingDetailPanel: React.FC<BrewingDetailPanelProps> = ({
     setLogs(record?.logs ?? []);
     setModal({ open: false });
     setDeleteConfirmId(null);
-  }, [record?.id]);
+  }, [record]);
 
   if (!record) return <EmptyDetailState />;
 
@@ -69,26 +73,60 @@ const BrewingDetailPanel: React.FC<BrewingDetailPanelProps> = ({
 
   // ── 로그 CRUD 핸들러 ──────────────────────────────────────────
   const handleAddLog = (data: Omit<BrewingLogEntry, 'id'>) => {
-    const updated = [...logs, { ...data, id: `log-${Date.now()}` }];
-    setLogs(updated);
-    onLogsChange?.(record.id, updated);
-    setModal({ open: false });
+    if (!record) return;
+    createMemo({
+      logId: Number(record.id),
+      data: {
+        title: data.title,
+        content: data.content,
+      }
+    }, {
+      onSuccess: () => {
+        setModal({ open: false });
+      }
+    });
   };
 
   const handleEditLog = (data: Omit<BrewingLogEntry, 'id'>) => {
-    if (modal.open && modal.mode === 'edit') {
-      const updated = logs.map((l) => l.id === modal.target.id ? { ...l, ...data } : l);
-      setLogs(updated);
-      onLogsChange?.(record.id, updated);
+    if (!record || !modal.open || modal.mode !== 'edit') return;
+    
+    const targetId = modal.target.id;
+    if (targetId.startsWith('init-')) {
+      alert('기본 시작 기록은 수정할 수 없습니다.');
+      setModal({ open: false });
+      return;
     }
-    setModal({ open: false });
+
+    updateMemo({
+      logId: Number(record.id),
+      memoId: Number(targetId),
+      data: {
+        title: data.title,
+        content: data.content,
+      }
+    }, {
+      onSuccess: () => {
+        setModal({ open: false });
+      }
+    });
   };
 
   const handleDeleteLog = (id: string) => {
-    const updated = logs.filter((l) => l.id !== id);
-    setLogs(updated);
-    onLogsChange?.(record.id, updated);
-    setDeleteConfirmId(null);
+    if (!record) return;
+    if (id.startsWith('init-')) {
+      alert('기본 시작 기록은 삭제할 수 없습니다.');
+      setDeleteConfirmId(null);
+      return;
+    }
+
+    deleteMemo({
+      logId: Number(record.id),
+      memoId: Number(id)
+    }, {
+      onSuccess: () => {
+        setDeleteConfirmId(null);
+      }
+    });
   };
 
   return (

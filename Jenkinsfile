@@ -1,4 +1,11 @@
+def ENABLE_NOTIFY = true
+
 def notify = { msg ->
+    if (!ENABLE_NOTIFY) {
+        echo "Notification skipped"
+        return
+    }
+
     withCredentials([string(credentialsId: 'mattermost-webhook', variable: 'MM_WEBHOOK')]) {
         sh """
         curl -X POST -H 'Content-Type: application/json' \
@@ -14,7 +21,6 @@ pipeline {
     environment {
         REGISTRY = 'jylee102'
         REGISTRY_CREDENTIALS = 'dockerhub-cred'
-        TAG = ''
     }
 
     stages {
@@ -36,6 +42,7 @@ pipeline {
                     ).trim()
 
                     env.TAG = "${env.BUILD_NUMBER}-${env.GIT_COMMIT_SHORT}"
+                    echo "Generated TAG=${env.TAG}"
                 }
             }
         }
@@ -43,7 +50,9 @@ pipeline {
         stage('Inject Env') {
             steps {
                 withCredentials([file(credentialsId: 'yoomang-env', variable: 'ENV_FILE')]) {
-                    sh 'cp $ENV_FILE .env'
+                    sh """
+                    cp $ENV_FILE .env
+                    """
                 }
             }
         }
@@ -54,24 +63,24 @@ pipeline {
                     try {
                         docker.withRegistry('', REGISTRY_CREDENTIALS) {
 
-                            def TAG = env.TAG
+                            echo "Build TAG=${env.TAG}"
 
                             def be = docker.build(
-                                "${REGISTRY}/yoomang-be:${TAG}",
-                                "./be"
+                                "${REGISTRY}/yoomang-be:${env.TAG}",
+                                "--pull ./be"
                             )
                             def fe = docker.build(
-                                "${REGISTRY}/yoomang-fe:${TAG}",
+                                "${REGISTRY}/yoomang-fe:${env.TAG}",
                                 "--no-cache --pull ./fe"
                             )
                             def ai = docker.build(
-                                "${REGISTRY}/yoomang-ai:${TAG}",
-                                "-f ./ai/Dockerfile ."
+                                "${REGISTRY}/yoomang-ai:${env.TAG}",
+                                "--no-cache --pull -f ./ai/Dockerfile ."
                             )
 
-                            be.push("${TAG}")
-                            fe.push("${TAG}")
-                            ai.push("${TAG}")
+                            be.push("${env.TAG}")
+                            fe.push("${env.TAG}")
+                            ai.push("${env.TAG}")
                         }
                     } catch (e) {
                         notify("❌ Build 실패\n```" + e.toString() + "```")
@@ -87,14 +96,17 @@ pipeline {
                     sshagent(['ec2-ssh-key']) {
                         sh """
                         scp -o StrictHostKeyChecking=no .env ubuntu@3.34.131.12:~/S14P31S102/.env
+                        scp -o StrictHostKeyChecking=no docker-compose.yaml \
+                        ubuntu@3.34.131.12:~/S14P31S102/docker-compose.yaml
 
-                        ssh -o StrictHostKeyChecking=no ubuntu@3.34.131.12 '
+                        ssh -o StrictHostKeyChecking=no ubuntu@3.34.131.12 "
                             cd ~/S14P31S102 &&
+
                             TAG=${env.TAG} docker compose -f docker-compose.yaml --profile prod pull &&
                             TAG=${env.TAG} docker compose -f docker-compose.yaml --profile prod up -d --force-recreate --remove-orphans &&
 
                             docker image prune -f
-                        '
+                        "
                         """
                     }
                 }
@@ -156,35 +168,41 @@ pipeline {
         }
 
         always {
-            withCredentials([string(credentialsId: 'mattermost-webhook', variable: 'MM_WEBHOOK')]) {
-                script {
-                    def status = currentBuild.currentResult
-                    def isSuccess = (status == 'SUCCESS')
+            script {
+                if (ENABLE_NOTIFY) {
 
-                    def icon = isSuccess ? '✅' : '❌'
-                    def emoji = isSuccess ? ':jenkins_muscle:' : ':angry_jenkins_face:'
-                    def statusText = isSuccess ? '성공' : '실패'
+                    withCredentials([string(credentialsId: 'mattermost-webhook', variable: 'MM_WEBHOOK')]) {
+                        def status = currentBuild.currentResult
+                        def isSuccess = (status == 'SUCCESS')
 
-                    def branch = env.GIT_BRANCH_NAME ?: "unknown"
-                    def commit = env.GIT_COMMIT_SHORT ?: "unknown"
-                    def buildUrl = env.BUILD_URL
-                    def buildNumber = env.BUILD_NUMBER
+                        def icon = isSuccess ? '✅' : '❌'
+                        def emoji = isSuccess ? ':jenkins_muscle:' : ':angry_jenkins_face:'
+                        def statusText = isSuccess ? '성공' : '실패'
 
-                    def repoUrl = (env.GIT_REPO ?: "").replace(".git", "")
+                        def branch = env.GIT_BRANCH_NAME ?: "unknown"
+                        def commit = env.GIT_COMMIT_SHORT ?: "unknown"
+                        def buildUrl = env.BUILD_URL
+                        def buildNumber = env.BUILD_NUMBER
 
-                    def message = """
-                    ${icon} **[Yoomangju CI/CD] 배포 ${statusText}**
+                        def repoUrl = (env.GIT_REPO ?: "").replace(".git", "")
 
-                    ${emoji} 배포 결과: **${statusText}**
-                    📦 서비스: yoomangju (BE / FE / AI)
+                        def message = """
+                        ${icon} **[Yoomangju CI/CD] 배포 ${statusText}**
 
-                    🌿 브랜치: `${branch}`
-                    🔖 커밋: `${commit}`
+                        ${emoji} 배포 결과: **${statusText}**
+                        📦 서비스: yoomangju (BE / FE / AI)
 
-                    빌드 번호: [#${buildNumber}](${buildUrl})
-                    """.stripIndent()
+                        🌿 브랜치: `${branch}`
+                        🔖 커밋: `${commit}`
 
-                    notify(message)
+                        빌드 번호: [#${buildNumber}](${buildUrl})
+                        """.stripIndent()
+
+                        notify(message)
+                    }
+
+                } else {
+                    echo "Notifications disabled"
                 }
             }
         }

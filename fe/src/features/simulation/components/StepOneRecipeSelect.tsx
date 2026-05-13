@@ -1,7 +1,7 @@
 import { CheckCircle2, ChevronRight, Search } from "lucide-react";
-import type { SimulationRecipeSummary } from "@/features/simulation/types";
 import { BROWN_CTA_CLASS } from "@/features/simulation/constants";
 import { getLiteratureTitleText, isMeaningfulText } from "@/features/simulation/hooks";
+import type { SimulationRecipeSummary } from "@/features/simulation/types";
 import EmptyPanel from "./EmptyPanel";
 import StepTitle from "./StepTitle";
 
@@ -30,7 +30,7 @@ const StepOneRecipeSelect = ({
   onRecipeSelect,
   onNext,
 }: StepOneRecipeSelectProps) => (
-  <div className="mx-auto flex h-[calc(100vh-232px)] min-h-135 max-w-5xl flex-col md:h-[calc(100vh-238px)]">
+  <div className="mx-auto flex max-w-5xl flex-col">
     <div className="shrink-0">
       <StepTitle stepLabel="1. 레시피 선택" description="시뮬레이션할 레시피를 선택해주세요." />
 
@@ -47,7 +47,7 @@ const StepOneRecipeSelect = ({
               }
             }}
             placeholder="레시피 이름이나 재료를 검색해보세요"
-            className="h-12 w-full bg-transparent text-sm rounded-lg font-semibold text-[#2f2418] outline-none placeholder:text-[#aa9270]"
+            className="h-12 w-full rounded-lg bg-transparent text-sm font-semibold text-[#2f2418] outline-none placeholder:text-[#aa9270]"
           />
         </div>
         <button type="button" onClick={onSearchSubmit} className={`${BROWN_CTA_CLASS} h-12 px-6`}>
@@ -78,27 +78,12 @@ const StepOneRecipeSelect = ({
               type="button"
               onClick={() => onRecipeSelect(recipe)}
               className={[
-                "relative overflow-hidden rounded-2xl border p-4 text-left transition  bg-[#fffaf0]/60",
-                "min-h-38",
+                "relative min-h-38 overflow-hidden rounded-2xl border bg-[#fffaf0]/60 p-4 text-left transition",
                 isSelected
                   ? "border-[#d9a034] shadow-[0_12px_26px_rgba(191,133,32,0.18)]"
                   : "border-[#dcc49e] hover:border-[#c8932f]",
               ].join(" ")}
             >
-              {/* <img
-                src={simulationBackgroundImage1}
-                alt=""
-                aria-hidden="true"
-                className="absolute inset-0 h-full w-full object-cover"
-              />
-
-              <div
-                className={[
-                  "absolute inset-0",
-                  // isSelected ? "bg-[#fff2cc]/35" : "bg-[#fffdf5]/80",
-                ].join(" ")}
-              /> */}
-
               <div className="relative z-10">
                 <div className="flex items-start justify-between gap-3">
                   <p className="font-gowun text-xl font-bold leading-tight text-[#2f2418]">
@@ -136,10 +121,12 @@ const StepOneRecipeSelect = ({
         type="button"
         disabled={!selectedRecipe}
         onClick={onNext}
-        className={`${BROWN_CTA_CLASS} h-12 min-w-56 disabled:cursor-not-allowed disabled:bg-[#b9a88c]`}
+        className="relative h-12 min-w-56 rounded-2xl bg-[#6b4320] px-7 text-sm font-bold text-white shadow-[0_10px_20px_rgba(94,65,35,0.2)] transition hover:bg-[#4f321a] disabled:cursor-not-allowed disabled:bg-[#b9a88c]"
       >
-        다음 단계로
-        <ChevronRight className="size-4" />
+        <span className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 whitespace-nowrap">
+          다음 단계로
+        </span>
+        <ChevronRight className="absolute right-7 top-1/2 size-4 -translate-y-1/2" />
       </button>
     </div>
   </div>
