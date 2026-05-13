@@ -120,7 +120,17 @@ public class BrewingLogService {
         // 🌟 변경된 이름까지 포함하여 update
         brewingLog.update(request.getTitle(), request.getExpectedEndDate(), newStatus, literatureName); // memo 부분 삭제
 
-        // ... 경험치 로직 유지
+        // 3. 경험치 지급 판단 로직
+        // 상태가 '완료'가 아니었다가 '완료'로 변경된 경우에만 실행
+        if (oldStatus != BrewingStatus.COMPLETED && brewingLog.getStatus() == BrewingStatus.COMPLETED) {
+            // 엔티티 내의 isExpGranted 플래그를 확인하여 중복 지급 방지
+            if (brewingLog.completeBrewing()) {
+                // 🌟 UserService의 메서드 호출
+                userService.gainBrewingExp(userId);
+                log.info("📢 사용자 {}의 양조 완료 경험치 획득 처리 완료", userId);
+            }
+        }
+
         return BrewingLogResponse.from(brewingLog);
     }
 

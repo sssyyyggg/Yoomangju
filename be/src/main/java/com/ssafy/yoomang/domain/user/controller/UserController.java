@@ -1,14 +1,13 @@
 package com.ssafy.yoomang.domain.user.controller;
 
-import com.ssafy.yoomang.domain.user.dto.UserResponseDto;
 import com.ssafy.yoomang.domain.user.dto.request.UserUpdateRequestDto;
+import com.ssafy.yoomang.domain.user.dto.response.UserResponseDto;
 import com.ssafy.yoomang.domain.user.service.UserService;
 import com.ssafy.yoomang.global.util.ApiResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
