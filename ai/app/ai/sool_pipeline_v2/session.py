@@ -33,6 +33,10 @@ class SoolChatSessionV2:
         last_results: list[dict] | None = None,
         current_filters: dict | None = None,
         summary: str | None = None,
+        current_focus: dict | None = None,
+        result_set: dict | None = None,
+        compare_context: dict | None = None,
+        turn_index: int = 0,
     ):
         self.session_id = session_id
         self.history = history or []
@@ -47,6 +51,11 @@ class SoolChatSessionV2:
         self.last_results = last_results or []
         self.current_filters = current_filters or self._default_filters()
         self.summary = summary
+        self.current_focus = current_focus or {}
+        self.result_set = result_set or {}
+        self.compare_context = compare_context or {}
+        self.turn_index = turn_index
+        self._sync_legacy_fields()
 
     def bind_session_id(self, session_id: str):
         if self.session_id and self.session_id != session_id:
@@ -59,6 +68,7 @@ class SoolChatSessionV2:
         self.history.append({"q": user_q, "a": ai_a})
         if len(self.history) > 3:
             self.history.pop(0)
+        self.turn_index += 1
 
     def update_current(
         self,
@@ -69,6 +79,8 @@ class SoolChatSessionV2:
         query: str | None,
         domain: str | None = None,
     ):
+        self.clear_result_set()
+        self.compare_context = {}
         if recipe_id:
             self.current_recipe_id = recipe_id
         if title:
@@ -81,6 +93,13 @@ class SoolChatSessionV2:
             self.current_domain = domain
         if query:
             self.last_query = query
+        self.current_focus = {
+            "recipe_id": self.current_recipe_id,
+            "title": self.current_title,
+            "source": self.current_source,
+            "domain": self.current_domain,
+            "resolved_at_turn": self.turn_index,
+        }
 
     def update_last_results(
         self,
@@ -89,6 +108,8 @@ class SoolChatSessionV2:
         query: str | None,
         domain: str | None = None,
     ):
+        self.clear_current_focus()
+        self.compare_context = {}
         self.last_results = results
         if intent:
             self.current_intent = intent
@@ -96,6 +117,14 @@ class SoolChatSessionV2:
             self.current_domain = domain
         if query:
             self.last_query = query
+        self.result_set = {
+            "recipe_ids": [item.get("recipe_id") for item in results if item.get("recipe_id")],
+            "titles": [item.get("title") for item in results if item.get("title")],
+            "domain": self.current_domain,
+            "query_type": intent,
+            "created_at_turn": self.turn_index,
+            "refinement_count": (self.result_set or {}).get("refinement_count", 0) + 1,
+        }
 
     def update_filters(self, filters: dict):
         merged = self.current_filters or self._default_filters()
@@ -110,13 +139,12 @@ class SoolChatSessionV2:
         self.current_filters = merged
 
     def clear_current(self):
-        self.current_recipe_id = None
-        self.current_title = None
-        self.current_source = None
+        self.clear_current_focus()
         self.current_intent = None
         self.current_domain = None
         self.last_query = None
-        self.last_results = []
+        self.clear_result_set()
+        self.compare_context = {}
         self.current_filters = self._default_filters()
         self.summary = None
 
@@ -145,6 +173,10 @@ class SoolChatSessionV2:
             "current_domain": self.current_domain,
             "last_query": self.last_query,
             "last_results": self.last_results,
+            "current_focus": self.current_focus,
+            "result_set": self.result_set,
+            "compare_context": self.compare_context,
+            "turn_index": self.turn_index,
             "current_filters": self.current_filters,
             "summary": self.summary,
         }
@@ -166,9 +198,67 @@ class SoolChatSessionV2:
             current_domain=data.get("current_domain"),
             last_query=data.get("last_query"),
             last_results=data.get("last_results") or [],
+            current_focus=data.get("current_focus") or {},
+            result_set=data.get("result_set") or {},
+            compare_context=data.get("compare_context") or {},
+            turn_index=int(data.get("turn_index") or 0),
             current_filters=data.get("current_filters") or cls._default_filters(),
             summary=data.get("summary"),
         )
+
+    def clear_current_focus(self):
+        self.current_recipe_id = None
+        self.current_title = None
+        self.current_source = None
+        self.current_focus = {}
+
+    def clear_result_set(self):
+        self.last_results = []
+        self.result_set = {}
+
+    def current_focus_recipe_id(self) -> str | None:
+        return self.current_focus.get("recipe_id") or self.current_recipe_id
+
+    def has_active_result_set(self) -> bool:
+        return bool((self.result_set or {}).get("recipe_ids"))
+
+    def invalidate_non_recipe_context(self):
+        self.clear_current_focus()
+        self.clear_result_set()
+        self.compare_context = {}
+
+    def _sync_legacy_fields(self):
+        if self.current_focus:
+            self.current_recipe_id = self.current_focus.get("recipe_id") or self.current_recipe_id
+            self.current_title = self.current_focus.get("title") or self.current_title
+            self.current_source = self.current_focus.get("source") or self.current_source
+            self.current_domain = self.current_focus.get("domain") or self.current_domain
+        elif self.current_recipe_id or self.current_title or self.current_source:
+            self.current_focus = {
+                "recipe_id": self.current_recipe_id,
+                "title": self.current_title,
+                "source": self.current_source,
+                "domain": self.current_domain,
+                "resolved_at_turn": self.turn_index,
+            }
+
+        if self.result_set and not self.last_results:
+            recipe_ids = self.result_set.get("recipe_ids") or []
+            titles = self.result_set.get("titles") or []
+            domain = self.result_set.get("domain")
+            self.last_results = [
+                {"recipe_id": recipe_id, "title": titles[idx] if idx < len(titles) else None, "domain": domain}
+                for idx, recipe_id in enumerate(recipe_ids)
+            ]
+        elif self.last_results and not self.result_set:
+            self.result_set = {
+                "recipe_ids": [item.get("recipe_id") for item in self.last_results if item.get("recipe_id")],
+                "titles": [item.get("title") for item in self.last_results if item.get("title")],
+                "domain": self.current_domain,
+                "query_type": self.current_intent,
+                "created_at_turn": self.turn_index,
+                "refinement_count": 0,
+            }
 
     @staticmethod
     def _default_filters() -> dict:

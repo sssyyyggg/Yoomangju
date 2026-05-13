@@ -27,18 +27,28 @@ from app.core.database import db_client
 from app.core.errors import AIServiceError, ErrorCode
 
 
+_INGREDIENT_DICTIONARY_CACHE: dict[str, dict[str, str]] = {}
+
+
 @dataclass(frozen=True)
 class PipelineData:
     recipes: list[dict[str, Any]]
     sources: list[str] = field(default_factory=list)
     ingredients: list[str] = field(default_factory=list)
     mapping_data: dict[str, Any] = field(default_factory=dict)
+    ingredient_alias_map: dict[str, str] = field(default_factory=dict)
 
 
 def recipe_collection_name(domain: str) -> str:
     if domain == SoolDomain.MODERN:
         return "modern_recipe"
     return "recipe"
+
+
+def ingredient_dictionary_collection_name(domain: str) -> str:
+    if domain == SoolDomain.MODERN:
+        return "modern_ingredients_dict"
+    return "ingredients_dict"
 
 
 async def load_pipeline_data(domain: str = SoolDomain.TRADITIONAL) -> PipelineData:
@@ -59,6 +69,7 @@ async def load_pipeline_data(domain: str = SoolDomain.TRADITIONAL) -> PipelineDa
         sources=_derive_sources_from_recipes(recipes),
         ingredients=_derive_ingredients_from_recipes(recipes),
         mapping_data=load_mapping_data(),
+        ingredient_alias_map=await load_ingredient_alias_map(domain),
     )
 
 
@@ -70,6 +81,37 @@ def load_mapping_data() -> dict[str, Any]:
         return json.loads(mapping_path.read_text(encoding="utf-8"))
     except (json.JSONDecodeError, OSError):
         return {}
+
+
+async def load_ingredient_alias_map(domain: str, force_refresh: bool = False) -> dict[str, str]:
+    if not force_refresh and domain in _INGREDIENT_DICTIONARY_CACHE:
+        return dict(_INGREDIENT_DICTIONARY_CACHE[domain])
+    if db_client.db is None:
+        raise AIServiceError(ErrorCode.MONGO_UNAVAILABLE)
+
+    collection_name = ingredient_dictionary_collection_name(domain)
+    cursor = db_client.db[collection_name].find({}, {"_id": 0})
+    alias_map: dict[str, str] = {}
+    async for doc in cursor:
+        canonical = str(doc.get("name") or "").strip()
+        if not canonical:
+            continue
+        alias_map[canonical] = canonical
+        for raw_alias in doc.get("aliases") or []:
+            alias = str(raw_alias or "").strip()
+            if alias:
+                alias_map[alias] = canonical
+    _INGREDIENT_DICTIONARY_CACHE[domain] = alias_map
+    return dict(alias_map)
+
+
+async def refresh_ingredient_alias_cache(domain: str | None = None) -> list[str]:
+    targets = [domain] if domain in [SoolDomain.TRADITIONAL, SoolDomain.MODERN] else [SoolDomain.TRADITIONAL, SoolDomain.MODERN]
+    refreshed: list[str] = []
+    for target in targets:
+        await load_ingredient_alias_map(target, force_refresh=True)
+        refreshed.append(target)
+    return refreshed
 
 
 async def _load_collection_documents(collection_name: str) -> list[dict[str, Any]]:

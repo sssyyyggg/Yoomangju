@@ -42,6 +42,7 @@ class DomainKnowledge:
     recipe_titles: list[str]
     sources: list[str]
     ingredients: list[str]
+    ingredient_aliases: dict[str, str]
     valid_feature_keywords: set[str]
     ids_by_title: dict[str, set[str]]
     ids_by_source: dict[str, set[str]]
@@ -298,12 +299,11 @@ class AnalysisService:
         scoped = SoolChatSessionV2.from_dict(session.to_dict())
         if scoped.current_domain != domain:
             scoped.pending_results = []
-            scoped.current_recipe_id = None
-            scoped.current_title = None
-            scoped.current_source = None
+            scoped.clear_current_focus()
             scoped.current_intent = None
             scoped.last_query = None
-            scoped.last_results = []
+            scoped.clear_result_set()
+            scoped.compare_context = {}
             scoped.current_filters = scoped._default_filters()
             scoped.summary = None
             return scoped
@@ -311,6 +311,8 @@ class AnalysisService:
         scoped.last_results = [
             item for item in scoped.last_results if item.get("domain") in [None, domain]
         ]
+        if scoped.result_set and scoped.result_set.get("domain") not in [None, domain]:
+            scoped.clear_result_set()
         return scoped
 
     def resolve_scope(self, question: str, session: SoolChatSessionV2, domain: str) -> ScopeResolution:
@@ -367,9 +369,9 @@ class AnalysisService:
                 is_contextual=True,
                 route_question=q,
                 search_question=self._with_current_recipe_context(q, session),
-                target_recipe_id=session.current_recipe_id,
-                target_title=session.current_title,
-                target_source=session.current_source,
+                target_recipe_id=session.current_focus_recipe_id(),
+                target_title=session.current_focus.get("title") or session.current_title,
+                target_source=session.current_focus.get("source") or session.current_source,
                 explicit_titles=explicit_titles,
                 explicit_sources=explicit_sources,
             )
@@ -419,6 +421,7 @@ class AnalysisService:
             recipe_titles=recipe_titles,
             sources=pipeline_data.sources,
             ingredients=sorted(set(pipeline_data.ingredients), key=len, reverse=True),
+            ingredient_aliases=dict(pipeline_data.ingredient_alias_map or {}),
             valid_feature_keywords=self._build_valid_feature_keywords(pipeline_data.mapping_data),
             ids_by_title=ids_by_title,
             ids_by_source=ids_by_source,
@@ -458,15 +461,16 @@ class AnalysisService:
         include_ingredients: list[str] = []
         exclude_ingredients: list[str] = []
 
-        for ingredient in knowledge.ingredients:
-            if not ingredient:
+        alias_items = sorted((knowledge.ingredient_aliases or {}).items(), key=lambda item: len(item[0]), reverse=True)
+        for alias, canonical in alias_items:
+            if not alias or not canonical:
                 continue
-            if ingredient not in question:
+            if alias not in question:
                 continue
-            if self._is_negative_ingredient(question, ingredient):
-                exclude_ingredients.append(ingredient)
+            if self._is_negative_ingredient(question, alias):
+                exclude_ingredients.append(canonical)
             else:
-                include_ingredients.append(ingredient)
+                include_ingredients.append(canonical)
 
         attribute_keys = [
             key
@@ -633,7 +637,7 @@ class AnalysisService:
         session: SoolChatSessionV2,
         domain: str,
     ) -> bool:
-        if not session.current_recipe_id:
+        if not session.current_focus_recipe_id():
             return False
         if self._has_known_title(question):
             return False
@@ -733,18 +737,12 @@ class AnalysisService:
         entities: EntityMatch,
         constraints: QueryConstraints,
     ) -> str | None:
-        if self._is_compare_question(question, scope, entities):
-            return QueryType.COMPARE
         if self._has_ratio_intent(question):
             return QueryType.RATIO_CALCULATION if self._has_amount_expression(question) and self._has_recipe_anchor(scope, entities) else QueryType.PROCEDURE_DETAIL
         if self._is_followup_refinement(question):
             if self._is_ingredient_search(question, constraints):
                 return QueryType.INGREDIENT_SEARCH
             return QueryType.RECOMMEND
-        if self._has_attribute_marker(question):
-            return QueryType.ATTRIBUTE_DETAIL
-        if self._has_procedure_marker(question):
-            return QueryType.PROCEDURE_DETAIL
         if self._is_ingredient_search(question, constraints):
             return QueryType.INGREDIENT_SEARCH
         if self._is_recommend_question(question, followup_only=True) and not self._looks_like_attribute_lookup(question):
@@ -853,7 +851,11 @@ class AnalysisService:
 
     @staticmethod
     def _with_current_recipe_context(question: str, session: SoolChatSessionV2) -> str:
-        parts = [session.current_source, session.current_title, question]
+        parts = [
+            session.current_focus.get("source") or session.current_source,
+            session.current_focus.get("title") or session.current_title,
+            question,
+        ]
         return " ".join(part for part in parts if part)
 
     @staticmethod

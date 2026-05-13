@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field
 from app.ai.sool_pipeline.engine import reset_rag_engine_cache
 from app.ai.sool_pipeline.index_manager import build_domain_indices
 from app.ai.sool_pipeline.types import SoolDomain
+from app.ai.sool_pipeline_v2.engine import refresh_engine_dictionaries_v2, reset_rag_engine_cache_v2
 from app.core.config import settings
 
 
@@ -29,6 +30,18 @@ class RebuildIndicesRequest(BaseModel):
 class RebuildIndicesResponse(BaseModel):
     status: str = Field(description="요청 처리 결과입니다. 성공 시 `ok`를 반환합니다.")
     domains: list[str] = Field(description="이번 요청에서 실제로 재생성한 도메인 목록입니다.")
+
+
+class RefreshDictionariesRequest(BaseModel):
+    domain: Literal["traditional", "modern", "all"] = Field(
+        default="all",
+        description="새로고침할 재료 사전 범위입니다.",
+    )
+
+
+class RefreshDictionariesResponse(BaseModel):
+    status: str = Field(description="요청 처리 결과입니다. 성공 시 `ok`를 반환합니다.")
+    domains: list[str] = Field(description="이번 요청에서 새로고침한 도메인 목록입니다.")
 
 
 def _validate_admin_key(x_admin_key: str | None):
@@ -78,4 +91,28 @@ def rebuild_indices(
     return {
         "status": "ok",
         "domains": targets,
+    }
+
+
+@router.post(
+    "/dictionaries/refresh",
+    response_model=RefreshDictionariesResponse,
+    summary="도메인별 재료 사전 메모리 캐시 새로고침",
+    description=(
+        "MongoDB의 `ingredients_dict`, `modern_ingredients_dict` 컬렉션에서 "
+        "재료 별칭 사전을 다시 읽고 v2 엔진 캐시를 초기화합니다."
+    ),
+)
+async def refresh_dictionaries(
+    request: RefreshDictionariesRequest,
+    x_admin_key: str | None = Header(default=None),
+):
+    _validate_admin_key(x_admin_key)
+
+    domain = None if request.domain == "all" else request.domain
+    refreshed = await refresh_engine_dictionaries_v2(domain)
+    reset_rag_engine_cache_v2(domain)
+    return {
+        "status": "ok",
+        "domains": refreshed,
     }

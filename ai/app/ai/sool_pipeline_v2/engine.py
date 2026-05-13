@@ -22,7 +22,12 @@ from dataclasses import replace
 
 from app.ai.sool_pipeline_v2.analysis import AnalysisService
 from app.ai.sool_pipeline_v2.answering import AnsweringService, verify_question_v2
-from app.ai.sool_pipeline_v2.data import PipelineData, load_pipeline_data, recipe_collection_name
+from app.ai.sool_pipeline_v2.data import (
+    PipelineData,
+    load_pipeline_data,
+    recipe_collection_name,
+    refresh_ingredient_alias_cache,
+)
 from app.ai.sool_pipeline_v2.indexing import ensure_indices
 from app.ai.sool_pipeline_v2.lookup import DirectLookupServiceV2
 from app.ai.sool_pipeline_v2.models import (
@@ -288,6 +293,7 @@ class SoolMasterEngineV2:
                 found_sources=list(analysis.entities.sources),
             )
             session.current_domain = analysis.domain
+            session.invalidate_non_recipe_context()
             session.update(question, answer_text)
             timings["answer_ms"] = 0.0
             timings["total_ms"] = self._elapsed_ms(total_start)
@@ -361,6 +367,47 @@ class SoolMasterEngineV2:
 
         docs: list = []
         refined_query = analysis.search_query or question
+        clarification_message = self._clarify_compare_targets(session, analysis, scope)
+        if clarification_message:
+            route = RouteResult(
+                intent=legacy_intent_from_query_type(analysis.query_type),
+                confidence=analysis.confidence,
+                target_title=scope.target_title or (analysis.entities.titles[0] if analysis.entities.titles else None),
+                target_source=scope.target_source or (analysis.entities.sources[0] if analysis.entities.sources else None),
+                found_titles=list(analysis.entities.titles),
+                found_sources=list(analysis.entities.sources),
+            )
+            session.current_domain = analysis.domain
+            session.update(question, clarification_message)
+            timings["answer_ms"] = 0.0
+            timings["total_ms"] = self._elapsed_ms(total_start)
+            return PipelineResult(
+                question=question,
+                answer=clarification_message,
+                route=route,
+                llm_generated=False,
+                answer_type="clarification",
+                timings=timings,
+                retrieval={
+                    "refined_query": refined_query,
+                    "is_followup": scope.is_contextual,
+                    "domain": analysis.domain,
+                    "collection": recipe_collection_name(analysis.domain),
+                    "rag_used": False,
+                    "selected_index": None,
+                    "context_type": scope.scope_type,
+                    "followup_reason": "COMPARE_TARGET_AMBIGUOUS",
+                    "route_question": scope.route_question or question,
+                    "search_question": analysis.search_query or question,
+                    "reference_recipe_ids": self._reference_recipe_ids(scope, []),
+                    "target_recipe_id": scope.target_recipe_id,
+                    "docs": [],
+                    "query_type": analysis.query_type,
+                    "verifier_called": verifier_called,
+                    "verified_query_type": verified_query_type,
+                },
+                debug={"verifier_called": verifier_called, "verified_query_type": verified_query_type},
+            )
         t0 = time.perf_counter()
         retrieval_service = self._get_retrieval_service(analysis.domain)
         plan = build_retrieval_plan(analysis)
@@ -422,6 +469,22 @@ class SoolMasterEngineV2:
         update_current_from_scope(session, scope, analysis.query_type, refined_query, domain=analysis.domain)
         update_current_from_docs(session, docs, analysis.query_type, refined_query, domain=analysis.domain)
         update_last_results_from_docs(session, docs, analysis.query_type, refined_query, domain=analysis.domain)
+        if analysis.query_type == QueryType.COMPARE and len(docs) >= 2:
+            left = getattr(docs[0], "metadata", {})
+            right = getattr(docs[1], "metadata", {})
+            session.compare_context = {
+                "left": {
+                    "recipe_id": left.get("recipe_id"),
+                    "title": left.get("title"),
+                    "source": left.get("source"),
+                },
+                "right": {
+                    "recipe_id": right.get("recipe_id"),
+                    "title": right.get("title"),
+                    "source": right.get("source"),
+                },
+                "created_at_turn": session.turn_index,
+            }
         session.current_domain = analysis.domain
         session.update(question, final_answer)
 
@@ -530,14 +593,30 @@ class SoolMasterEngineV2:
     def _verification_context(session, scope) -> dict:
         return {
             "current_domain": session.current_domain,
-            "current_title": session.current_title,
-            "current_source": session.current_source,
-            "current_recipe_id": session.current_recipe_id,
+            "current_title": session.current_focus.get("title") or session.current_title,
+            "current_source": session.current_focus.get("source") or session.current_source,
+            "current_recipe_id": session.current_focus_recipe_id(),
             "scope_type": scope.scope_type,
             "last_results_titles": [item.get("title") for item in session.last_results[:5] if item.get("title")],
             "last_results_sources": [item.get("source") for item in session.last_results[:5] if item.get("source")],
             "summary": session.summary,
         }
+
+    @staticmethod
+    def _clarify_compare_targets(session: SoolChatSessionV2, analysis, scope) -> str | None:
+        if analysis.query_type != QueryType.COMPARE:
+            return None
+        if len(analysis.entities.recipe_ids) >= 2:
+            if len(analysis.entities.titles) == 1 and len(analysis.entities.recipe_ids) > 1 and not analysis.entities.sources:
+                title = analysis.entities.titles[0]
+                return f"'{title}' 레시피가 여러 문헌에 있습니다. 어떤 문헌 기준으로 비교할까요?"
+            return None
+        if scope.scope_type == ScopeType.LAST_RESULTS and session.has_active_result_set() and not session.current_focus_recipe_id():
+            titles = [item.get("title") for item in session.last_results[:3] if item.get("title")]
+            if titles:
+                return f"이전 검색 결과에 여러 술이 있습니다. 어떤 술과 비교할지 먼저 골라주세요. 예: {', '.join(titles)}"
+            return "이전 검색 결과에 여러 술이 있습니다. 어떤 술과 비교할지 먼저 골라주세요."
+        return None
 
     @staticmethod
     def _apply_verification(analysis, verification):
@@ -586,3 +665,14 @@ def reset_rag_engine_cache_v2(domain: str | None = None) -> None:
         _engine_v2.resources_by_domain[SoolDomain.TRADITIONAL].retrieval = None
     if domain in (None, SoolDomain.MODERN):
         _engine_v2.resources_by_domain[SoolDomain.MODERN].retrieval = None
+
+
+def reset_engine_v2() -> None:
+    global _engine_v2
+    _engine_v2 = None
+
+
+async def refresh_engine_dictionaries_v2(domain: str | None = None) -> list[str]:
+    refreshed = await refresh_ingredient_alias_cache(domain)
+    reset_engine_v2()
+    return refreshed
