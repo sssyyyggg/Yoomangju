@@ -95,6 +95,7 @@ class SoolMasterEngineV2:
                 recipes=resources.raw_data,
                 ingredients=resources.pipeline_data.ingredients,
                 mapping_data=resources.pipeline_data.mapping_data,
+                ingredient_category_map=resources.pipeline_data.ingredient_category_map,
                 faiss_index_dir=settings.modern_faiss_index_dir,
                 faiss_index_name=settings.modern_faiss_index_name,
                 bm25_pkl_path=settings.modern_bm25_pkl_path,
@@ -104,6 +105,7 @@ class SoolMasterEngineV2:
             recipes=resources.raw_data,
             ingredients=resources.pipeline_data.ingredients,
             mapping_data=resources.pipeline_data.mapping_data,
+            ingredient_category_map=resources.pipeline_data.ingredient_category_map,
             domain=SoolDomain.TRADITIONAL,
         )
 
@@ -606,16 +608,23 @@ class SoolMasterEngineV2:
     def _clarify_compare_targets(session: SoolChatSessionV2, analysis, scope) -> str | None:
         if analysis.query_type != QueryType.COMPARE:
             return None
-        if len(analysis.entities.recipe_ids) >= 2:
-            if len(analysis.entities.titles) == 1 and len(analysis.entities.recipe_ids) > 1 and not analysis.entities.sources:
-                title = analysis.entities.titles[0]
+        explicit_title_count = len(scope.explicit_titles)
+        focus_count = 1 if session.current_focus_recipe_id() else 0
+        if explicit_title_count == 1 and not scope.explicit_sources:
+            expected_count = focus_count + 1
+            if len(analysis.entities.recipe_ids) > expected_count:
+                title = scope.explicit_titles[0]
                 return f"'{title}' 레시피가 여러 문헌에 있습니다. 어떤 문헌 기준으로 비교할까요?"
-            return None
         if scope.scope_type == ScopeType.LAST_RESULTS and session.has_active_result_set() and not session.current_focus_recipe_id():
             titles = [item.get("title") for item in session.last_results[:3] if item.get("title")]
             if titles:
                 return f"이전 검색 결과에 여러 술이 있습니다. 어떤 술과 비교할지 먼저 골라주세요. 예: {', '.join(titles)}"
             return "이전 검색 결과에 여러 술이 있습니다. 어떤 술과 비교할지 먼저 골라주세요."
+        if len(analysis.entities.recipe_ids) >= 2:
+            if len(analysis.entities.titles) == 1 and len(analysis.entities.recipe_ids) > 1 and not analysis.entities.sources:
+                title = analysis.entities.titles[0]
+                return f"'{title}' 레시피가 여러 문헌에 있습니다. 어떤 문헌 기준으로 비교할까요?"
+            return None
         return None
 
     @staticmethod

@@ -85,14 +85,20 @@ class ResponseFormatterV2:
     @staticmethod
     def out_of_domain(domain: str = SoolDomain.TRADITIONAL) -> str:
         if domain == SoolDomain.MODERN:
-            return "현대주 제품 정보와 관련된 질문에 답변할 수 있습니다."
-        return "전통주와 현대주 정보와 관련된 질문에 답변할 수 있습니다."
+            return "현대주 제품 정보와 관련된 질문에 답변할 수 있습니다. 예: 현대주 추천, 도수, 성분, 양조장, 페어링 질문을 해주세요."
+        return "전통주와 현대주 정보와 관련된 질문에 답변할 수 있습니다. 예: 전통주 추천, 현대주 제품 정보, 재료, 제조법, 비교 질문을 해주세요."
 
     @staticmethod
     def unknown(domain: str = SoolDomain.TRADITIONAL) -> str:
         if domain == SoolDomain.MODERN:
             return "질문 의도를 정확히 파악하지 못했습니다. 현대주 제품명, 도수, 양조장, 비교, 추천처럼 다시 질문해주세요."
         return "질문 의도를 정확히 파악하지 못했습니다. 술 이름, 재료, 제조법, 비교, 추천처럼 다시 질문해주세요."
+
+    @staticmethod
+    def no_result(domain: str = SoolDomain.TRADITIONAL) -> str:
+        if domain == SoolDomain.MODERN:
+            return "자료에 관련 정보가 존재하지 않습니다. 죄송합니다. 다른 현대주 질문을 해주세요. 예: 제품명, 도수, 성분, 양조장, 페어링, 추천"
+        return "자료에 관련 정보가 존재하지 않습니다. 죄송합니다. 다른 전통주 질문을 해주세요. 예: 술 이름, 재료, 문헌, 제조법, 추천"
 
     @staticmethod
     def ratio_anchor_required() -> str:
@@ -113,9 +119,8 @@ class TemplateAnswerServiceV2:
         domain = analysis.domain
 
         if not docs:
-            missing = "관련 현대주 정보를 찾지 못했습니다." if domain == SoolDomain.MODERN else "관련 정보를 찾지 못했습니다."
             return AnswerResult(
-                answer=missing,
+                answer=self.formatter.no_result(domain=domain),
                 answer_type="no_result",
                 llm_called=False,
                 evidence="검색 근거: 없음",
@@ -206,6 +211,7 @@ class TemplateAnswerServiceV2:
             if preview:
                 lines.append(f"   - {preview}")
         return lines
+
 
 
 # --------------------

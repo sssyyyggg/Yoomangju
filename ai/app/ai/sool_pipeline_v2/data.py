@@ -37,6 +37,7 @@ class PipelineData:
     ingredients: list[str] = field(default_factory=list)
     mapping_data: dict[str, Any] = field(default_factory=dict)
     ingredient_alias_map: dict[str, str] = field(default_factory=dict)
+    ingredient_category_map: dict[str, str] = field(default_factory=dict)
 
 
 def recipe_collection_name(domain: str) -> str:
@@ -70,6 +71,7 @@ async def load_pipeline_data(domain: str = SoolDomain.TRADITIONAL) -> PipelineDa
         ingredients=_derive_ingredients_from_recipes(recipes),
         mapping_data=load_mapping_data(),
         ingredient_alias_map=await load_ingredient_alias_map(domain),
+        ingredient_category_map=await load_ingredient_category_map(domain),
     )
 
 
@@ -112,6 +114,21 @@ async def refresh_ingredient_alias_cache(domain: str | None = None) -> list[str]
         await load_ingredient_alias_map(target, force_refresh=True)
         refreshed.append(target)
     return refreshed
+
+
+async def load_ingredient_category_map(domain: str) -> dict[str, str]:
+    if db_client.db is None:
+        raise AIServiceError(ErrorCode.MONGO_UNAVAILABLE)
+
+    collection_name = ingredient_dictionary_collection_name(domain)
+    cursor = db_client.db[collection_name].find({}, {"_id": 0})
+    category_map: dict[str, str] = {}
+    async for doc in cursor:
+        canonical = str(doc.get("name") or "").strip()
+        category = str(doc.get("category") or "").strip()
+        if canonical and category:
+            category_map[canonical] = category
+    return category_map
 
 
 async def _load_collection_documents(collection_name: str) -> list[dict[str, Any]]:

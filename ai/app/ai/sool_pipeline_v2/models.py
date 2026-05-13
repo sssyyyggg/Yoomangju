@@ -145,6 +145,7 @@ class EntityMatch:
 class QueryConstraints:
     include_ingredients: list[str] = field(default_factory=list)
     exclude_ingredients: list[str] = field(default_factory=list)
+    include_ingredient_categories: list[str] = field(default_factory=list)
     attribute_keys: list[str] = field(default_factory=list)
     compare_targets: list[str] = field(default_factory=list)
     meta_features: list[str] = field(default_factory=list)
@@ -171,6 +172,7 @@ class RetrievalPlan:
     target_recipe_ids: list[str] = field(default_factory=list)
     include_ingredients: list[str] = field(default_factory=list)
     exclude_ingredients: list[str] = field(default_factory=list)
+    include_ingredient_categories: list[str] = field(default_factory=list)
     compare_target_ids: list[str] = field(default_factory=list)
     attribute_keys: list[str] = field(default_factory=list)
     candidate_strategy: str = "broad"

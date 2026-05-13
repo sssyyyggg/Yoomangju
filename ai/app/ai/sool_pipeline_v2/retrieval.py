@@ -181,11 +181,17 @@ def build_retrieval_plan(analysis: QuestionAnalysis) -> RetrievalPlan:
     if query_type == QueryType.SIMPLE_LOOKUP:
         candidate_strategy = "exact"
         rerank_strategy = "skip"
+    elif analysis.scope == "LAST_RESULTS" and query_type == QueryType.COMPARE:
+        candidate_strategy = "scoped_results_compare"
+        rerank_strategy = "small"
     elif analysis.scope == "LAST_RESULTS" and query_type == QueryType.RECOMMEND:
         candidate_strategy = "scoped_results_recommend"
         rerank_strategy = "small"
     elif analysis.scope == "LAST_RESULTS" and query_type == QueryType.INGREDIENT_SEARCH:
         candidate_strategy = "scoped_results_constrained"
+        rerank_strategy = "small"
+    elif analysis.scope == "LAST_RESULTS" and query_type in [QueryType.ATTRIBUTE_DETAIL, QueryType.PROCEDURE_DETAIL]:
+        candidate_strategy = "scoped_results_detail"
         rerank_strategy = "small"
     elif analysis.scope in ["CURRENT_RECIPE", "EXPLICIT_RECIPE"] and query_type in [QueryType.ATTRIBUTE_DETAIL, QueryType.PROCEDURE_DETAIL]:
         candidate_strategy = "scoped_detail"
@@ -207,6 +213,7 @@ def build_retrieval_plan(analysis: QuestionAnalysis) -> RetrievalPlan:
         target_recipe_ids=list(analysis.entities.recipe_ids),
         include_ingredients=list(analysis.constraints.include_ingredients),
         exclude_ingredients=list(analysis.constraints.exclude_ingredients),
+        include_ingredient_categories=list(analysis.constraints.include_ingredient_categories),
         compare_target_ids=list(analysis.entities.recipe_ids[:2]),
         attribute_keys=list(analysis.constraints.attribute_keys),
         candidate_strategy=candidate_strategy,
@@ -227,6 +234,7 @@ class RetrievalService:
         recipes: list[dict[str, Any]],
         ingredients: list[str] | None = None,
         mapping_data: dict[str, Any] | None = None,
+        ingredient_category_map: dict[str, str] | None = None,
         faiss_index_dir: Path | None = None,
         faiss_index_name: str | None = None,
         bm25_pkl_path: Path | None = None,
@@ -263,8 +271,13 @@ class RetrievalService:
 
         self.all_ingredients = sorted(ingredient_set, key=len, reverse=True)
         self.query_analyzer = QueryAnalyzer(self.all_ingredients, mapping_data=mapping_data)
+        self.ingredient_category_map = ingredient_category_map or {}
         self._ingredients_by_recipe_id = {
             recipe_id: item.get("search_meta", {}).get("ingredients_flat", [])
+            for recipe_id, item in self.recipe_map.items()
+        }
+        self._ingredient_categories_by_recipe_id = {
+            recipe_id: self._categories_for_ingredients(item.get("search_meta", {}).get("ingredients_flat", []))
             for recipe_id, item in self.recipe_map.items()
         }
         self._docs_by_recipe_id: dict[str, list] = {}
@@ -281,12 +294,15 @@ class RetrievalService:
         search_query = self._build_search_query(plan.search_query, analyzed)
         forbidden_ids = self._build_forbidden_recipe_ids(plan.exclude_ingredients or analyzed["negative"])
         keyword_boosts = plan.include_ingredients or analyzed["positive"]
+        category_filters = plan.include_ingredient_categories
 
-        if plan.candidate_strategy in ["scoped_results_recommend", "scoped_results_constrained"]:
+        ingredient_seed_docs = self._ingredient_seed_candidates(keyword_boosts, category_filters)
+
+        if plan.candidate_strategy in ["scoped_results_recommend", "scoped_results_constrained", "scoped_results_compare", "scoped_results_detail"]:
             initial_docs = self._scoped_result_candidates(plan.target_recipe_ids)
             initial_docs = self._apply_negative_filter(initial_docs, forbidden_ids)
-            if plan.candidate_strategy == "scoped_results_constrained" and keyword_boosts:
-                initial_docs = self._apply_positive_filter(initial_docs, keyword_boosts)
+            if plan.candidate_strategy == "scoped_results_constrained":
+                initial_docs = self._apply_positive_filter(initial_docs, keyword_boosts, category_filters, strict=True)
             initial_docs = self._unique_by_content(initial_docs)
             if not initial_docs:
                 return search_query, []
@@ -314,8 +330,12 @@ class RetrievalService:
                 initial_docs = keyword_docs[:10] + initial_docs
             except Exception:
                 pass
+        if ingredient_seed_docs:
+            initial_docs = ingredient_seed_docs + initial_docs
 
         initial_docs = self._unique_by_content(initial_docs)
+        if plan.query_type == QueryType.INGREDIENT_SEARCH:
+            initial_docs = self._apply_positive_filter(initial_docs, keyword_boosts, category_filters, strict=True)
         if not initial_docs:
             return search_query, []
 
@@ -408,7 +428,7 @@ class RetrievalService:
             return 0.8, 0.2
         if plan.candidate_strategy == "constrained":
             return 0.7, 0.3
-        if plan.candidate_strategy in ["scoped_results_recommend", "scoped_results_constrained"]:
+        if plan.candidate_strategy in ["scoped_results_recommend", "scoped_results_constrained", "scoped_results_compare", "scoped_results_detail"]:
             return 0.0, 1.0
         return settings.BM25_WEIGHT, settings.FAISS_WEIGHT
 
@@ -426,7 +446,7 @@ class RetrievalService:
             return 100
         if plan.candidate_strategy == "exact":
             return 8
-        if plan.candidate_strategy in ["scoped_detail", "compare", "scoped_results_recommend", "scoped_results_constrained"]:
+        if plan.candidate_strategy in ["scoped_detail", "compare", "scoped_results_recommend", "scoped_results_constrained", "scoped_results_compare", "scoped_results_detail"]:
             return max(12, settings.RERANK_CANDIDATE_K)
         return settings.FAISS_K
 
@@ -474,22 +494,76 @@ class RetrievalService:
             scoped_docs.extend(self._docs_by_recipe_id.get(str(recipe_id), []))
         return scoped_docs
 
+    def _ingredient_seed_candidates(self, required_keywords: list[str], required_categories: list[str] | None = None) -> list:
+        required_categories = required_categories or []
+        if not required_keywords and not required_categories:
+            return []
+
+        recipe_ids: list[str] = []
+        for recipe_id, ingredients in self._ingredients_by_recipe_id.items():
+            categories = self._ingredient_categories_by_recipe_id.get(recipe_id, set())
+            matched_keyword = any(keyword in ingredients for keyword in required_keywords)
+            matched_category = any(category in categories for category in required_categories)
+            if matched_keyword or matched_category:
+                recipe_ids.append(recipe_id)
+        return self._scoped_result_candidates(recipe_ids)
+
     @staticmethod
     def _apply_negative_filter(docs: list, forbidden_ids: set[str]) -> list:
         if not forbidden_ids:
             return docs
         return [doc for doc in docs if str(doc.metadata.get("recipe_id")) not in forbidden_ids]
 
-    def _apply_positive_filter(self, docs: list, required_keywords: list[str]) -> list:
-        if not required_keywords:
+    def _apply_positive_filter(
+        self,
+        docs: list,
+        required_keywords: list[str],
+        required_categories: list[str] | None = None,
+        strict: bool = False,
+    ) -> list:
+        required_categories = required_categories or []
+        if not required_keywords and not required_categories:
             return docs
-        filtered = [doc for doc in docs if self._doc_has_any_keyword(doc, required_keywords)]
+        filtered = [
+            doc for doc in docs
+            if self._doc_has_any_keyword(doc, required_keywords, required_categories)
+        ]
+        if strict:
+            return filtered
         return filtered or docs
 
-    def _doc_has_any_keyword(self, doc, keyword_boosts: list[str]) -> bool:
+    def _doc_has_any_keyword(self, doc, keyword_boosts: list[str], category_filters: list[str] | None = None) -> bool:
         recipe_id = str(doc.metadata.get("recipe_id"))
         ingredients = self._ingredients_by_recipe_id.get(recipe_id, [])
+        categories = self._ingredient_categories_by_recipe_id.get(recipe_id, set())
+        if category_filters and any(category in categories for category in category_filters):
+            return True
         return any(keyword in ingredients for keyword in keyword_boosts)
+
+    @staticmethod
+    def _ingredient_category(name: str) -> str | None:
+        lowered = str(name or "").lower()
+        if any(token in lowered for token in ["과즙", "과실", "포도", "딸기", "복숭아", "사과", "배", "감귤", "유자", "머루", "오미자", "살구", "매실", "과일"]):
+            return "과일"
+        if any(token in lowered for token in ["꿀", "설탕", "물엿", "올리고당", "과당", "감미료"]):
+            return "감미료"
+        if any(token in lowered for token in ["누룩", "입국", "종국", "효모", "곡자", "백국", "국"]):
+            return "발효제"
+        if any(token in lowered for token in ["쌀", "찹쌀", "멥쌀", "보리", "밀", "옥수수", "율무", "곡물"]):
+            return "곡물"
+        if any(token in lowered for token in ["정제수", "물", "주정", "증류주", "원액"]):
+            return "액체"
+        if any(token in lowered for token in ["인삼", "지황", "생지황", "감초", "오가피", "강황", "약재"]):
+            return "약재"
+        return None
+
+    def _categories_for_ingredients(self, ingredients: list[str]) -> set[str]:
+        categories: set[str] = set()
+        for ingredient in ingredients or []:
+            category = self.ingredient_category_map.get(ingredient) or self._ingredient_category(ingredient)
+            if category:
+                categories.add(category)
+        return categories
 
     @staticmethod
     def _unique_by_content(docs: list) -> list:

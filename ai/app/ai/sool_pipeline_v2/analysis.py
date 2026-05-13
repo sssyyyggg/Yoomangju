@@ -43,6 +43,7 @@ class DomainKnowledge:
     sources: list[str]
     ingredients: list[str]
     ingredient_aliases: dict[str, str]
+    ingredient_categories: dict[str, str]
     valid_feature_keywords: set[str]
     ids_by_title: dict[str, set[str]]
     ids_by_source: dict[str, set[str]]
@@ -226,6 +227,7 @@ class AnalysisService:
         "흠",
         "글쎄",
     )
+    DETAIL_REQUEST_MARKERS = ("설명해", "설명해줘", "설명", "알려줘", "소개해", "소개", "어때", "뭐야")
 
     ATTRIBUTE_KEYWORDS = {
         "도수": ("도수",),
@@ -258,7 +260,7 @@ class AnalysisService:
         titles = self.find_titles_in_question(normalized, domain)
         sources = self.find_sources_in_question(normalized, domain)
         entities = self._build_entities(knowledge, titles, sources, scope)
-        constraints = self._extract_constraints(normalized, knowledge)
+        constraints = self._extract_constraints(normalized, knowledge, titles)
         query_type = self._resolve_query_type(normalized, scope, entities, constraints)
         search_query = self.strip_domain_keyword(scope.search_question or normalized, domain)
 
@@ -288,6 +290,8 @@ class AnalysisService:
             return next(iter(entity_domains))
 
         if session and session.current_domain:
+            if session.current_focus_recipe_id() or session.has_active_result_set():
+                return session.current_domain
             scoped_session = self.scope_session(session, session.current_domain)
             scope = self.resolve_scope(question, scoped_session, session.current_domain)
             if scope.scope_type in [ScopeType.SELECTION, ScopeType.LAST_RESULTS, ScopeType.CURRENT_RECIPE]:
@@ -333,6 +337,19 @@ class AnalysisService:
                 is_contextual=True,
                 route_question=q,
                 search_question=q,
+                explicit_titles=explicit_titles,
+                explicit_sources=explicit_sources,
+            )
+
+        if explicit_titles and session.current_focus_recipe_id() and any(marker in q for marker in self.CURRENT_RECIPE_MARKERS):
+            return ScopeResolution(
+                scope_type=ScopeType.CURRENT_RECIPE,
+                is_contextual=True,
+                route_question=q,
+                search_question=self._with_current_recipe_context(q, session),
+                target_recipe_id=session.current_focus_recipe_id(),
+                target_title=session.current_focus.get("title") or session.current_title,
+                target_source=session.current_focus.get("source") or session.current_source,
                 explicit_titles=explicit_titles,
                 explicit_sources=explicit_sources,
             )
@@ -422,6 +439,7 @@ class AnalysisService:
             sources=pipeline_data.sources,
             ingredients=sorted(set(pipeline_data.ingredients), key=len, reverse=True),
             ingredient_aliases=dict(pipeline_data.ingredient_alias_map or {}),
+            ingredient_categories=dict(pipeline_data.ingredient_category_map or {}),
             valid_feature_keywords=self._build_valid_feature_keywords(pipeline_data.mapping_data),
             ids_by_title=ids_by_title,
             ids_by_source=ids_by_source,
@@ -447,6 +465,11 @@ class AnalysisService:
             target_id = str(scope.target_recipe_id)
             if target_id not in recipe_ids:
                 recipe_ids.insert(0, target_id)
+        if scope.scope_type == ScopeType.LAST_RESULTS:
+            for item in scope.last_results:
+                recipe_id = item.get("recipe_id")
+                if recipe_id and str(recipe_id) not in recipe_ids:
+                    recipe_ids.append(str(recipe_id))
 
         merged_titles = list(titles)
         if scope.target_title and scope.target_title not in merged_titles:
@@ -457,20 +480,29 @@ class AnalysisService:
 
         return EntityMatch(recipe_ids=recipe_ids, titles=merged_titles, sources=merged_sources)
 
-    def _extract_constraints(self, question: str, knowledge: DomainKnowledge) -> QueryConstraints:
+    def _extract_constraints(self, question: str, knowledge: DomainKnowledge, titles: list[str] | None = None) -> QueryConstraints:
         include_ingredients: list[str] = []
         exclude_ingredients: list[str] = []
+        include_ingredient_categories: list[str] = []
+        normalized_question = question
+        for title in titles or []:
+            normalized_question = normalized_question.replace(title, " ")
 
         alias_items = sorted((knowledge.ingredient_aliases or {}).items(), key=lambda item: len(item[0]), reverse=True)
         for alias, canonical in alias_items:
             if not alias or not canonical:
                 continue
-            if alias not in question:
+            if alias not in normalized_question:
                 continue
-            if self._is_negative_ingredient(question, alias):
+            if self._is_negative_ingredient(normalized_question, alias):
                 exclude_ingredients.append(canonical)
             else:
                 include_ingredients.append(canonical)
+
+        if self._has_ingredient_query_marker(question):
+            for category in sorted(set((knowledge.ingredient_categories or {}).values()), key=len, reverse=True):
+                if category and category in normalized_question:
+                    include_ingredient_categories.append(category)
 
         attribute_keys = [
             key
@@ -485,6 +517,7 @@ class AnalysisService:
         return QueryConstraints(
             include_ingredients=self._dedupe(include_ingredients),
             exclude_ingredients=self._dedupe(exclude_ingredients),
+            include_ingredient_categories=self._dedupe(include_ingredient_categories),
             attribute_keys=self._dedupe(attribute_keys),
             compare_targets=self._dedupe(compare_targets),
             meta_features=self._extract_valid_meta_features(question, knowledge),
@@ -515,32 +548,34 @@ class AnalysisService:
             return followup_query_type
 
         if entities.titles or entities.sources:
+            if self._looks_like_entity_explanation_request(question):
+                return QueryType.ATTRIBUTE_DETAIL
             if self._has_ratio_intent(question):
                 return QueryType.RATIO_CALCULATION if self._has_amount_expression(question) else QueryType.PROCEDURE_DETAIL
             if self._is_compare_question(question, scope, entities):
                 return QueryType.COMPARE
+            if self._is_recommend_question(question):
+                return QueryType.RECOMMEND
             if self._has_attribute_marker(question):
                 return QueryType.ATTRIBUTE_DETAIL
             if self._has_procedure_marker(question):
                 return QueryType.PROCEDURE_DETAIL
             if self._is_ingredient_search(question, constraints):
                 return QueryType.INGREDIENT_SEARCH
-            if self._is_recommend_question(question):
-                return QueryType.RECOMMEND
             return QueryType.SIMPLE_LOOKUP
 
         if self._has_ratio_intent(question):
             return QueryType.RATIO_CALCULATION if self._has_amount_expression(question) and self._has_recipe_anchor(scope, entities) else QueryType.PROCEDURE_DETAIL
         if self._is_compare_question(question, scope, entities):
             return QueryType.COMPARE
+        if self._is_recommend_question(question):
+            return QueryType.RECOMMEND
         if self._has_attribute_marker(question):
             return QueryType.ATTRIBUTE_DETAIL
         if self._has_procedure_marker(question):
             return QueryType.PROCEDURE_DETAIL
         if self._is_ingredient_search(question, constraints):
             return QueryType.INGREDIENT_SEARCH
-        if self._is_recommend_question(question):
-            return QueryType.RECOMMEND
         if scope.scope_type in [ScopeType.CURRENT_RECIPE, ScopeType.EXPLICIT_RECIPE] and entities.titles:
             return QueryType.SIMPLE_LOOKUP
         if entities.titles or entities.sources:
@@ -629,7 +664,14 @@ class AnalysisService:
             return False
         if self._has_known_title(question):
             return False
-        return any(marker in question for marker in self.RESULT_LIST_MARKERS)
+        return (
+            any(marker in question for marker in self.RESULT_LIST_MARKERS)
+            or self._has_superlative_attribute_question(question)
+            or self._has_attribute_marker(question)
+            or self._has_procedure_marker(question)
+            or self._has_ingredient_query_marker(question)
+            or self._is_followup_refinement(question)
+        )
 
     def _looks_like_current_recipe_scope_question(
         self,
@@ -643,7 +685,7 @@ class AnalysisService:
             return False
         if any(marker in question for marker in self.CURRENT_RECIPE_MARKERS):
             return True
-        if any(marker in question for marker in self.ATTRIBUTE_MARKERS + self.PROCEDURE_MARKERS + self.COMPARE_MARKERS):
+        if self._has_attribute_marker(question) or any(marker in question for marker in self.PROCEDURE_MARKERS + self.COMPARE_MARKERS):
             return True
         if domain == SoolDomain.MODERN:
             return False
@@ -659,9 +701,14 @@ class AnalysisService:
         strong_markers = ("도수", "양조장", "브루어리", "출처", "문헌", "책", "계절", "스타일", "특징", "페어링", "안주")
         if any(marker in question for marker in strong_markers):
             return True
+        if "어울려" in question and ("음식" in question or "먹기" in question or "마시기" in question):
+            return True
         if any(marker in question for marker in ("맛", "향")):
             return any(marker in question for marker in ("알려줘", "어때", "어떤", "뭐야", "설명"))
         return False
+
+    def _looks_like_entity_explanation_request(self, question: str) -> bool:
+        return any(marker in question for marker in self.DETAIL_REQUEST_MARKERS)
 
     def _looks_like_ratio_calculation(self, question: str) -> bool:
         return self._has_ratio_intent(question) and self._has_amount_expression(question)
@@ -710,6 +757,7 @@ class AnalysisService:
             has_real_constraint = bool(
                 constraints.include_ingredients
                 or constraints.exclude_ingredients
+                or constraints.include_ingredient_categories
                 or constraints.meta_features
             )
             if not has_real_constraint and scope.scope_type == ScopeType.NONE and not entities.titles and not entities.sources:
@@ -739,10 +787,18 @@ class AnalysisService:
     ) -> str | None:
         if self._has_ratio_intent(question):
             return QueryType.RATIO_CALCULATION if self._has_amount_expression(question) and self._has_recipe_anchor(scope, entities) else QueryType.PROCEDURE_DETAIL
+        if self._has_superlative_attribute_question(question):
+            return QueryType.COMPARE
+        if self._looks_like_entity_explanation_request(question):
+            return QueryType.ATTRIBUTE_DETAIL
         if self._is_followup_refinement(question):
             if self._is_ingredient_search(question, constraints):
                 return QueryType.INGREDIENT_SEARCH
             return QueryType.RECOMMEND
+        if self._has_attribute_marker(question):
+            return QueryType.ATTRIBUTE_DETAIL
+        if self._has_procedure_marker(question):
+            return QueryType.PROCEDURE_DETAIL
         if self._is_ingredient_search(question, constraints):
             return QueryType.INGREDIENT_SEARCH
         if self._is_recommend_question(question, followup_only=True) and not self._looks_like_attribute_lookup(question):
@@ -760,6 +816,8 @@ class AnalysisService:
             return QueryType.COMPARE
         if self._has_ratio_intent(question):
             return QueryType.RATIO_CALCULATION if self._has_amount_expression(question) and self._has_recipe_anchor(scope, entities) else QueryType.PROCEDURE_DETAIL
+        if self._looks_like_entity_explanation_request(question):
+            return QueryType.ATTRIBUTE_DETAIL
         if self._has_attribute_marker(question):
             return QueryType.ATTRIBUTE_DETAIL
         if any(marker in question for marker in self.PROCEDURE_FOLLOWUP_MARKERS):
@@ -792,11 +850,17 @@ class AnalysisService:
         return bool(scope.target_recipe_id or entities.recipe_ids)
 
     def _is_ingredient_search(self, question: str, constraints: QueryConstraints) -> bool:
-        if constraints.include_ingredients or constraints.exclude_ingredients:
+        if constraints.include_ingredients or constraints.exclude_ingredients or constraints.include_ingredient_categories:
             return True
         if self._has_ingredient_query_marker(question) and constraints.meta_features:
             return True
         return False
+
+    @staticmethod
+    def _has_superlative_attribute_question(question: str) -> bool:
+        return any(marker in question for marker in ("제일", "가장", "높은", "낮은", "많은", "적은")) and any(
+            marker in question for marker in ("도수", "맛", "향", "발효", "숙성")
+        )
 
     def _has_ingredient_query_marker(self, question: str) -> bool:
         return any(marker in question for marker in self.INGREDIENT_QUERY_MARKERS)
