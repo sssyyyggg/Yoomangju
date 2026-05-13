@@ -16,11 +16,9 @@ public class ClusterService {
     private final MongoRecipeRepository mongoRecipeRepository;
 
     public ClusterResponseDto getRecipeCluster(String recipeId) {
-        // 🌟 에러 지점 수정: 좌변의 타입을 MongoRecipe로 변경하세요.
         MongoRecipe mongoRecipe = mongoRecipeRepository.findSimilarRecipesByRecipeId(recipeId)
                 .orElseThrow(() -> new IllegalArgumentException("레시피 군집 데이터를 찾을 수 없습니다. ID: " + recipeId));
 
-        // 이후 로직은 동일합니다.
         if (mongoRecipe.getSimilarRecipes() == null || mongoRecipe.getSimilarRecipes().isEmpty()) {
             return ClusterResponseDto.builder().result(List.of()).build();
         }

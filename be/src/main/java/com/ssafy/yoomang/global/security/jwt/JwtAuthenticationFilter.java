@@ -23,7 +23,7 @@ import java.util.Collections;
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final JwtProvider jwtProvider;
-    // 🌟 추가: 블랙리스트 확인용 Redis
+    // 블랙리스트 확인용 Redis
     private final RedisTemplate<String, String> redisTemplate;
 
     @Override
@@ -37,7 +37,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             // 2. 토큰 유효성 검사
             if (StringUtils.hasText(token) && jwtProvider.validateToken(token)) {
 
-                // 🌟 3. Redis에서 해당 토큰이 블랙리스트에 있는지 확인
+                // 3. Redis에서 해당 토큰이 블랙리스트에 있는지 확인
                 String isLogout = redisTemplate.opsForValue().get(token);
 
                 // 블랙리스트에 없다면 (정상 요청)
@@ -52,7 +52,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                     SecurityContextHolder.getContext().setAuthentication(authentication);
                 } else {
                     // 블랙리스트에 있다면 인증 객체를 만들지 않고 넘어감 (401 에러 유도)
-                    log.warn("🚨 블랙리스트에 등록된 만료(로그아웃) 토큰으로 접근 시도!");
+                    log.warn("블랙리스트에 등록된 만료(로그아웃) 토큰으로 접근 시도");
                 }
             }
         } catch (Exception e) {
@@ -62,12 +62,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         filterChain.doFilter(request, response);
     }
 
-    // 🌟 수정된 토큰 추출 로직 (헤더와 쿠키 모두 검사)
+    // 수정된 토큰 추출 로직 (헤더와 쿠키 모두 검사)
     private String resolveToken(HttpServletRequest request) {
         // 1. 헤더에서 추출 시도 (스웨거, 포스트맨, 앱 클라이언트용)
         String bearerToken = request.getHeader("Authorization");
         if (StringUtils.hasText(bearerToken) && bearerToken.startsWith("Bearer ")) {
-            return bearerToken.substring(7); // "Bearer " 이후의 찐 토큰만 잘라서 반환
+            return bearerToken.substring(7); // "Bearer " 이후의 진짜 토큰만 잘라서 반환
         }
 
         // 2. 헤더에 없다면 쿠키에서 추출 시도 (웹 프론트엔드용)

@@ -128,10 +128,10 @@ public class SimulationService {
 
             String feedbackText = responseDto.getExpertFeedback();
             if (feedbackText != null && !feedbackText.isEmpty()) {
-                log.info("📢 전문가 피드백 TTS 변환 시작...");
+                log.info("TTS 변환 시작");
                 String base64Audio = openAiService.generateTts(feedbackText);
                 responseDto.setTtsAudioBase64(base64Audio);
-                log.info("✅ TTS 변환 완료");
+                log.info("TTS 변환 완료");
             }
 
             return responseDto;
@@ -175,9 +175,6 @@ public class SimulationService {
         if (originalGrain > 0) {
             double originalWaterRatio = originalWater / originalGrain;
             double originalNurukRatio = originalNuruk / originalGrain;
-
-            log.info("수치 검증 - 원본 물비율: {}, 유저 물비율: {}", originalWaterRatio, userWaterRatio);
-            log.info("수치 검증 - 원본 누룩비율: {}, 유저 누룩비율: {}", originalNurukRatio, userNurukRatio);
 
             // 1. 수분량 대조
             if (userWaterRatio > originalWaterRatio * 1.5) return "WATER_EXCESS";

@@ -21,7 +21,7 @@ public class UserController {
     @GetMapping("/me")
     @Operation(summary = "내 정보 상세조회")
     public ApiResponse<UserResponseDto> getMyInfo(
-            @AuthenticationPrincipal Long userId // 🌟 여기도 Long으로 바로 받기!
+            @AuthenticationPrincipal Long userId
     ) {
         if (userId == null) {
             return ApiResponse.error(401, "인증되지 않은 사용자입니다.");
@@ -35,7 +35,7 @@ public class UserController {
             @AuthenticationPrincipal Long userDetails,
             @RequestBody UserUpdateRequestDto requestDto
     ) {
-        // 🌟 SecurityContext에서 인증된 유저의 ID를 꺼내옵니다.
+        // SecurityContext에서 인증된 유저의 ID
         return ApiResponse.success(userService.updateMyInfo(userDetails, requestDto));
     }
 }

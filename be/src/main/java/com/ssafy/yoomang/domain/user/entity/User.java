@@ -24,7 +24,7 @@ public class User extends BaseTimeEntity {
     private String password;
 
     @Column(nullable = false, length = 50)
-    private String nickname; // 🌟 다시 추가
+    private String nickname;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "level_id", nullable = false)
@@ -36,7 +36,7 @@ public class User extends BaseTimeEntity {
     @Column(name = "log_id")
     private Long lastLogId;
 
-    // --- 비즈니스 메서드 ---
+    // 비즈니스 메서드
     public void addExp(int exp) {
         this.currentExp += exp;
     }

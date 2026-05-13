@@ -15,7 +15,7 @@ public class RecipeSpecification {
         return (root, query, builder) -> {
             List<Predicate> predicates = new ArrayList<>();
 
-            // 1. 필수 검색어
+            // 필수 검색어
             if (StringUtils.hasText(condition.getKeyword())) {
                 String keywordLike = "%" + condition.getKeyword() + "%";
 
@@ -32,7 +32,7 @@ public class RecipeSpecification {
                 ));
             }
 
-            // 2. 선택적 카테고리 필터 (기존 동일)
+            // 선택적 카테고리 필터 (기존 동일)
             if (StringUtils.hasText(condition.getCategoryType())) {
                 predicates.add(builder.equal(root.get("categoryType"), condition.getCategoryType()));
             }
@@ -57,7 +57,7 @@ public class RecipeSpecification {
 
             // 다중 선택이 가능한 계절(Season) 필터 로직
             if (StringUtils.hasText(condition.getSeason())) {
-                // 프론트에서 온 "봄,가을" 문자열을 쉼표 기준으로 쪼갭니다.
+                // 프론트에서 온 "봄,가을" 문자열을 쉼표 기준으로 split
                 String[] selectedSeasons = condition.getSeason().split(",");
                 List<Predicate> seasonPredicates = new ArrayList<>();
 
@@ -67,7 +67,7 @@ public class RecipeSpecification {
                     seasonPredicates.add(builder.like(root.get("season"), seasonLike));
                 }
 
-                // 쪼개진 계절 조건들을 OR 연산자로 묶어서 메인 조건에 추가합니다.
+                // 쪼개진 계절 조건들을 OR 연산자로 묶어서 메인 조건에 추가
                 // -> (season LIKE '%봄%' OR season LIKE '%가을%')
                 predicates.add(builder.or(seasonPredicates.toArray(new Predicate[0])));
             }

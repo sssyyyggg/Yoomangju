@@ -13,7 +13,7 @@ import java.util.List;
 @AllArgsConstructor
 public class ChatMessageResponseDto {
 
-    // 🌟 방금 생성된(또는 유지되는) 세션 ID를 프론트엔드가 알 수 있게 응답에 포함합니다!
+    // 방금 생성된(또는 유지되는) 세션 ID를 프론트엔드가 알 수 있게 응답에 포함
     private String sessionId;
 
     private String messageId;

@@ -39,7 +39,7 @@ public class AuthService {
     // Redis 사용을 위한 템플릿
     private final RedisTemplate<String, String> redisTemplate;
 
-    // 🌟 이메일 발송기 주입 추가
+    // 이메일 발송기 주입 추가
     private final JavaMailSender javaMailSender;
 
     @Value("${spring.mail.username}")
@@ -47,23 +47,23 @@ public class AuthService {
 
     public SignupResponseDto signup(SignupRequestDto requestDto) {
 
-        // 1. 이메일 전처리
+        // 이메일 전처리
         String email = requestDto.getEmail().trim().toLowerCase();
 
-        // 2. 중복 체크
+        // 중복 체크
         if (userRepository.existsByEmail(email)) {
             throw new CustomException(ErrorCode.DUPLICATE_EMAIL);
         }
 
-        // 3. 비밀번호 암호화
+        // 비밀번호 암호화
         String encodedPassword = passwordEncoder.encode(requestDto.getPassword());
 
-        // 4. 기본 레벨 조회
+        // 기본 레벨 조회
         UserLevel defaultLevel = userLevelRepository
                 .findByLevelName("초보 양조자")
                 .orElseThrow(() -> new CustomException(ErrorCode.INTERNAL_SERVER_ERROR));
 
-        // 5. 엔티티 생성
+        // 엔티티 생성
         User user = User.builder()
                 .email(email)
                 .password(encodedPassword)
@@ -72,10 +72,10 @@ public class AuthService {
                 .currentExp(0)
                 .build();
 
-        // 6. 저장
+        // 저장
         User savedUser = userRepository.save(user);
 
-        // 7. 응답 DTO 변환
+        // 응답 DTO 변환
         return SignupResponseDto.builder()
                 .userId(savedUser.getId())
                 .email(savedUser.getEmail())
@@ -85,22 +85,22 @@ public class AuthService {
 
     public LoginResponseDto login(LoginRequestDto requestDto) {
 
-        // 1. 이메일 전처리
+        // 이메일 전처리
         String email = requestDto.getEmail().trim().toLowerCase();
 
-        // 2. 사용자 조회
+        // 사용자 조회
         User user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new CustomException(ErrorCode.USER_NOT_FOUND));
 
-        // 3. 비밀번호 검증
+        // 비밀번호 검증
         if (!passwordEncoder.matches(requestDto.getPassword(), user.getPassword())) {
             throw new CustomException(ErrorCode.INVALID_PASSWORD);
         }
 
-        // 4. JWT 생성
+        // JWT 생성
         String accessToken = jwtProvider.createToken(user.getId());
 
-        // 5. 응답
+        // 응답
         return LoginResponseDto.builder()
                 .accessToken(accessToken)
                 .userId(user.getId())
@@ -108,37 +108,33 @@ public class AuthService {
                 .build();
     }
 
-    // 🌟 추가: 완벽한 로그아웃 로직
     public void logout(String accessToken, Long userId) {
-        // 1. Redis에서 Refresh Token 삭제
+        // Redis에서 Refresh Token 삭제
         String rtkKey = "RT:" + userId;
         if (Boolean.TRUE.equals(redisTemplate.hasKey(rtkKey))) {
             redisTemplate.delete(rtkKey);
-            log.info("유저 {}의 Refresh Token 삭제 완료", userId);
         }
 
         // 2. Access Token 남은 시간 계산 후 블랙리스트 등록
         Long expiration = jwtProvider.getExpiration(accessToken);
         redisTemplate.opsForValue()
                 .set(accessToken, "logout", expiration, TimeUnit.MILLISECONDS);
-
-        log.info("Access Token 블랙리스트 등록 완료. 남은 시간: {}ms", expiration);
     }
 
-    // 🌟 추가 1: 이메일 인증 코드 발송 로직 (DB 트랜잭션 분리)
+    // 이메일 인증 코드 발송 로직 (DB 트랜잭션 분리)
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public void sendPasswordResetCode(String email) {
 
         String cleanEmail = email.trim().toLowerCase();
 
-        // 1. 가입된 유저인지 먼저 확인
+        // 가입된 유저인지 먼저 확인
         userRepository.findByEmail(cleanEmail)
                 .orElseThrow(() -> new CustomException(ErrorCode.USER_NOT_FOUND));
 
-        // 2. 6자리 난수 생성
+        // 6자리 난수 생성
         String authCode = createCode();
 
-        // 3. 이메일 폼 작성 및 발송
+        // 이메일 폼 작성 및 발송
         SimpleMailMessage message = new SimpleMailMessage();
         message.setTo(cleanEmail);
         message.setFrom(senderEmail);
@@ -150,42 +146,40 @@ public class AuthService {
         javaMailSender.send(message);
         log.info("비밀번호 재설정 이메일 발송 완료: {}", cleanEmail);
 
-        // 4. Redis 저장 (TTL 5분 설정)
+        // Redis 저장 (TTL 5분 설정)
         String redisKey = "email:auth:" + cleanEmail;
         redisTemplate.opsForValue()
                 .set(redisKey, authCode, 5, TimeUnit.MINUTES);
-        log.info("Redis 인증 코드 저장 완료 - Key: {}, TTL: 5분", redisKey);
     }
 
-    // 🌟 추가 2: 인증 코드 검증 및 비밀번호 변경 로직
-    // 이건 DB 값이 바뀌어야 하니 기존 클래스의 @Transactional을 그대로 적용받습니다.
+    // 인증 코드 검증 및 비밀번호 변경 로직
+    // 이건 DB 값이 바뀌어야 하니 기존 클래스의 @Transactional을 그대로 적용
     public void resetPassword(String email, String authCode, String newPassword) {
 
         String cleanEmail = email.trim().toLowerCase();
         String redisKey = "email:auth:" + cleanEmail;
 
-        // 1. Redis에서 인증 코드 조회
+        // Redis에서 인증 코드 조회
         String savedCode = redisTemplate.opsForValue().get(redisKey);
 
-        // 2. 인증 코드 검증 (코드가 없거나, 만료되었거나, 불일치할 때)
+        // 인증 코드 검증 (코드가 없거나, 만료되었거나, 불일치할 때)
         if (savedCode == null || !savedCode.equals(authCode)) {
-            throw new CustomException(ErrorCode.INVALID_AUTH_CODE); // 💡 적절한 에러코드로 변경(예: INVALID_AUTH_CODE)
+            throw new CustomException(ErrorCode.INVALID_AUTH_CODE);
         }
 
-        // 3. 사용자 조회
+        // 사용자 조회
         User user = userRepository.findByEmail(cleanEmail)
                 .orElseThrow(() -> new CustomException(ErrorCode.USER_NOT_FOUND));
 
-        // 4. 새 비밀번호 암호화 및 업데이트
+        // 새 비밀번호 암호화 및 업데이트
         String encodedPassword = passwordEncoder.encode(newPassword);
-        user.updatePassword(encodedPassword); // 💡 User 엔티티에 updatePassword() 메서드를 추가해야 합니다!
+        user.updatePassword(encodedPassword);
 
-        // 5. 검증 완료 후 보안을 위해 Redis에서 인증 코드 삭제
+        // 검증 완료 후 보안을 위해 Redis에서 인증 코드 삭제
         redisTemplate.delete(redisKey);
-        log.info("비밀번호 재설정 완료 및 Redis 인증 코드 삭제: {}", cleanEmail);
     }
 
-    // 🌟 추가 3: 6자리 난수 생성 도우미 메서드
+    // 6자리 난수 생성 도우미 메서드
     private String createCode() {
         Random random = new Random();
         StringBuilder key = new StringBuilder();
