@@ -13,6 +13,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 import time
 from typing import Any
@@ -27,6 +28,7 @@ from app.ai.sool_pipeline_v2.models import (
     QuestionAnalysis,
     SoolDomain,
     TokenUsage,
+    VerificationResult,
 )
 from app.core.config import settings
 from app.core.errors import AIServiceError, ErrorCode
@@ -241,6 +243,9 @@ class RatioCalculationService:
                 timings={},
             )
 
+        if len(user_inputs) == 1:
+            return self._calculate_scaled_recipe(recipe, original_ingredients, user_inputs[0])
+
         original_totals = self._aggregate_amounts(original_ingredients)
         user_totals = self._aggregate_amounts(user_inputs)
         missing = self._find_missing_ingredients(original_ingredients, user_inputs)
@@ -260,6 +265,57 @@ class RatioCalculationService:
         return AnswerResult(
             answer=answer,
             answer_type="ratio_template",
+            llm_called=False,
+            evidence=None,
+            timings={},
+        )
+
+    def _calculate_scaled_recipe(
+        self,
+        recipe: dict,
+        original_ingredients: list[dict[str, Any]],
+        anchor_input: dict[str, Any],
+    ) -> AnswerResult:
+        anchor_name = anchor_input["name"]
+        anchor_original = next(
+            (
+                item for item in original_ingredients
+                if anchor_name in item["name"] or item["name"] in anchor_name
+            ),
+            None,
+        )
+        if not anchor_original or not anchor_original.get("amount"):
+            return AnswerResult(
+                answer="입력한 재료를 원본 레시피 재료와 정확히 매핑하지 못했습니다. 기준이 될 술 이름과 재료명을 함께 알려주세요.",
+                answer_type="ratio_unavailable",
+                llm_called=False,
+                evidence=None,
+                timings={},
+            )
+
+        scale_factor = anchor_input["amount"] / float(anchor_original["amount"])
+        title = recipe.get("title", "이 레시피")
+        source = recipe.get("source") or recipe.get("book_name") or "출처 미상"
+
+        lines = [f"`{title}` ({source}) 기준으로 `{anchor_name}` 양에 맞춰 전체 재료를 환산했습니다."]
+        lines.append("")
+        lines.append(f"- 기준 재료: {anchor_original['name']}")
+        lines.append(f"- 원본 양: {float(anchor_original['amount']):.1f}")
+        lines.append(f"- 입력 양: {anchor_input['amount']:.1f}")
+        lines.append(f"- 스케일 배수: {scale_factor:.3f}")
+        lines.append("")
+        lines.append("권장 재료 양")
+        for item in original_ingredients:
+            original_amount = float(item["amount"]) if item.get("amount") is not None else 0.0
+            if original_amount <= 0:
+                lines.append(f"- {item['name']}: 수량 미상")
+                continue
+            scaled_amount = original_amount * scale_factor
+            lines.append(f"- {item['name']}: {scaled_amount:.1f}")
+
+        return AnswerResult(
+            answer="\n".join(lines),
+            answer_type="ratio_scale_template",
             llm_called=False,
             evidence=None,
             timings={},
@@ -547,6 +603,97 @@ def generate_answer_v2(
     return LLMResult(
         answer=response.choices[0].message.content or "",
         token_usage=_token_usage(response),
+    )
+
+
+def verify_question_v2(
+    question: str,
+    analysis: QuestionAnalysis,
+    session_context: dict[str, Any],
+) -> VerificationResult | None:
+    allowed_query_types = [
+        QueryType.SIMPLE_LOOKUP,
+        QueryType.ATTRIBUTE_DETAIL,
+        QueryType.PROCEDURE_DETAIL,
+        QueryType.INGREDIENT_SEARCH,
+        QueryType.COMPARE,
+        QueryType.RECOMMEND,
+        QueryType.RATIO_CALCULATION,
+        QueryType.OUT_OF_DOMAIN,
+        QueryType.UNKNOWN,
+        QueryType.GREETING,
+        QueryType.HELP,
+    ]
+    prompt = f"""
+당신은 한국 술 챗봇의 질문 분류 검증기입니다.
+반드시 JSON만 출력하세요.
+
+허용 query_type:
+{", ".join(allowed_query_types)}
+
+규칙:
+- 답변을 생성하지 말고 분류만 하세요.
+- 술 도메인 질문이 아니면 is_domain_related=false 와 query_type=OUT_OF_DOMAIN 으로 반환하세요.
+- 질문이 술 도메인이지만 의도를 확정하기 어렵다면 query_type=UNKNOWN 으로 반환하세요.
+- 현재 분석 결과가 틀렸다고 판단되면 더 적절한 query_type으로 교정하세요.
+- needs_clarification=true 인 경우 clarification_message를 반드시 채우세요.
+
+현재 분석 결과:
+{{
+  "domain": "{analysis.domain}",
+  "query_type": "{analysis.query_type}",
+  "scope": "{analysis.scope}",
+  "confidence": {analysis.confidence:.2f}
+}}
+
+세션 문맥:
+{json.dumps(session_context, ensure_ascii=False)}
+
+질문:
+{question}
+
+출력 형식:
+{{
+  "is_domain_related": true,
+  "query_type": "RECOMMEND",
+  "domain_hint": "traditional|modern|null",
+  "needs_retrieval": true,
+  "needs_clarification": false,
+  "clarification_message": null
+}}
+""".strip()
+
+    try:
+        response = client.chat.completions.create(
+            model=settings.OPENAI_CHAT_MODEL,
+            response_format={"type": "json_object"},
+            messages=[
+                {"role": "system", "content": "You validate user intent for a Korean liquor chatbot and return JSON only."},
+                {"role": "user", "content": prompt},
+            ],
+            temperature=0,
+        )
+        payload = json.loads(response.choices[0].message.content or "{}")
+    except (OpenAIError, json.JSONDecodeError, TypeError, ValueError):
+        return None
+
+    query_type = str(payload.get("query_type") or QueryType.UNKNOWN)
+    if query_type not in allowed_query_types:
+        query_type = QueryType.UNKNOWN
+
+    domain_hint = payload.get("domain_hint")
+    if domain_hint not in [SoolDomain.TRADITIONAL, SoolDomain.MODERN, None, "null", "None"]:
+        domain_hint = None
+    if domain_hint in ["null", "None"]:
+        domain_hint = None
+
+    return VerificationResult(
+        is_domain_related=bool(payload.get("is_domain_related", False)),
+        query_type=query_type,
+        domain_hint=domain_hint,
+        needs_retrieval=bool(payload.get("needs_retrieval", True)),
+        needs_clarification=bool(payload.get("needs_clarification", False)),
+        clarification_message=payload.get("clarification_message"),
     )
 
 

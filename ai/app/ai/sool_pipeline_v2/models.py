@@ -87,6 +87,16 @@ class LLMResult:
 
 
 @dataclass
+class VerificationResult:
+    is_domain_related: bool
+    query_type: str
+    domain_hint: str | None = None
+    needs_retrieval: bool = True
+    needs_clarification: bool = False
+    clarification_message: str | None = None
+
+
+@dataclass
 class AnswerResult:
     answer: str
     answer_type: str
@@ -107,6 +117,7 @@ class PipelineResult:
     token_usage: TokenUsage | None = None
     timings: dict[str, float] = field(default_factory=dict)
     retrieval: dict[str, Any] | None = None
+    debug: dict[str, Any] | None = None
 
 
 @dataclass

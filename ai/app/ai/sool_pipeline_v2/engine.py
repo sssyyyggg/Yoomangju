@@ -18,9 +18,10 @@ import asyncio
 import logging
 import time
 from dataclasses import dataclass
+from dataclasses import replace
 
 from app.ai.sool_pipeline_v2.analysis import AnalysisService
-from app.ai.sool_pipeline_v2.answering import AnsweringService
+from app.ai.sool_pipeline_v2.answering import AnsweringService, verify_question_v2
 from app.ai.sool_pipeline_v2.data import PipelineData, load_pipeline_data, recipe_collection_name
 from app.ai.sool_pipeline_v2.indexing import ensure_indices
 from app.ai.sool_pipeline_v2.lookup import DirectLookupServiceV2
@@ -126,6 +127,31 @@ class SoolMasterEngineV2:
             analysis_started_at = time.perf_counter()
             analysis, scope = self.analysis_service.analyze(question, session)
             timings["analysis_ms"] = self._elapsed_ms(analysis_started_at)
+        verifier_message = None
+        verifier_called = False
+        verified_query_type = None
+        if run_llm and self._should_run_verifier(question, analysis, scope):
+            verifier_called = True
+            verifier_started_at = time.perf_counter()
+            verification = verify_question_v2(
+                question=question,
+                analysis=analysis,
+                session_context=self._verification_context(session, scope),
+            )
+            timings["verifier_ms"] = self._elapsed_ms(verifier_started_at)
+            if verification:
+                log.info(
+                    "[service] verifier_done session_id=%s original_query_type=%s verified_query_type=%s domain_related=%s verifier_ms=%s",
+                    session.session_id,
+                    analysis.query_type,
+                    verification.query_type,
+                    verification.is_domain_related,
+                    timings.get("verifier_ms"),
+                )
+                if verification.needs_clarification and verification.clarification_message:
+                    verifier_message = verification.clarification_message
+                verified_query_type = verification.query_type
+                analysis = self._apply_verification(analysis, verification)
         log.info(
             "[service] analysis_done session_id=%s domain=%s scope=%s query_type=%s titles=%s sources=%s include=%s exclude=%s attribute_keys=%s analysis_ms=%s",
             session.session_id,
@@ -166,7 +192,15 @@ class SoolMasterEngineV2:
                 timings.get("selection_ms"),
                 timings.get("total_ms"),
             )
-            return PipelineResult(question, answer, route, False, "direct_lookup", timings=timings)
+            return PipelineResult(
+                question,
+                answer,
+                route,
+                False,
+                "direct_lookup",
+                timings=timings,
+                debug={"verifier_called": verifier_called, "verified_query_type": verified_query_type},
+            )
 
         if analysis.query_type == QueryType.SIMPLE_LOOKUP and (analysis.entities.titles or analysis.entities.sources):
             title = analysis.entities.titles[0] if analysis.entities.titles else None
@@ -195,7 +229,15 @@ class SoolMasterEngineV2:
                     timings.get("lookup_ms"),
                     timings.get("total_ms"),
                 )
-                return PipelineResult(question, message, route, False, "selection_required", timings=timings)
+                return PipelineResult(
+                    question,
+                    message,
+                    route,
+                    False,
+                    "selection_required",
+                    timings=timings,
+                    debug={"verifier_called": verifier_called, "verified_query_type": verified_query_type},
+                )
             if recipe:
                 answer = self.answering_service.formatter.direct_recipe(recipe)
                 update_current_from_recipe(session, recipe, legacy_intent, question, domain=analysis.domain)
@@ -211,16 +253,31 @@ class SoolMasterEngineV2:
                     timings.get("lookup_ms"),
                     timings.get("total_ms"),
                 )
-                return PipelineResult(question, answer, route, False, "direct_lookup", timings=timings)
+                return PipelineResult(
+                    question,
+                    answer,
+                    route,
+                    False,
+                    "direct_lookup",
+                    timings=timings,
+                    debug={"verifier_called": verifier_called, "verified_query_type": verified_query_type},
+                )
 
         if analysis.query_type in [QueryType.GREETING, QueryType.HELP, QueryType.OUT_OF_DOMAIN, QueryType.UNKNOWN]:
-            answer_result = self.answering_service.answer(
-                question=question,
-                analysis=analysis,
-                docs=[],
-                recipe=None,
-                run_llm=False,
-            )
+            if verifier_message:
+                answer_result = None
+                answer_text = verifier_message
+                answer_type = "clarification"
+            else:
+                answer_result = self.answering_service.answer(
+                    question=question,
+                    analysis=analysis,
+                    docs=[],
+                    recipe=None,
+                    run_llm=False,
+                )
+                answer_text = answer_result.answer
+                answer_type = answer_result.answer_type
             legacy_intent = legacy_intent_from_query_type(analysis.query_type)
             route = RouteResult(
                 intent=legacy_intent,
@@ -231,7 +288,7 @@ class SoolMasterEngineV2:
                 found_sources=list(analysis.entities.sources),
             )
             session.current_domain = analysis.domain
-            session.update(question, answer_result.answer)
+            session.update(question, answer_text)
             timings["answer_ms"] = 0.0
             timings["total_ms"] = self._elapsed_ms(total_start)
             log.info(
@@ -242,12 +299,13 @@ class SoolMasterEngineV2:
             )
             return PipelineResult(
                 question=question,
-                answer=answer_result.answer,
+                answer=answer_text,
                 route=route,
                 llm_generated=False,
-                answer_type=answer_result.answer_type,
+                answer_type=answer_type,
                 timings=timings,
                 retrieval=None,
+                debug={"verifier_called": verifier_called, "verified_query_type": verified_query_type},
             )
 
         if analysis.query_type == QueryType.RATIO_CALCULATION:
@@ -298,6 +356,7 @@ class SoolMasterEngineV2:
                 answer_type=answer_result.answer_type if answer_result else "ratio_anchor_required",
                 timings=timings,
                 retrieval=None,
+                debug={"verifier_called": verifier_called, "verified_query_type": verified_query_type},
             )
 
         docs: list = []
@@ -384,6 +443,8 @@ class SoolMasterEngineV2:
                 "target_recipe_id": scope.target_recipe_id,
                 "docs": retrieval_service.docs_to_payload(docs),
                 "query_type": analysis.query_type,
+                "verifier_called": verifier_called,
+                "verified_query_type": verified_query_type,
             }
 
         timings["total_ms"] = self._elapsed_ms(total_start)
@@ -403,6 +464,7 @@ class SoolMasterEngineV2:
             token_usage=answer_result.token_usage,
             timings=timings,
             retrieval=retrieval_payload,
+            debug={"verifier_called": verifier_called, "verified_query_type": verified_query_type},
         )
 
     def _resolve_answer_recipe(self, scope, docs: list, domain: str) -> dict | None:
@@ -448,6 +510,49 @@ class SoolMasterEngineV2:
     @staticmethod
     def _elapsed_ms(start: float) -> float:
         return round((time.perf_counter() - start) * 1000, 2)
+
+    @staticmethod
+    def _should_run_verifier(question: str, analysis, scope) -> bool:
+        if analysis.query_type in [QueryType.UNKNOWN, QueryType.OUT_OF_DOMAIN]:
+            return True
+        if analysis.query_type in [QueryType.RECOMMEND, QueryType.INGREDIENT_SEARCH]:
+            if scope.scope_type != ScopeType.NONE:
+                return False
+            if analysis.entities.titles or analysis.entities.sources:
+                return False
+            if analysis.constraints.include_ingredients or analysis.constraints.exclude_ingredients or analysis.constraints.meta_features:
+                return False
+            liquor_terms = ("술", "전통주", "현대주", "막걸리", "소주", "청주", "탁주")
+            return not any(term in question for term in liquor_terms)
+        return analysis.confidence < 0.5
+
+    @staticmethod
+    def _verification_context(session, scope) -> dict:
+        return {
+            "current_domain": session.current_domain,
+            "current_title": session.current_title,
+            "current_source": session.current_source,
+            "current_recipe_id": session.current_recipe_id,
+            "scope_type": scope.scope_type,
+            "last_results_titles": [item.get("title") for item in session.last_results[:5] if item.get("title")],
+            "last_results_sources": [item.get("source") for item in session.last_results[:5] if item.get("source")],
+            "summary": session.summary,
+        }
+
+    @staticmethod
+    def _apply_verification(analysis, verification):
+        next_query_type = verification.query_type
+        if not verification.is_domain_related:
+            next_query_type = QueryType.OUT_OF_DOMAIN
+        next_domain = analysis.domain
+        if verification.domain_hint in [SoolDomain.TRADITIONAL, SoolDomain.MODERN]:
+            next_domain = verification.domain_hint
+        return replace(
+            analysis,
+            domain=next_domain,
+            query_type=next_query_type,
+            confidence=max(analysis.confidence, 0.7),
+        )
 
 
 _engine_v2: SoolMasterEngineV2 | None = None

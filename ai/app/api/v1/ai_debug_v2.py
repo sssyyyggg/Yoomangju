@@ -153,6 +153,8 @@ async def _run_full_pipeline_v2(
             search_question=result.retrieval.get("search_question"),
             reference_recipe_ids=result.retrieval.get("reference_recipe_ids", []),
             target_recipe_id=result.retrieval.get("target_recipe_id"),
+            verifier_called=bool(result.retrieval.get("verifier_called", False)),
+            verified_query_type=result.retrieval.get("verified_query_type"),
             docs=[DebugRetrievalDoc(**doc) for doc in result.retrieval.get("docs", [])],
             elapsed_ms=result.timings.get("retrieve_ms"),
         )
@@ -184,6 +186,8 @@ async def _run_full_pipeline_v2(
             semantic_router_used=False,
             qa_cache_hit=False,
             qa_cache_similarity=None,
+            verifier_called=bool((result.debug or {}).get("verifier_called", False)),
+            verified_query_type=(result.debug or {}).get("verified_query_type"),
             session_snapshot_before=session_before,
             session_snapshot_after=session.to_dict(),
         ),
@@ -244,6 +248,8 @@ async def batch_v2(request: DebugBatchRequest):
                         token_usage=_token_usage_state(result.token_usage),
                         timings=result.timings,
                         answer_type=result.answer_type,
+                        verifier_called=bool((result.debug or {}).get("verifier_called", False)),
+                        verified_query_type=(result.debug or {}).get("verified_query_type"),
                     )
                 )
                 log.info(
@@ -329,6 +335,8 @@ async def batch_detail_v2(request: DebugDetailBatchRequest):
                         correct=correct,
                         is_followup=bool(retrieval.get("is_followup", False)),
                         rag_called="retrieve_ms" in result.timings,
+                        verifier_called=bool((result.debug or {}).get("verifier_called", False)),
+                        verified_query_type=(result.debug or {}).get("verified_query_type"),
                         reference_recipe_ids=retrieval.get("reference_recipe_ids") or [],
                         total_time=total_time,
                     )
@@ -477,7 +485,7 @@ def _token_usage_state(token_usage) -> DebugTokenUsage | None:
 
 
 def _pipeline_timing_items(timings: dict[str, float]) -> list[DebugTimingItem]:
-    ordered_stages = ["route_ms", "retrieve_ms", "answer_ms", "total_ms"]
+    ordered_stages = ["analysis_ms", "verifier_ms", "lookup_ms", "selection_ms", "retrieve_ms", "answer_ms", "total_ms"]
     items = []
     for stage in ordered_stages:
         if stage in timings:
