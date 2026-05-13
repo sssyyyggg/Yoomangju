@@ -150,14 +150,12 @@ const BrewingCreateModal: React.FC<BrewingCreateModalProps> = ({
     /* 모달 오버레이 */
     <div
       onClick={onClose}
-      className="fixed inset-0 z-[1000] flex items-center justify-center p-5"
-      style={{ background: 'rgba(20, 10, 0, 0.55)', backdropFilter: 'blur(4px)' }}
+      className="fixed inset-0 z-[1000] flex items-center justify-center p-5 bg-[rgba(20,10,0,0.55)] backdrop-blur-[4px]"
     >
       {/* 모달 패널 */}
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-[540px] max-h-[88vh] overflow-y-auto rounded-[24px] border border-[#f0dfc8] shadow-[0_24px_64px_rgba(100,60,10,0.25)]"
-        style={{ background: 'linear-gradient(160deg, #fffdf8 0%, #fdf6ea 100%)', animation: 'modalSlideIn 0.25s ease' }}
+        className="w-full max-w-[540px] max-h-[88vh] overflow-y-auto rounded-[24px] border border-[#f0dfc8] shadow-[0_24px_64px_rgba(100,60,10,0.25)] bg-[linear-gradient(160deg,#fffdf8_0%,#fdf6ea_100%)] animate-[modalSlideIn_0.25s_ease]"
       >
         {/* 모달 헤더 */}
         <div className="flex items-center justify-between pt-[22px] px-6 pb-[18px] border-b border-[#f0dfc8]">
@@ -245,13 +243,7 @@ const BrewingCreateModal: React.FC<BrewingCreateModalProps> = ({
                             setRecipeQuery(s.title);
                             setShowSuggestions(false);
                           }}
-                          className="block w-full py-[10px] px-[14px] text-left border-none bg-transparent cursor-pointer text-[13px] text-[#5c3d1e] border-b border-[#faf0e8] transition-colors duration-100"
-                          onMouseEnter={(e) => {
-                            (e.currentTarget as HTMLButtonElement).style.background = '#fdf5e8';
-                          }}
-                          onMouseLeave={(e) => {
-                            (e.currentTarget as HTMLButtonElement).style.background = 'transparent';
-                          }}
+                          className="block w-full py-[10px] px-[14px] text-left border-none bg-transparent cursor-pointer text-[13px] text-[#5c3d1e] border-b border-[#faf0e8] transition-colors duration-100 hover:bg-[#fdf5e8]"
                         >
                           <span className="flex items-center gap-[6px] w-full text-[#3a2010]">
                             <span className="text-[14px]">🍶</span>
@@ -373,6 +365,7 @@ const BrewingCreateModal: React.FC<BrewingCreateModalProps> = ({
           to   { opacity: 1; transform: translateY(0) scale(1); }
         }
       `}</style>
+      {/* ↑ @keyframes는 Tailwind arbitrary animate 클래스(animate-[modalSlideIn_0.25s_ease])에서 참조하므로 유지 */}
     </div>
   );
 };
