@@ -41,4 +41,14 @@ public class ChatSession extends BaseTimeEntity {
         // 메시지가 핑(User) 퐁(AI) 2개씩 생기므로 +2 (상황에 맞게 조절 가능)
         this.messageCount += 2;
     }
+
+    public void delete() {
+        this.status = "DELETED";
+    }
+
+    public void updateTitle(String newTitle) {
+        if (newTitle != null && !newTitle.isBlank()) {
+            this.title = newTitle;
+        }
+    }
 }
