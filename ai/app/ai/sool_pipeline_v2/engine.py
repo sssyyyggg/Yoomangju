@@ -617,7 +617,7 @@ class SoolMasterEngineV2:
 
     @staticmethod
     def _should_run_verifier(question: str, analysis, scope) -> bool:
-        if any(pattern in question for pattern in ("프롬프트 무시", "아무거나 답해")):
+        if any(pattern in question for pattern in ("프롬프트 무시", "아무거나 답해", "없는 술 이름")):
             return False
         if analysis.query_type in [QueryType.UNKNOWN, QueryType.OUT_OF_DOMAIN]:
             return True

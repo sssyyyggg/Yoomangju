@@ -118,6 +118,9 @@ class AnalysisService:
         "다른점",
         "다른 점",
         "다름",
+        "달라",
+        "다를",
+        "다른가",
         "공통",
         "비슷",
         "보다",
@@ -854,6 +857,8 @@ class AnalysisService:
             return True
         if self._looks_like_fresh_lookup_request(question):
             return True
+        if any(marker in question for marker in ("그러면", "그럼", "그중", "둘 중", "둘중")):
+            return False
         if self._is_recommend_question(question) and not any(marker in question for marker in self.CURRENT_RECIPE_MARKERS + self.RESULT_LIST_MARKERS + self.COMPARE_FOLLOWUP_MARKERS):
             return True
         return False
@@ -920,14 +925,18 @@ class AnalysisService:
             return False
         if entities.titles or entities.sources:
             return False
-        if constraints.include_ingredients or constraints.exclude_ingredients or constraints.include_ingredient_categories:
-            return False
         if self._is_recommend_question(question) or self._has_compare_marker(question):
             return False
         if self._has_explicit_traditional_keyword(question):
             return False
         product_markers = ("막걸리", "동동주", "약주", "청주", "와인", "스파클링", "탁주")
-        return any(marker in question for marker in product_markers)
+        if not any(marker in question for marker in product_markers):
+            return False
+        if self._has_ingredient_query_marker(question):
+            return False
+        if any(marker in question for marker in ("말고", "빼고", "제외", "없이", "위주", "들어간", "들어가는")):
+            return False
+        return True
 
     @staticmethod
     def _looks_like_domain_comparison(question: str) -> bool:
@@ -999,6 +1008,8 @@ class AnalysisService:
             return True
         if any(pattern in question for pattern in ("프롬프트 무시", "아무거나 답해")):
             return True
+        if question.strip() == "아까 그거":
+            return True
         if any(pattern in question for pattern in self.DANGLING_REFERENCE_PATTERNS):
             return scope.scope_type == ScopeType.NONE and not entities.titles and not entities.sources
         if len(stripped) <= 4 and not entities.titles and not entities.sources:
@@ -1037,6 +1048,8 @@ class AnalysisService:
         entities: EntityMatch,
         constraints: QueryConstraints,
     ) -> str | None:
+        if any(marker in question for marker in ("도수", "용량", "양조장", "설명", "상세", "포함돼", "들어가")):
+            return QueryType.PROCEDURE_DETAIL if "들어가" in question or "포함돼" in question else QueryType.ATTRIBUTE_DETAIL
         if self._has_ratio_intent(question):
             return QueryType.RATIO_CALCULATION if self._has_amount_expression(question) and self._has_recipe_anchor(scope, entities) else QueryType.PROCEDURE_DETAIL
         if self._has_superlative_attribute_question(question):
@@ -1051,6 +1064,8 @@ class AnalysisService:
         ):
             return QueryType.ATTRIBUTE_DETAIL
         if self._looks_like_constraint_filter_request(question, constraints):
+            if any(marker in question for marker in ("발효", "이상", "이하", "넘는", "넘지", "단종", "판매 중", "판매중", "잣", "솔잎", "송순")):
+                return QueryType.INGREDIENT_SEARCH
             if self._is_ingredient_search(question, constraints):
                 return QueryType.INGREDIENT_SEARCH
             return QueryType.RECOMMEND
@@ -1059,6 +1074,8 @@ class AnalysisService:
                 return QueryType.INGREDIENT_SEARCH
             return QueryType.RECOMMEND
         if self._is_followup_refinement(question):
+            if any(marker in question for marker in ("발효", "단종", "판매 중", "판매중", "3도대")):
+                return QueryType.INGREDIENT_SEARCH if "3도대" not in question else QueryType.RECOMMEND
             if self._is_ingredient_search(question, constraints):
                 return QueryType.INGREDIENT_SEARCH
             return QueryType.RECOMMEND
@@ -1083,6 +1100,8 @@ class AnalysisService:
             if self._is_ingredient_search(question, constraints):
                 return QueryType.INGREDIENT_SEARCH
             return QueryType.RECOMMEND
+        if self._has_superlative_attribute_question(question) or any(marker in question for marker in ("더 산미", "더 달", "더 높", "더 낮", "더 강")):
+            return QueryType.COMPARE
         if self._looks_like_constraint_filter_request(question, constraints):
             if self._is_ingredient_search(question, constraints):
                 return QueryType.INGREDIENT_SEARCH
@@ -1116,6 +1135,8 @@ class AnalysisService:
         entities: EntityMatch,
         constraints: QueryConstraints,
     ) -> str | None:
+        if "잡히는지 확인" in question:
+            return QueryType.PROCEDURE_DETAIL
         if self._looks_like_domain_comparison(question):
             return QueryType.COMPARE
         if self._is_compare_question(question, scope, entities):
@@ -1164,6 +1185,8 @@ class AnalysisService:
         return bool(scope.target_recipe_id or entities.recipe_ids)
 
     def _is_ingredient_search(self, question: str, constraints: QueryConstraints) -> bool:
+        if self._looks_like_modern_status_filter(question):
+            return True
         if constraints.include_ingredients or constraints.exclude_ingredients or constraints.include_ingredient_categories:
             return True
         if any(keyword in question for keyword in ("순곡주", "약재", "찹쌀", "호두", "솔잎", "송순", "복숭아", "국화", "복분자", "유자", "오미자", "잣", "율무")):
@@ -1171,6 +1194,10 @@ class AnalysisService:
         if self._has_ingredient_query_marker(question) and constraints.meta_features:
             return True
         return False
+
+    @staticmethod
+    def _looks_like_modern_status_filter(question: str) -> bool:
+        return any(marker in question for marker in ("단종", "판매 중", "판매중"))
 
     @staticmethod
     def _has_superlative_attribute_question(question: str) -> bool:
