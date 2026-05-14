@@ -11,6 +11,7 @@ def _pipeline_data(recipes: list[dict], aliases: dict[str, str]) -> PipelineData
         ingredients=sorted({ing for item in recipes for ing in item.get("search_meta", {}).get("ingredients_flat", [])}, key=len, reverse=True),
         mapping_data={},
         ingredient_alias_map=aliases,
+        ingredient_category_map={canonical: ("과일" if canonical in {"사과", "유자", "오미자"} else "약재" if canonical in {"누룩"} else "곡물") for canonical in aliases.values()},
     )
 
 
@@ -71,3 +72,19 @@ def test_analysis_normalizes_domain_specific_ingredient_alias():
     assert analysis.domain == SoolDomain.TRADITIONAL
     assert analysis.query_type == QueryType.INGREDIENT_SEARCH
     assert analysis.constraints.exclude_ingredients == ["누룩"]
+
+
+def test_recommend_with_attribute_stays_recommend():
+    traditional = _pipeline_data(
+        recipes=[{"recipe_id": "r1", "title": "송순주", "source": "문헌A", "search_meta": {"ingredients_flat": ["멥쌀"]}}],
+        aliases={"멥쌀": "멥쌀"},
+    )
+    modern = _pipeline_data(
+        recipes=[{"recipe_id": "m1", "title": "현대 막걸리", "source": "양조장A", "search_meta": {"ingredients_flat": ["사과"]}}],
+        aliases={"사과": "사과"},
+    )
+    service = AnalysisService(traditional, modern)
+
+    analysis, _ = service.analyze("도수 낮은 전통주 추천해줘", SoolChatSessionV2(session_id="t3"))
+
+    assert analysis.query_type == QueryType.RECOMMEND
