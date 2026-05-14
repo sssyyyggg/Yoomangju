@@ -95,7 +95,7 @@ services:
       - .env
     environment:
       MONGO_HOST: yoomang-mongodb
-      HF_HOME: /app/.cache/huggingface
+      HF_HOME: /cache/huggingface
     depends_on:
       - yoomang-mongodb
       - yoomang-redis
@@ -103,7 +103,7 @@ services:
       - yoomang-net
     volumes:
       - ./ai/data:/app/data # JSON/전처리 데이터 유지
-      - /home/ubuntu/ai_models/huggingface:/app/.cache/huggingface # 모델 다운로드 캐시 유지
+      - /home/ubuntu/ai_models/huggingface:/cache/huggingface # 모델 다운로드 캐시 유지
     healthcheck:
       test: [ "CMD", "curl", "-f", "http://localhost:8000/health" ]
       interval: 15s
