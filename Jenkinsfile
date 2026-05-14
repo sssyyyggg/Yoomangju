@@ -17,8 +17,8 @@ def notify = { msg ->
 
 def rollback = {
     sshagent(['ec2-ssh-key']) {
-        sh '''
-        ssh -o StrictHostKeyChecking=no ubuntu@3.34.131.12 "
+        sh """
+        ssh -o StrictHostKeyChecking=no ubuntu@3.34.131.12 '
             set -e
 
             if [ ! -f ~/S14P31S102/.deploy_version ]; then
@@ -38,17 +38,17 @@ def rollback = {
             cd ~/S14P31S102 &&
 
             TAG=\$PREV_TAG docker compose -f docker-compose.yaml --profile prod up -d --force-recreate --remove-orphans
-        "
+        '
 
-        ssh -o StrictHostKeyChecking=no ubuntu@3.34.131.12 "
+        ssh -o StrictHostKeyChecking=no ubuntu@3.34.131.12 '
             sleep 20 &&
             curl -k -f https://yoomangju.kr/api/health &&
             curl -k -f https://yoomangju.kr/ai/health || {
                 echo 'Rollback health check failed'
                 exit 1
             }
-        "
-        '''
+        '
+        """
     }
 }
 
