@@ -181,6 +181,12 @@ def build_retrieval_plan(analysis: QuestionAnalysis) -> RetrievalPlan:
     if query_type == QueryType.SIMPLE_LOOKUP:
         candidate_strategy = "exact"
         rerank_strategy = "skip"
+    elif analysis.entities.sources and analysis.entities.recipe_ids and query_type == QueryType.RECOMMEND:
+        candidate_strategy = "scoped_results_recommend"
+        rerank_strategy = "small"
+    elif analysis.entities.sources and analysis.entities.recipe_ids and query_type == QueryType.INGREDIENT_SEARCH:
+        candidate_strategy = "scoped_results_constrained"
+        rerank_strategy = "small"
     elif query_type == QueryType.COMPARE and len(analysis.entities.recipe_ids) == 2:
         candidate_strategy = "scoped_compare_context"
         rerank_strategy = "small"

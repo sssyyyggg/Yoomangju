@@ -239,6 +239,19 @@ class AnalysisService:
         "아무거나 답해",
         "없는 술 이름",
     )
+    DANGLING_REFERENCE_PATTERNS = (
+        "아까 그거",
+        "두 번째 거",
+        "두번째 거",
+        "첫 번째 거",
+        "첫번째 거",
+    )
+    STRONG_OOD_PATTERNS = (
+        "식단 짜줘",
+        "다이어트 식단",
+        "레시피 지어줘",
+        "아무거나 답해",
+    )
 
     ATTRIBUTE_KEYWORDS = {
         "도수": ("도수",),
@@ -362,6 +375,19 @@ class AnalysisService:
                 explicit_titles=explicit_titles,
                 explicit_sources=explicit_sources,
                 compare_recipes=compare_recipes,
+            )
+
+        if self._should_prefer_current_recipe_scope(q, session, domain):
+            return ScopeResolution(
+                scope_type=ScopeType.CURRENT_RECIPE,
+                is_contextual=True,
+                route_question=q,
+                search_question=self._with_current_recipe_context(q, session),
+                target_recipe_id=session.current_focus_recipe_id(),
+                target_title=session.current_focus.get("title") or session.current_title,
+                target_source=session.current_focus.get("source") or session.current_source,
+                explicit_titles=explicit_titles,
+                explicit_sources=explicit_sources,
             )
 
         if explicit_titles and session.current_focus_recipe_id() and (
@@ -728,6 +754,34 @@ class AnalysisService:
             return False
         return len(question) <= 12 and not any(marker in question for marker in ["술", "레시피"])
 
+    def _should_prefer_current_recipe_scope(
+        self,
+        question: str,
+        session: SoolChatSessionV2,
+        domain: str,
+    ) -> bool:
+        if not session.current_focus_recipe_id():
+            return False
+        if self._looks_like_fresh_lookup_request(question):
+            return False
+        if any(marker in question for marker in self.CURRENT_RECIPE_MARKERS):
+            return True
+        if self._has_compare_marker(question):
+            return True
+        if self._looks_like_entity_explanation_request(question):
+            return True
+        if self._has_attribute_marker(question) or self._has_procedure_marker(question):
+            return True
+        if any(marker in question for marker in ("핵심", "단계", "맞아", "맞아?", "포인트")):
+            return True
+        if domain != SoolDomain.MODERN and len(question) <= 12 and not any(marker in question for marker in ["술", "레시피"]):
+            return True
+        return False
+
+    @staticmethod
+    def _looks_like_fresh_lookup_request(question: str) -> bool:
+        return any(marker in question for marker in ("찾아줘", "검색", "조회", "목록", "뭐 있어"))
+
     def _has_known_title(self, question: str) -> bool:
         return any(self.find_titles_in_question(question, domain) for domain in self.knowledge_by_domain)
 
@@ -762,6 +816,8 @@ class AnalysisService:
         if entities.titles or entities.sources:
             return False
         if "술 말고" in question:
+            return True
+        if any(pattern in question.lower() for pattern in self.STRONG_OOD_PATTERNS):
             return True
         return any(keyword in question.lower() for keyword in self.OUT_OF_DOMAIN_KEYWORDS)
 
@@ -800,6 +856,8 @@ class AnalysisService:
             return True
         if any(pattern in question for pattern in self.UNKNOWN_REQUEST_PATTERNS):
             return True
+        if any(pattern in question for pattern in self.DANGLING_REFERENCE_PATTERNS):
+            return scope.scope_type == ScopeType.NONE and not entities.titles and not entities.sources
         if len(stripped) <= 4 and not entities.titles and not entities.sources:
             return True
         if self._has_ingredient_query_marker(question):
@@ -871,6 +929,18 @@ class AnalysisService:
         entities: EntityMatch,
         constraints: QueryConstraints,
     ) -> str | None:
+        if self._looks_like_constraint_filter_request(question, constraints):
+            if self._is_ingredient_search(question, constraints):
+                return QueryType.INGREDIENT_SEARCH
+            return QueryType.RECOMMEND
+        if self._is_followup_refinement(question):
+            if self._is_ingredient_search(question, constraints):
+                return QueryType.INGREDIENT_SEARCH
+            return QueryType.RECOMMEND
+        if self._is_recommend_question(question, followup_only=True):
+            if self._is_ingredient_search(question, constraints):
+                return QueryType.INGREDIENT_SEARCH
+            return QueryType.RECOMMEND
         if self._has_ratio_intent(question):
             return QueryType.COMPARE
         if self._looks_like_relative_choice(question):
@@ -880,8 +950,6 @@ class AnalysisService:
         if self._has_procedure_marker(question):
             return QueryType.COMPARE
         if self._is_ingredient_search(question, constraints):
-            return QueryType.COMPARE
-        if self._is_recommend_question(question, followup_only=True):
             return QueryType.COMPARE
         return None
 
@@ -1072,4 +1140,15 @@ class AnalysisService:
         if len(base) == 1:
             pattern = rf"(?<![가-힣A-Za-z0-9]){re.escape(base)}(?![가-힣A-Za-z0-9])"
             return re.search(pattern, query) is not None
-        return base in query
+        normalized_query = AnalysisService._normalize_match_text(query)
+        normalized_base = AnalysisService._normalize_match_text(base)
+        return normalized_base in normalized_query
+
+    @staticmethod
+    def _normalize_match_text(value: str) -> str:
+        normalized = re.sub(r"\(.*?\)", "", value or "")
+        for token in ("농업회사법인", "유한회사", "주식회사", "합자회사", "영농조합법인", "사단법인", "재단법인"):
+            normalized = normalized.replace(token, " ")
+        normalized = normalized.replace("㈜", " ").replace("(주)", " ").replace("주)", " ")
+        normalized = re.sub(r"[^0-9A-Za-z가-힣]+", "", normalized)
+        return normalized.lower()

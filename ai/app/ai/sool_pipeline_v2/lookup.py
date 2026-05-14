@@ -37,7 +37,7 @@ class DirectLookupServiceV2:
             return self._lookup_by_title(session, title=title, source=source)
         if source:
             return self._lookup_by_source(session, source=source)
-        return None, None
+        return None, None, None
 
     def _lookup_by_title(self, session, title: str, source=None):
         matched = self.recipes_by_title.get(title, [])
@@ -51,26 +51,16 @@ class DirectLookupServiceV2:
                 if (recipe.get("source") or recipe.get("book_name")) in source
             ]
             if specific:
-                return specific[0], None
+                return specific[0], None, self._lookup_meta(title, specific[0], matched)
 
         if len(matched) > 1:
-            session.last_action = "WAITING_FOR_SELECTION"
-            session.pending_results = [self._selection_payload(recipe) for recipe in matched]
-            options = [
-                f"{idx + 1}. {recipe.get('source') or recipe.get('book_name') or '출처 미상'}"
-                for idx, recipe in enumerate(session.pending_results)
-            ]
-            message = (
-                f"'{title}' 레시피가 {len(matched)}개 있습니다. "
-                f"번호를 골라주세요. 취소하려면 '취소'를 입력하세요.\n"
-                + "\n".join(options)
-            )
-            return None, message
+            representative = matched[0]
+            return representative, None, self._lookup_meta(title, representative, matched)
 
         if len(matched) == 1:
-            return matched[0], None
+            return matched[0], None, self._lookup_meta(title, matched[0], matched)
 
-        return None, None
+        return None, None, None
 
     def _lookup_by_source(self, session, source):
         if isinstance(source, str):
@@ -91,12 +81,12 @@ class DirectLookupServiceV2:
                 f"번호를 골라주세요. 취소하려면 '취소'를 입력하세요.\n"
                 + "\n".join(options)
             )
-            return None, message
+            return None, message, None
 
         if len(matched) == 1:
-            return matched[0], None
+            return matched[0], None, None
 
-        return None, None
+        return None, None, None
 
     def handle_selection(self, session, user_input: str):
         if any(word in user_input for word in ["취소", "그만", "아니", "처음"]):
@@ -148,6 +138,27 @@ class DirectLookupServiceV2:
                 if (recipe.get("source") or recipe.get("book_name")) == source:
                     return recipe
         return candidates[0] if candidates else None
+
+    @staticmethod
+    def _lookup_meta(title: str, selected: dict | None, matched: list[dict]) -> dict | None:
+        if not selected or not matched:
+            return None
+
+        selected_source = selected.get("source") or selected.get("book_name")
+        alternate_sources: list[str] = []
+        for recipe in matched:
+            source = recipe.get("source") or recipe.get("book_name")
+            if not source or source == selected_source or source in alternate_sources:
+                continue
+            alternate_sources.append(source)
+
+        return {
+            "title": title,
+            "selected_source": selected_source,
+            "alternate_sources": alternate_sources,
+            "match_count": len(matched),
+            "auto_selected": len(matched) > 1,
+        }
 
     @staticmethod
     def _clear_selection(session):

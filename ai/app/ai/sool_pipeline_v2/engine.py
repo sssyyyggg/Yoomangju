@@ -213,7 +213,7 @@ class SoolMasterEngineV2:
             title = analysis.entities.titles[0] if analysis.entities.titles else None
             source = analysis.entities.sources or None
             lookup_started_at = time.perf_counter()
-            recipe, message = resources.lookup.lookup(session, title=title, source=source)
+            recipe, message, lookup_meta = resources.lookup.lookup(session, title=title, source=source)
             timings["lookup_ms"] = self._elapsed_ms(lookup_started_at)
             legacy_intent = legacy_intent_from_query_type(analysis.query_type)
             route = RouteResult(
@@ -246,7 +246,10 @@ class SoolMasterEngineV2:
                     debug={"verifier_called": verifier_called, "verified_query_type": verified_query_type},
                 )
             if recipe:
-                answer = self.answering_service.formatter.direct_recipe(recipe)
+                answer = self.answering_service.formatter.direct_recipe(
+                    recipe,
+                    alternate_sources=(lookup_meta or {}).get("alternate_sources"),
+                )
                 update_current_from_recipe(session, recipe, legacy_intent, question, domain=analysis.domain)
                 session.current_domain = analysis.domain
                 session.update(question, answer)
@@ -370,8 +373,8 @@ class SoolMasterEngineV2:
         docs: list = []
         refined_query = analysis.search_query or question
         clarification_message = (
-            self._clarify_ambiguous_recipe_targets(analysis, scope)
-            or self._clarify_compare_targets(session, analysis, scope)
+            self._clarify_ambiguous_recipe_targets(question, analysis, scope)
+            or self._clarify_compare_targets(question, session, analysis, scope)
         )
         if clarification_message:
             route = RouteResult(
@@ -613,8 +616,10 @@ class SoolMasterEngineV2:
         }
 
     @staticmethod
-    def _clarify_compare_targets(session: SoolChatSessionV2, analysis, scope) -> str | None:
+    def _clarify_compare_targets(question: str, session: SoolChatSessionV2, analysis, scope) -> str | None:
         if analysis.query_type != QueryType.COMPARE:
+            return None
+        if not SoolMasterEngineV2._wants_source_disambiguation(question):
             return None
         explicit_title_count = len(scope.explicit_titles)
         focus_count = 1 if session.current_focus_recipe_id() else 0
@@ -623,11 +628,6 @@ class SoolMasterEngineV2:
             if len(analysis.entities.recipe_ids) > expected_count:
                 title = scope.explicit_titles[0]
                 return f"'{title}' 레시피가 여러 문헌에 있습니다. 어떤 문헌 기준으로 비교할까요?"
-        if scope.scope_type == ScopeType.LAST_RESULTS and session.has_active_result_set() and not session.current_focus_recipe_id():
-            titles = [item.get("title") for item in session.last_results[:3] if item.get("title")]
-            if titles:
-                return f"이전 검색 결과에 여러 술이 있습니다. 어떤 술과 비교할지 먼저 골라주세요. 예: {', '.join(titles)}"
-            return "이전 검색 결과에 여러 술이 있습니다. 어떤 술과 비교할지 먼저 골라주세요."
         if len(analysis.entities.recipe_ids) >= 2:
             if len(analysis.entities.titles) == 1 and len(analysis.entities.recipe_ids) > 1 and not analysis.entities.sources:
                 title = analysis.entities.titles[0]
@@ -638,8 +638,10 @@ class SoolMasterEngineV2:
         return None
 
     @staticmethod
-    def _clarify_ambiguous_recipe_targets(analysis, scope) -> str | None:
+    def _clarify_ambiguous_recipe_targets(question: str, analysis, scope) -> str | None:
         if analysis.query_type not in [QueryType.ATTRIBUTE_DETAIL, QueryType.PROCEDURE_DETAIL, QueryType.SIMPLE_LOOKUP]:
+            return None
+        if not SoolMasterEngineV2._wants_source_disambiguation(question):
             return None
         if len(scope.explicit_titles) != 1 or scope.explicit_sources:
             return None
@@ -647,6 +649,10 @@ class SoolMasterEngineV2:
             return None
         title = scope.explicit_titles[0]
         return f"'{title}' 레시피가 여러 문헌에 있습니다. 어떤 문헌 기준으로 볼까요?"
+
+    @staticmethod
+    def _wants_source_disambiguation(question: str) -> bool:
+        return any(marker in question for marker in ("문헌", "출처", "판본", "어느 책", "어떤 책"))
 
     @staticmethod
     def _apply_verification(analysis, verification):

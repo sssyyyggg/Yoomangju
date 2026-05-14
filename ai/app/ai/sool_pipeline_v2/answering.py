@@ -47,11 +47,23 @@ client = OpenAI(
 
 class ResponseFormatterV2:
     @staticmethod
-    def direct_recipe(recipe: dict) -> str:
+    def direct_recipe(recipe: dict, alternate_sources: list[str] | None = None) -> str:
         title = recipe.get("title", "제목 없음")
         source = recipe.get("source") or recipe.get("book_name") or "출처 미상"
         content = recipe.get("raw_text", {}).get("trs_text", "내용을 불러올 수 없습니다.")
-        return f"### [{source}] {title}\n\n{content}"
+        lines = [f"### [{source}] {title}", "", content]
+        if alternate_sources:
+            preview = ", ".join(alternate_sources[:8])
+            remainder = len(alternate_sources) - min(len(alternate_sources), 8)
+            tail = f" 외 {remainder}건" if remainder > 0 else ""
+            lines.extend(
+                [
+                    "",
+                    f"대표 문헌은 `{source}` 기준입니다.",
+                    f"다른 출처도 있습니다: {preview}{tail}",
+                ]
+            )
+        return "\n".join(lines)
 
     @staticmethod
     def evidence(docs: list) -> str:
