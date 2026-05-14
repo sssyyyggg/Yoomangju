@@ -310,6 +310,7 @@ class SoolMasterEngine:
             question,
             intent=intent,
             target_recipe_ids=target_ids_list,
+            is_expansion=context.is_expansion if context else False,
         )
         return question, docs
 
@@ -397,6 +398,16 @@ class SoolMasterEngine:
             session.update(question, answer)
             return PipelineResult(question, answer, route, False, "greeting", timings=timings)
 
+        # # [지름길] 레시피 상세 요청이고 이미 타겟이 명확하다면 RAG/LLM 없이 직접 조회
+        # if route.intent == SoolIntent.RECIPE_DETAIL and context.target_recipe_id:
+        #     recipe = resources.direct_lookup.recipes_by_id.get(str(context.target_recipe_id))
+        #     if recipe:
+        #         answer = self.formatter.direct_recipe(recipe) # 상세 정보용 포맷터 사용
+        #         timings["total_ms"] = self._elapsed_ms(total_start)
+        #         update_current_from_recipe(session, recipe, route.intent, question, domain=domain)
+        #         session.update(question, answer)
+        #         return PipelineResult(question, answer, route, False, "direct_lookup_detail", timings=timings)
+
         if route.intent == SoolIntent.HELP:
             answer = self.formatter.help(domain=domain)
             timings["total_ms"] = self._elapsed_ms(total_start)
@@ -451,8 +462,8 @@ class SoolMasterEngine:
         final_answer = f"{final_answer}\n\n---\n질문 분류: {route.intent} (confidence={route.confidence:.2f})"
 
         update_current_from_context(session, context, route.intent, refined_query, domain=domain)
-        update_current_from_docs(session, docs, route.intent, refined_query, domain=domain)
-        update_last_results_from_docs(session, docs, route.intent, refined_query, domain=domain)
+        update_current_from_docs(session, docs, route.intent, refined_query, domain=domain, is_contextual=context.is_contextual)
+        update_last_results_from_docs(session, docs, route.intent, refined_query, domain=domain, is_contextual=context.is_contextual)
         session.current_domain = domain
         session.update(question, final_answer)
         rag_engine = self._get_rag_engine(domain)

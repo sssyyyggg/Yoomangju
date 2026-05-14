@@ -51,6 +51,7 @@ class ContextResolution:
     explicit_titles: list[str] = field(default_factory=list)
     explicit_sources: list[str] = field(default_factory=list)
     last_results: list[dict[str, Any]] = field(default_factory=list)
+    is_expansion: bool = False  # '다른', '더' 등 기존 결과를 제외하고 새로 찾아야 하는 경우
 
 
 @dataclass

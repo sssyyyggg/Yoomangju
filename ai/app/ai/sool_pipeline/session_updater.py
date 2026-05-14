@@ -10,6 +10,7 @@ def update_current_from_recipe(
     intent: str,
     query: str,
     domain: str | None = None,
+    is_contextual: bool = False,
 ) -> None:
     """직접 조회된 레시피로 현재 술 캐시 갱신함."""
     session.update_current(
@@ -17,7 +18,7 @@ def update_current_from_recipe(
         title=recipe.get("title"),
         source=recipe.get("source") or recipe.get("book_name"),
         intent=intent,
-        query=query,
+        query=query if not is_contextual else None,  # 연계 질문이면 최초 쿼리 보존
         domain=domain,
     )
 
@@ -54,6 +55,7 @@ def update_current_from_docs(
     intent: str,
     query: str,
     domain: str | None = None,
+    is_contextual: bool = False,
 ) -> None:
     """RAG top 문서로 현재 술 캐시 갱신함. 추천 목록은 갱신 안 함."""
     if not docs:
@@ -64,7 +66,7 @@ def update_current_from_docs(
         title=metadata.get("title"),
         source=metadata.get("source"),
         intent=intent,
-        query=query,
+        query=query if not is_contextual else None,  # 연계 질문이면 최초 쿼리 보존
         domain=domain,
     )
 
@@ -75,6 +77,7 @@ def update_last_results_from_docs(
     intent: str,
     query: str,
     domain: str | None = None,
+    is_contextual: bool = False,
 ) -> None:
     """추천/재료검색 결과 목록을 Redis 세션에 저장함."""
     if intent not in [SoolIntent.RECOMMEND, SoolIntent.INGREDIENT_SEARCH]:
@@ -102,7 +105,8 @@ def update_last_results_from_docs(
             }
         )
 
-    session.update_last_results(results, intent, query, domain=domain)
+    # 연계 질문이면 최초 쿼리 보존을 위해 None 전달
+    session.update_last_results(results, intent, query if not is_contextual else None, domain=domain)
     if results:
         titles = ", ".join(item.get("title") or "" for item in results[:3])
         session.summary = f"사용자는 {query} 질문으로 {titles} 등을 추천받았다."

@@ -36,6 +36,8 @@ class ContextResolver:
         
         has_current_ref = self._has_current_recipe_reference(q, session)
         is_comparison = self._is_comparison_question(q)
+        # '다른', '또', '더' 등이 포함되면 기존 결과를 제외하고 새로운 것을 찾는 확장 모드로 판단
+        is_expansion = any(k in q for k in ["다른", "또", "더"])
 
         if session.last_action == "WAITING_FOR_SELECTION" and self._looks_like_selection_input(q, session):
             return ContextResolution(
@@ -43,6 +45,7 @@ class ContextResolver:
                 context_type=ContextType.SELECTION,
                 explicit_titles=explicit_titles,
                 explicit_sources=explicit_sources,
+                is_expansion=is_expansion,
             )
 
         # 명시적으로 술 이름을 2개 이상 언급했다면 맥락을 무시하고 깨끗하게 새로 검색함
@@ -70,6 +73,7 @@ class ContextResolver:
                 target_source=session.current_source,
                 explicit_titles=explicit_titles,
                 explicit_sources=explicit_sources,
+                is_expansion=is_expansion,
             )
 
         if explicit_titles:
@@ -96,6 +100,7 @@ class ContextResolver:
                 explicit_titles=explicit_titles,
                 explicit_sources=explicit_sources,
                 last_results=session.last_results,
+                is_expansion=is_expansion,
             )
 
         if self._looks_like_recipe_context_question(q, session):
@@ -111,6 +116,7 @@ class ContextResolver:
                 target_source=session.current_source,
                 explicit_titles=explicit_titles,
                 explicit_sources=explicit_sources,
+                is_expansion=is_expansion,
             )
 
         return ContextResolution(route_question=q, search_question=q)
@@ -407,8 +413,8 @@ class ContextResolver:
 
     @staticmethod
     def _with_current_recipe_context(question: str, session: SoolChatSession) -> str:
-        parts = [session.current_source, session.current_title, question]
-        return " ".join(part for part in parts if part)
+        parts = [session.last_query, session.current_source, session.current_title, question]
+        return " ".join(part for part in parts if part).strip()
 
     @staticmethod
     def _with_current_and_explicit_context(
@@ -417,13 +423,14 @@ class ContextResolver:
         titles: list[str],
         sources: list[str],
     ) -> str:
-        parts = [session.current_source, session.current_title, *sources, *titles, question]
-        return " ".join(part for part in parts if part)
+        parts = [session.last_query, session.current_source, session.current_title, *sources, *titles, question]
+        return " ".join(part for part in parts if part).strip()
 
     @staticmethod
     def _with_last_results_context(question: str, session: SoolChatSession) -> str:
         titles = [item.get("title") for item in session.last_results[:5] if item.get("title")]
-        return " ".join(titles + [question])
+        parts = [session.last_query] + titles + [question]
+        return " ".join(part for part in parts if part).strip()
 
     @staticmethod
     def _infer_followup_intent(question: str) -> str:

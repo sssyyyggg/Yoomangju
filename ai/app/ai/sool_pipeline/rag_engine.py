@@ -125,6 +125,7 @@ class RAGEngine:
         refined_query: str,
         intent: str = SoolIntent.UNKNOWN,
         target_recipe_ids: list[str] | None = None,
+        is_expansion: bool = False,
     ):
         """검색부터 rerank까지 실행함. 최종 후보 문서 리스트 반환함."""
         # 1. 질문 분석 (긍정/부정 조건 추출)
@@ -133,6 +134,9 @@ class RAGEngine:
         
         # 2. 부정 조건이 있다면 '제외할 레시피 ID' 세트 생성 (Forbidden List)
         forbidden_ids = set()
+        # 확장 모드(다른 거 알려줘 등)일 경우 기존 타겟 ID들을 제외 목록에 추가하여 중복 방지
+        if is_expansion and target_recipe_ids:
+            forbidden_ids.update(target_recipe_ids)
         if is_negative_query:
             forbidden_ids = {
                 r_id for r_id, ingredients in self._ingredients_by_recipe_id.items()
@@ -157,7 +161,7 @@ class RAGEngine:
 
         # 4. 검색 실행 (부정 질문일 경우 검색 범위를 대폭 늘려 후보군 확보)
         # [최적화] 이미 타겟 ID를 알고 있는 경우 고속 경로 사용 
-        is_narrow_search = target_recipe_ids and len(target_recipe_ids) <= 3
+        is_narrow_search = target_recipe_ids and len(target_recipe_ids) <= 3 and not is_expansion
         
         if is_narrow_search:
             initial_docs = []
@@ -210,7 +214,8 @@ class RAGEngine:
 
         # 7. 타겟 ID 필터링 (엄격 적용)
         # 연계 질문 등에서 특정 ID들만 대상으로 해야 하는 경우, 위에서 수집된 모든 문서들을 해당 ID들로 제한함
-        if target_recipe_ids:
+        # 단, 확장 모드(is_expansion)인 경우에는 이미 제외 필터가 적용되었으므로 여기서 다시 제한하지 않음
+        if target_recipe_ids and not is_expansion:
             safe_targets = set(target_recipe_ids) - forbidden_ids
             # 타겟 ID에 해당하는 문서들만 확보 (우선순위 주입)
             target_docs = self._inject_exact_matches([], list(safe_targets))
