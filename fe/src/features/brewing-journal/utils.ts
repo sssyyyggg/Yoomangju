@@ -59,13 +59,20 @@ export function mapApiToRecord(apiData: BrewingLogDetailResponse): BrewingRecord
     volume: "0L",
     stages: [],
     logs: apiData.memos && apiData.memos.length > 0
-      ? apiData.memos.map(memo => ({
-          id: String(memo.memoId),
-          date: memo.createdAt,
-          title: memo.title || '양조 기록',
-          content: memo.content,
-          author: '나',
-        }))
+      ? apiData.memos.map(memo => {
+          let overrideDate = memo.createdAt;
+          // '양조 시작'이나 '양조 준비' 자동 생성 메모는 실제 생성 시간이 아니라 일지의 시작일을 날짜로 표시
+          if (memo.title === '양조 시작' || memo.title === '양조 준비') {
+            overrideDate = startDate;
+          }
+          return {
+            id: String(memo.memoId),
+            date: overrideDate,
+            title: memo.title || '양조 기록',
+            content: memo.content,
+            author: '나',
+          };
+        })
       : [
           {
             id: `init-${apiData.logId}`,
