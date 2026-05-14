@@ -156,7 +156,7 @@ class RAGEngine:
             search_query += " " + " ".join(analysis["features"])
 
         # 4. 검색 실행 (부정 질문일 경우 검색 범위를 대폭 늘려 후보군 확보)
-        # [최적화] 이미 타겟 ID를 알고 있는 경우 고속 경로 사용 (연계 질문 1초 미만 보장)
+        # [최적화] 이미 타겟 ID를 알고 있는 경우 고속 경로 사용 
         is_narrow_search = target_recipe_ids and len(target_recipe_ids) <= 3
         
         if is_narrow_search:
@@ -183,28 +183,13 @@ class RAGEngine:
             ]
             
             # 필터링 후 결과가 너무 적으면 보충 (캐싱된 ID 리스트 사용으로 O(1)에 가깝게 처리)
-            if not is_narrow_search and len(initial_docs) < 10:
+            # 단, 타겟 ID가 지정된 연계 질문(Contextual)일 때는 엉뚱한 술이 섞이지 않도록 보충하지 않음
+            if not target_recipe_ids and not is_narrow_search and len(initial_docs) < 10:
                 safe_ids = [r["recipe_id"] for r in self._all_recipe_ids[:50] if r["recipe_id"] not in forbidden_ids]
                 initial_docs = self._inject_exact_matches(initial_docs, safe_ids[:20])
 
-        # 6. 룰 라우터 타겟 ID 필터링 (엄격 적용)
-        if target_recipe_ids:
-            safe_targets = [rid for rid in target_recipe_ids if rid not in forbidden_ids]
-            # 타겟 ID에 해당하는 문서들만 확보
-            target_docs = self._inject_exact_matches([], safe_targets)
-            
-            # [수정] target_recipe_ids가 있다면, 일반 검색 결과(initial_docs) 중에서도 
-            # 타겟에 포함되지 않는 것은 제거하여 "그 결과 내에서"만 검색되도록 강제함
-            filtered_initial = [
-                doc for doc in initial_docs 
-                if doc.metadata.get("recipe_id") in safe_targets
-            ]
-            
-            # 타겟 문서와 필터링된 검색 결과를 합침 (타겟 문서 우선)
-            initial_docs = target_docs + filtered_initial
-
+        # 6. 키워드 보강 검색 및 주입
         # 질문 속 재료명 및 매핑맵에서 확장된 키워드들을 추출하여 가산점(부스트) 대상으로 선정
-        # 인텐트와 상관없이 매핑된 키워드가 있으면 검색 품질 향상을 위해 부스트 적용
         keyword_boosts = list(analysis.get("positive", []))
         expanded = analysis.get("expanded_terms", "")
         if expanded:
@@ -222,6 +207,22 @@ class RAGEngine:
                 initial_docs = keyword_only_docs[:10] + initial_docs
             except Exception:
                 pass
+
+        # 7. 타겟 ID 필터링 (엄격 적용)
+        # 연계 질문 등에서 특정 ID들만 대상으로 해야 하는 경우, 위에서 수집된 모든 문서들을 해당 ID들로 제한함
+        if target_recipe_ids:
+            safe_targets = set(target_recipe_ids) - forbidden_ids
+            # 타겟 ID에 해당하는 문서들만 확보 (우선순위 주입)
+            target_docs = self._inject_exact_matches([], list(safe_targets))
+            
+            # 수집된 모든 문서(검색+키워드) 중 타겟에 포함되는 것만 남김
+            initial_docs = [
+                doc for doc in initial_docs 
+                if doc.metadata.get("recipe_id") in safe_targets
+            ]
+            
+            # 타겟 문서 우선 주입 (기존 검색 결과와 합침)
+            initial_docs = target_docs + initial_docs
 
         # 중복 제거 후 리랭크 후보 추출함.
         initial_docs = self._unique_by_content(initial_docs)

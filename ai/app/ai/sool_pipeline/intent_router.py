@@ -36,8 +36,8 @@ class SoolRouter:
             return RouteResult(intent=SoolIntent.OUT_OF_DOMAIN, confidence=0.95, found_titles=found_titles)
 
         # 의도 판별 키워드
-        has_compare = any(k in q for k in ["비교", "차이", "다른", "다르", "공통점"])
-        has_recommend = any(k in q for k in ["추천", "맛", "향", "뭐가", "어떤", "뭐있", "알려줘", "좁혀", "골라", "필터", "정렬"])
+        has_compare = any(k in q for k in ["비교", "차이", "공통점", "다른점", "다름", "다르"])
+        has_recommend = any(k in q for k in ["추천", "맛", "향", "뭐가", "어떤", "뭐있", "알려줘", "좁혀", "골라", "필터", "정렬", "다른", "더있", "또있"])
         has_detail = any(k in q for k in ["특징", "과정", "이유", "상세", "비율", "기간", "방법", "제조법", "설명", "계절", "양조장", "어울리는"])
 
         # 1. 비교 질문 (COMPARE)
@@ -51,7 +51,6 @@ class SoolRouter:
 
         # 2. 상세 정보 / 단순 조회 (RECIPE_DETAIL / SIMPLE_LOOKUP)
         if len(actual_titles) == 1:
-            # [보완] "추천", "필터링" 등 검색/범위 축소 의도가 명확하면 상세 정보가 아닌 추천 검색으로 유도
             hard_keywords = [
                 "맛", "향", "어때", "비교", "차이", "특징", "이유", "상세", "제조법", "과정", 
                 "계절", "양조장", "어울리는", "추천", "알려줘", "뭐있", "뭐가", "좁혀", "골라", "필터", "정렬"
@@ -67,7 +66,6 @@ class SoolRouter:
                     found_titles=found_titles,
                     found_sources=found_sources,
                 )
-            # 무거운 키워드가 있으면 리턴 없이 통과하여 시멘틱 라우터로 넘김
 
         # 3. 재료 필터 검색 (INGREDIENT_SEARCH)
         neg_markers = ["안들어", "안든", "제외", "빼고", "말고", "없는", "않은", "넣지", "못먹"]
@@ -122,8 +120,6 @@ class SoolRouter:
                     found.append(value)
             # 1-2글자는 엄격하게 매칭 (단독 단어이거나 뒤에 조사가 붙은 경우만)
             else:
-                # \b(경계)를 쓰고 싶지만 한글 특성상 조사 매칭을 위해 직접 패턴 정의
-                # 앞: 시작이거나 공백 / 뒤: 끝이거나 공백 혹은 조사(은,는,이,가,를,의,도,만...)
                 pattern = rf"(?:^|\s){re.escape(base)}(?:$|\s|[은는이가을를의도만])"
                 if re.search(pattern, query) and value not in found:
                     found.append(value)
