@@ -1,5 +1,7 @@
 package com.ssafy.yoomang.global.config;
 
+import com.ssafy.yoomang.global.security.CustomAccessDeniedHandler;
+import com.ssafy.yoomang.global.security.CustomAuthenticationEntryPoint;
 import com.ssafy.yoomang.global.security.jwt.JwtAuthenticationFilter;
 import com.ssafy.yoomang.global.security.jwt.JwtProvider;
 import lombok.RequiredArgsConstructor;
@@ -28,6 +30,9 @@ public class SecurityConfig {
     private final JwtProvider jwtProvider;
     private final RedisTemplate<String, String> redisTemplate;
 
+    private final CustomAuthenticationEntryPoint authenticationEntryPoint;
+    private final CustomAccessDeniedHandler accessDeniedHandler;
+
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
 
@@ -53,6 +58,12 @@ public class SecurityConfig {
                         .requestMatchers("/api/auth/password/reset-request").permitAll()
                         .requestMatchers("/api/auth/password/reset").permitAll()
                         .anyRequest().authenticated()
+                )
+
+                // 예외 처리 핸들러 등록
+                .exceptionHandling(exception -> exception
+                        .authenticationEntryPoint(authenticationEntryPoint)
+                        .accessDeniedHandler(accessDeniedHandler)
                 )
 
                 .addFilterBefore(new JwtAuthenticationFilter(jwtProvider, redisTemplate), UsernamePasswordAuthenticationFilter.class);
