@@ -507,6 +507,12 @@ class AnalysisService:
     ) -> EntityMatch:
         recipe_ids: list[str] = []
         for title in titles:
+            if self._should_collapse_title_to_representative(scope, title, sources):
+                recipe = self._representative_recipe_by_title(knowledge, title, sources)
+                recipe_id = recipe.get("recipe_id") if recipe else None
+                if recipe_id and str(recipe_id) not in recipe_ids:
+                    recipe_ids.append(str(recipe_id))
+                continue
             for recipe_id in knowledge.ids_by_title.get(title, set()):
                 if recipe_id not in recipe_ids:
                     recipe_ids.append(recipe_id)
@@ -537,6 +543,37 @@ class AnalysisService:
             merged_sources.insert(0, scope.target_source)
 
         return EntityMatch(recipe_ids=recipe_ids, titles=merged_titles, sources=merged_sources)
+
+    @staticmethod
+    def _should_collapse_title_to_representative(
+        scope: ScopeResolution,
+        title: str,
+        sources: list[str],
+    ) -> bool:
+        if sources:
+            return False
+        if scope.scope_type not in [ScopeType.CURRENT_RECIPE, ScopeType.COMPARE_CONTEXT, ScopeType.LAST_RESULTS]:
+            return False
+        if not title:
+            return False
+        if scope.target_title and title == scope.target_title:
+            return False
+        return True
+
+    @staticmethod
+    def _representative_recipe_by_title(
+        knowledge: DomainKnowledge,
+        title: str,
+        sources: list[str] | None = None,
+    ) -> dict | None:
+        for recipe in knowledge.recipes:
+            if recipe.get("title") != title:
+                continue
+            source = recipe.get("source") or recipe.get("book_name")
+            if sources and source not in sources:
+                continue
+            return recipe
+        return None
 
     def _extract_constraints(self, question: str, knowledge: DomainKnowledge, titles: list[str] | None = None) -> QueryConstraints:
         include_ingredients: list[str] = []

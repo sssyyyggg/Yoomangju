@@ -54,8 +54,18 @@ class DirectLookupServiceV2:
                 return specific[0], None, self._lookup_meta(title, specific[0], matched)
 
         if len(matched) > 1:
-            representative = matched[0]
-            return representative, None, self._lookup_meta(title, representative, matched)
+            session.last_action = "WAITING_FOR_SELECTION"
+            session.pending_results = [self._selection_payload(recipe) for recipe in matched]
+            options = [
+                f"{idx + 1}. {recipe.get('source') or recipe.get('book_name') or '출처 미상'}"
+                for idx, recipe in enumerate(session.pending_results)
+            ]
+            message = (
+                f"'{title}' 레시피가 {len(matched)}개 있습니다. "
+                f"번호를 골라주세요. 취소하려면 '취소'를 입력하세요.\n"
+                + "\n".join(options)
+            )
+            return None, message, None
 
         if len(matched) == 1:
             return matched[0], None, self._lookup_meta(title, matched[0], matched)
