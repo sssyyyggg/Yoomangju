@@ -15,6 +15,43 @@ def notify = { msg ->
     }
 }
 
+def rollback = {
+    sshagent(['ec2-ssh-key']) {
+        sh """
+        ssh -o StrictHostKeyChecking=no ubuntu@3.34.131.12 '
+            set -e
+
+            if [ ! -f ~/S14P31S102/.deploy_version ]; then
+                echo 'No deploy history found'
+                exit 1
+            fi
+
+            PREV_TAG=\$(tail -n 2 ~/S14P31S102/.deploy_version | head -n 1)
+
+            if [ -z "\$PREV_TAG" ]; then
+                echo 'No rollback target'
+                exit 1
+            fi
+
+            echo 'Rollback target:' \$PREV_TAG
+
+            cd ~/S14P31S102 &&
+
+            TAG=\$PREV_TAG docker compose -f docker-compose.yaml --profile prod up -d --force-recreate --remove-orphans
+        '
+
+        ssh -o StrictHostKeyChecking=no ubuntu@3.34.131.12 '
+            sleep 20 &&
+            curl -k -f https://yoomangju.kr/api/health &&
+            curl -k -f https://yoomangju.kr/ai/health || {
+                echo 'Rollback health check failed'
+                exit 1
+            }
+        '
+        """
+    }
+}
+
 pipeline {
     agent any
 
@@ -93,21 +130,31 @@ pipeline {
         stage('Deploy to EC2') {
             steps {
                 script {
-                    sshagent(['ec2-ssh-key']) {
-                        sh """
-                        scp -o StrictHostKeyChecking=no .env ubuntu@3.34.131.12:~/S14P31S102/.env
-                        scp -o StrictHostKeyChecking=no docker-compose.yaml \
-                        ubuntu@3.34.131.12:~/S14P31S102/docker-compose.yaml
+                    try {
+                        sshagent(['ec2-ssh-key']) {
+                            sh """
+                            scp -o StrictHostKeyChecking=no .env ubuntu@3.34.131.12:~/S14P31S102/.env
+                            scp -o StrictHostKeyChecking=no docker-compose.yaml \
+                            ubuntu@3.34.131.12:~/S14P31S102/docker-compose.yaml
 
-                        ssh -o StrictHostKeyChecking=no ubuntu@3.34.131.12 "
-                            cd ~/S14P31S102 &&
+                            ssh -o StrictHostKeyChecking=no ubuntu@3.34.131.12 "
+                                cd ~/S14P31S102 &&
 
-                            TAG=${env.TAG} docker compose -f docker-compose.yaml --profile prod pull &&
-                            TAG=${env.TAG} docker compose -f docker-compose.yaml --profile prod up -d --force-recreate --remove-orphans &&
+                                TAG=${env.TAG} docker compose -f docker-compose.yaml --profile prod pull &&
+                                TAG=${env.TAG} docker compose -f docker-compose.yaml --profile prod up -d --force-recreate --remove-orphans &&
 
-                            docker image prune -f
-                        "
-                        """
+                                docker image prune -f
+                            "
+                            """
+                        }
+                    } catch (e) {
+                        try {
+                            rollback()
+                            notify("🔴 배포 실패 → 자동 롤백 수행")
+                        } catch (rollbackError) {
+                            notify("🚨 롤백 실패\n```" + rollbackError.toString() + "```")
+                        }
+                        error("Deploy failed")
                     }
                 }
             }
@@ -141,16 +188,34 @@ pipeline {
                 script {
                     try {
                         sshagent(['ec2-ssh-key']) {
-                            sh '''
+                            sh """
                             ssh -o StrictHostKeyChecking=no ubuntu@3.34.131.12 "
                                 sleep 40 &&
                                 curl -k -f https://yoomangju.kr/api/health &&
                                 curl -k -f https://yoomangju.kr/ai/health
                             "
-                            '''
+
+                            ssh -o StrictHostKeyChecking=no ubuntu@3.34.131.12 "
+                                mkdir -p ~/S14P31S102 &&
+
+                                printf '%s\n' '${env.TAG}' >> ~/S14P31S102/.deploy_version &&
+
+                                tail -n 3 ~/S14P31S102/.deploy_version \
+                                > ~/S14P31S102/.deploy_version.tmp &&
+
+                                mv ~/S14P31S102/.deploy_version.tmp \
+                                ~/S14P31S102/.deploy_version
+                            "
+                            """
                         }
                     } catch (e) {
-                        notify("🔴 HealthCheck 실패\n```" + e.toString() + "```")
+                        try {
+                            rollback()
+                            notify("🔴 Health Check 실패 → 자동 롤백 수행")
+                        } catch (rollbackError) {
+                            notify("🚨 롤백 실패\n```" + rollbackError.toString() + "```")
+                        }
+
                         error("Health check failed")
                     }
                 }
