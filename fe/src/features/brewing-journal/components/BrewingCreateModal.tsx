@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import type { BrewingFormData, BrewingStatus } from '../types';
+import type { BrewingFormData } from '../types';
 import { Button, Select, Input, FormField } from '@/shared/components/common';
 
 // ────────────────────────────────────────────────────────────────
@@ -13,12 +13,7 @@ interface BrewingCreateModalProps {
   onSubmit: (data: BrewingFormData) => void;
 }
 
-const STATUS_OPTIONS: { value: BrewingStatus; label: string }[] = [
-  { value: 'preparing', label: '준비 중' },
-  { value: 'fermenting', label: '발효 중' },
-  { value: 'aging', label: '숙성 중' },
-  { value: 'completed', label: '완성' },
-];
+
 
 const TODAY = new Date().toISOString().split('T')[0];
 
@@ -310,7 +305,7 @@ const BrewingCreateModal: React.FC<BrewingCreateModalProps> = ({
             <FormField label="문헌명" required error={errors.literatureId}>
               <Select
                 value={form.literatureId?.toString() || ''}
-                onChange={(v) => {
+                onChange={(v: string | number) => {
                   const selectedId = Number(v);
                   const selectedLit = literatures.find((l) => l.id === selectedId);
                   handleChange('literatureId', selectedId);

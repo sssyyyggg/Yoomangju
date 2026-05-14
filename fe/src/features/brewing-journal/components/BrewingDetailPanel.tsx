@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import type { BrewingRecord, BrewingLogEntry } from '../types';
-import { STATUS_LABEL } from '../mockData';
-import { Badge, Button } from '@/shared/components/common';
+
+import { Button } from '@/shared/components/common';
 import BrewingLogFormModal from './BrewingLogFormModal';
 import BrewingLogTimeline from './BrewingLogTimeline';
 import IconButton from './IconButton';
@@ -12,17 +12,7 @@ import { useRecipeCluster } from '../../recipes/hooks';
 import SimilarRecipeSection from '../../recipes/components/SimilarRecipeSection';
 import { useCreateMemo, useDeleteMemo, useUpdateMemo } from '../hooks';
 
-// ────────────────────────────────────────────────────────────────
-// 뱃지 색상 매핑
-// ────────────────────────────────────────────────────────────────
-const getBadgeColor = (status: string): 'grey' | 'blue' | 'green' | 'red' => {
-  switch (status) {
-    case 'fermenting': return 'blue';
-    case 'aging':      return 'green';
-    case 'completed':  return 'red';
-    default:           return 'grey';
-  }
-};
+
 
 // ────────────────────────────────────────────────────────────────
 // BrewingDetailPanel Props
