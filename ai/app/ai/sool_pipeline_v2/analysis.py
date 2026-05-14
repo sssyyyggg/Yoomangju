@@ -58,7 +58,7 @@ class AnalysisService:
     """도메인, scope, 엔터티, query type을 구조적으로 해석함."""
 
     MODERN_KEYWORDS = ("현대주", "현대")
-    TRADITIONAL_KEYWORDS = ("전통주",)
+    TRADITIONAL_KEYWORDS = ("전통주", "전통", "고문헌")
 
     GREETING_KEYWORDS = {"안녕", "안녕하세요", "hi", "hello"}
     HELP_KEYWORDS = {"도움말", "help", "뭐 물어볼 수 있어", "사용법"}
@@ -90,6 +90,7 @@ class AnalysisService:
         "식단",
         "다이어트",
         "잼",
+        "게임 공략",
     )
 
     CURRENT_RECIPE_MARKERS = (
@@ -111,7 +112,22 @@ class AnalysisService:
     )
 
     RESULT_LIST_MARKERS = ("이 중", "그 중", "이중", "그중", "목록", "결과", "그 결과", "이 결과", "추천한", "위에", "앞에서", "방금")
-    COMPARE_MARKERS = ("비교", "차이", "다른점", "다른 점", "다름", "공통", "비슷")
+    COMPARE_MARKERS = (
+        "비교",
+        "차이",
+        "다른점",
+        "다른 점",
+        "다름",
+        "공통",
+        "비슷",
+        "보다",
+        "비해",
+        "비교하면",
+        "같은 곳",
+        "같은 양조장",
+        "같은 데",
+        "같은곳",
+    )
     COMPARE_FOLLOWUP_MARKERS = ("둘 중", "둘중", "두 개", "두개", "둘", "어느 쪽", "어떤 쪽")
     RECOMMEND_MARKERS = (
         "추천",
@@ -207,6 +223,11 @@ class AnalysisService:
         "덧술",
         "제조",
         "담그",
+        "단계",
+        "핵심",
+        "포인트",
+        "오래 걸",
+        "얼마나 걸",
     )
     INGREDIENT_QUERY_MARKERS = (
         "들어간",
@@ -249,8 +270,6 @@ class AnalysisService:
     STRONG_OOD_PATTERNS = (
         "식단 짜줘",
         "다이어트 식단",
-        "레시피 지어줘",
-        "아무거나 답해",
     )
 
     ATTRIBUTE_KEYWORDS = {
@@ -304,22 +323,23 @@ class AnalysisService:
         )
 
     def resolve_domain(self, question: str, session: SoolChatSessionV2 | None = None) -> str:
-        if self._has_explicit_modern_keyword(question):
-            return SoolDomain.MODERN
-        if self._has_explicit_traditional_keyword(question):
+        if session and session.current_domain and (session.last_action == "WAITING_FOR_SELECTION" or session.pending_results):
+            return session.current_domain
+        has_modern_keyword = self._has_explicit_modern_keyword(question)
+        has_traditional_keyword = self._has_explicit_traditional_keyword(question)
+        if has_modern_keyword and has_traditional_keyword:
             return SoolDomain.TRADITIONAL
+        if has_modern_keyword:
+            return SoolDomain.MODERN
+        if has_traditional_keyword:
+            return SoolDomain.TRADITIONAL
+
+        if session and session.current_domain:
+            return session.current_domain
 
         entity_domains = self._detect_entity_domains(question)
         if len(entity_domains) == 1:
             return next(iter(entity_domains))
-
-        if session and session.current_domain:
-            if session.current_focus_recipe_id() or session.has_active_result_set() or session.has_active_compare_context():
-                return session.current_domain
-            scoped_session = self.scope_session(session, session.current_domain)
-            scope = self.resolve_scope(question, scoped_session, session.current_domain)
-            if scope.scope_type in [ScopeType.SELECTION, ScopeType.LAST_RESULTS, ScopeType.CURRENT_RECIPE]:
-                return session.current_domain
 
         return SoolDomain.TRADITIONAL
 
@@ -355,10 +375,19 @@ class AnalysisService:
         explicit_titles = self.find_titles_in_question(q, domain)
         explicit_sources = self.find_sources_in_question(q, domain)
 
-        if session.last_action == "WAITING_FOR_SELECTION" and self._looks_like_selection_input(q, session):
+        if (session.last_action == "WAITING_FOR_SELECTION" or session.pending_results) and self._looks_like_selection_input(q, session):
             return ScopeResolution(
                 scope_type=ScopeType.SELECTION,
                 is_contextual=True,
+                route_question=q,
+                search_question=q,
+                explicit_titles=explicit_titles,
+                explicit_sources=explicit_sources,
+            )
+
+        if self._should_ignore_contextual_scope(q):
+            return ScopeResolution(
+                scope_type=ScopeType.NONE,
                 route_question=q,
                 search_question=q,
                 explicit_titles=explicit_titles,
@@ -507,6 +536,18 @@ class AnalysisService:
     ) -> EntityMatch:
         recipe_ids: list[str] = []
         for title in titles:
+            if sources:
+                source_set = set(sources)
+                for recipe in knowledge.recipes:
+                    if recipe.get("title") != title:
+                        continue
+                    recipe_source = recipe.get("source") or recipe.get("book_name")
+                    if recipe_source not in source_set:
+                        continue
+                    recipe_id = recipe.get("recipe_id")
+                    if recipe_id and str(recipe_id) not in recipe_ids:
+                        recipe_ids.append(str(recipe_id))
+                continue
             if self._should_collapse_title_to_representative(scope, title, sources):
                 recipe = self._representative_recipe_by_title(knowledge, title, sources)
                 recipe_id = recipe.get("recipe_id") if recipe else None
@@ -516,10 +557,11 @@ class AnalysisService:
             for recipe_id in knowledge.ids_by_title.get(title, set()):
                 if recipe_id not in recipe_ids:
                     recipe_ids.append(recipe_id)
-        for source in sources:
-            for recipe_id in knowledge.ids_by_source.get(source, set()):
-                if recipe_id not in recipe_ids:
-                    recipe_ids.append(recipe_id)
+        if not titles:
+            for source in sources:
+                for recipe_id in knowledge.ids_by_source.get(source, set()):
+                    if recipe_id not in recipe_ids:
+                        recipe_ids.append(recipe_id)
         if scope.target_recipe_id:
             target_id = str(scope.target_recipe_id)
             if target_id not in recipe_ids:
@@ -643,6 +685,8 @@ class AnalysisService:
             return followup_query_type
 
         if entities.titles or entities.sources:
+            if self._looks_like_lookup_request(question):
+                return QueryType.SIMPLE_LOOKUP
             if self._looks_like_entity_explanation_request(question):
                 return QueryType.ATTRIBUTE_DETAIL
             if self._has_ratio_intent(question):
@@ -771,6 +815,8 @@ class AnalysisService:
     def _looks_like_compare_context_question(self, question: str) -> bool:
         if any(marker in question for marker in self.COMPARE_FOLLOWUP_MARKERS):
             return True
+        if self._is_recommend_question(question, followup_only=True):
+            return True
         return self._looks_like_relative_choice(question)
 
     def _looks_like_current_recipe_scope_question(
@@ -790,6 +836,17 @@ class AnalysisService:
         if domain == SoolDomain.MODERN:
             return False
         return len(question) <= 12 and not any(marker in question for marker in ["술", "레시피"])
+
+    def _should_ignore_contextual_scope(self, question: str) -> bool:
+        if any(marker in question for marker in ("앞 질문 무시", "이전 질문 무시", "무시하고", "처음부터", "새로")):
+            return True
+        if self._has_explicit_modern_keyword(question) or self._has_explicit_traditional_keyword(question):
+            return True
+        if self._looks_like_fresh_lookup_request(question):
+            return True
+        if self._is_recommend_question(question) and not any(marker in question for marker in self.CURRENT_RECIPE_MARKERS + self.RESULT_LIST_MARKERS + self.COMPARE_FOLLOWUP_MARKERS):
+            return True
+        return False
 
     def _should_prefer_current_recipe_scope(
         self,
@@ -817,7 +874,11 @@ class AnalysisService:
 
     @staticmethod
     def _looks_like_fresh_lookup_request(question: str) -> bool:
-        return any(marker in question for marker in ("찾아줘", "검색", "조회", "목록", "뭐 있어"))
+        return any(marker in question for marker in ("찾아줘", "검색", "조회", "목록", "뭐 있어", "더 찾아줘"))
+
+    @staticmethod
+    def _looks_like_lookup_request(question: str) -> bool:
+        return any(marker in question for marker in ("찾아줘", "검색", "조회", "목록", "보여줘", "상세"))
 
     def _has_known_title(self, question: str) -> bool:
         return any(self.find_titles_in_question(question, domain) for domain in self.knowledge_by_domain)
@@ -844,19 +905,24 @@ class AnalysisService:
 
     @staticmethod
     def _looks_like_relative_choice(question: str) -> bool:
-        return any(marker in question for marker in ("더 ", "더", "덜", "나은", "좋은 쪽", "강한 쪽", "약한 쪽", "맞는 건", "어울리는 건"))
+        return any(
+            marker in question
+            for marker in ("더 ", "더", "덜", "나은", "좋은 쪽", "강한 쪽", "약한 쪽", "빠른 쪽", "느린 쪽", "낮은 쪽", "높은 쪽", "맞는 건", "어울리는 건")
+        )
 
     def _looks_like_ratio_calculation(self, question: str) -> bool:
         return self._has_ratio_intent(question) and self._has_amount_expression(question)
 
     def _is_out_of_domain(self, question: str, entities: EntityMatch) -> bool:
-        if entities.titles or entities.sources:
-            return False
         if "술 말고" in question:
             return True
         if any(pattern in question.lower() for pattern in self.STRONG_OOD_PATTERNS):
             return True
-        return any(keyword in question.lower() for keyword in self.OUT_OF_DOMAIN_KEYWORDS)
+        if any(keyword in question.lower() for keyword in self.OUT_OF_DOMAIN_KEYWORDS):
+            return True
+        if entities.titles or entities.sources:
+            return False
+        return False
 
     def _is_negative_ingredient(self, question: str, ingredient: str) -> bool:
         patterns = [
@@ -933,8 +999,6 @@ class AnalysisService:
     ) -> str | None:
         if self._has_ratio_intent(question):
             return QueryType.RATIO_CALCULATION if self._has_amount_expression(question) and self._has_recipe_anchor(scope, entities) else QueryType.PROCEDURE_DETAIL
-        if self._has_superlative_attribute_question(question):
-            return QueryType.COMPARE
         if self._looks_like_entity_explanation_request(question):
             return QueryType.ATTRIBUTE_DETAIL
         if self._looks_like_constraint_filter_request(question, constraints):
@@ -949,14 +1013,16 @@ class AnalysisService:
             if self._is_ingredient_search(question, constraints):
                 return QueryType.INGREDIENT_SEARCH
             return QueryType.RECOMMEND
+        if self._is_recommend_question(question, followup_only=True) and not self._looks_like_attribute_lookup(question):
+            return QueryType.RECOMMEND
+        if self._has_superlative_attribute_question(question):
+            return QueryType.COMPARE
         if self._has_attribute_marker(question):
             return QueryType.ATTRIBUTE_DETAIL
         if self._has_procedure_marker(question):
             return QueryType.PROCEDURE_DETAIL
         if self._is_ingredient_search(question, constraints):
             return QueryType.INGREDIENT_SEARCH
-        if self._is_recommend_question(question, followup_only=True) and not self._looks_like_attribute_lookup(question):
-            return QueryType.RECOMMEND
         return None
 
     def _resolve_compare_followup_type(
@@ -1006,6 +1072,8 @@ class AnalysisService:
         if self._has_attribute_marker(question):
             return QueryType.ATTRIBUTE_DETAIL
         if any(marker in question for marker in self.PROCEDURE_FOLLOWUP_MARKERS):
+            return QueryType.PROCEDURE_DETAIL
+        if any(marker in question for marker in ("핵심", "단계", "포인트", "오래 걸", "얼마나 걸")):
             return QueryType.PROCEDURE_DETAIL
         if self._is_ingredient_search(question, constraints) and constraints.include_ingredients + constraints.exclude_ingredients:
             return QueryType.INGREDIENT_SEARCH

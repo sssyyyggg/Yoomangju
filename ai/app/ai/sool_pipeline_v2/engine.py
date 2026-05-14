@@ -129,7 +129,7 @@ class SoolMasterEngineV2:
         analysis, scope = self.analysis_service.analyze(question, session)
         timings["analysis_ms"] = self._elapsed_ms(analysis_started_at)
         previous_domain = session.current_domain
-        if previous_domain and previous_domain != analysis.domain:
+        if previous_domain and previous_domain != analysis.domain and scope.scope_type != ScopeType.SELECTION:
             session.reset_for_domain_change(analysis.domain)
             analysis_started_at = time.perf_counter()
             analysis, scope = self.analysis_service.analyze(question, session)
@@ -180,7 +180,8 @@ class SoolMasterEngineV2:
             recipe, message = resources.lookup.handle_selection(session, question)
             timings["selection_ms"] = self._elapsed_ms(selection_started_at)
             answer = message or self.answering_service.formatter.direct_recipe(recipe)
-            legacy_intent = legacy_intent_from_query_type(QueryType.SIMPLE_LOOKUP)
+            selection_query_type = QueryType.PROCEDURE_DETAIL if recipe else QueryType.SIMPLE_LOOKUP
+            legacy_intent = legacy_intent_from_query_type(selection_query_type)
             route = RouteResult(
                 intent=legacy_intent,
                 confidence=analysis.confidence,
@@ -429,6 +430,8 @@ class SoolMasterEngineV2:
             plan.target_recipe_ids,
         )
         refined_query, docs = retrieval_service.retrieve(analysis, plan)
+        if analysis.query_type == QueryType.COMPARE and plan.target_recipe_ids:
+            docs = self._order_compare_docs(docs, plan.target_recipe_ids)
         timings["retrieve_ms"] = self._elapsed_ms(t0)
         top_titles = [getattr(doc, "metadata", {}).get("title") for doc in docs[:3]]
         log.info(
@@ -537,6 +540,32 @@ class SoolMasterEngineV2:
             retrieval=retrieval_payload,
             debug={"verifier_called": verifier_called, "verified_query_type": verified_query_type},
         )
+
+    @staticmethod
+    def _order_compare_docs(docs: list, target_recipe_ids: list[str]) -> list:
+        if not docs or not target_recipe_ids:
+            return docs
+
+        ordered: list = []
+        used_indexes: set[int] = set()
+        normalized_target_ids = [str(recipe_id) for recipe_id in target_recipe_ids if recipe_id is not None]
+
+        for recipe_id in normalized_target_ids:
+            for index, doc in enumerate(docs):
+                if index in used_indexes:
+                    continue
+                doc_recipe_id = str(getattr(doc, "metadata", {}).get("recipe_id"))
+                if doc_recipe_id != recipe_id:
+                    continue
+                ordered.append(doc)
+                used_indexes.add(index)
+                break
+
+        for index, doc in enumerate(docs):
+            if index not in used_indexes:
+                ordered.append(doc)
+
+        return ordered
 
     def _resolve_answer_recipe(self, scope, docs: list, domain: str) -> dict | None:
         target_recipe_id = scope.target_recipe_id

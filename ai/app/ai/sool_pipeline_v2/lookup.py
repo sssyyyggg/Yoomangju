@@ -114,16 +114,7 @@ class DirectLookupServiceV2:
                 self._clear_selection(session)
                 return selected, None
 
-        for recipe in matched:
-            source = recipe.get("source")
-            if source and source in user_input:
-                selected = self._recipe_from_selection(recipe)
-                if not selected:
-                    return None, "선택한 레시피를 찾을 수 없습니다. 다시 검색해 주세요."
-                self._clear_selection(session)
-                return selected, None
-
-        return None, "목록에 있는 번호나 문헌 이름을 정확히 입력해주세요."
+        return None, "목록에 있는 번호를 정확히 입력해주세요."
 
     @staticmethod
     def _selection_payload(recipe: dict) -> dict:
