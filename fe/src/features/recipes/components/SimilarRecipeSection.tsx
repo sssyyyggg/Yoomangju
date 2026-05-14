@@ -7,6 +7,7 @@ import { useRecipes } from '../hooks';
 
 // 공통 컴포넌트 임포트 (레이아웃용으로만 활용)
 import Box from '@/shared/components/common/Box';
+import nurukChatImg from '@/assets/images/nuruk_chat.png';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // SimilarRecipeSection — 유사 전통주 추천 섹션 (군집 API 기반)
@@ -64,7 +65,7 @@ const SimilarRecipeCard: React.FC<SimilarCardProps> = ({ item, index, allRecipes
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ delay: index * 0.05 }}
-      className="w-full"
+      className="w-full h-full"
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
     >
@@ -75,6 +76,7 @@ const SimilarRecipeCard: React.FC<SimilarCardProps> = ({ item, index, allRecipes
         htmlStyle={{
           display: 'flex',
           flexDirection: 'column',
+          height: '100%',
           gap: '14px',
           background: hovered
             ? 'linear-gradient(145deg, #fffdf8, #fdf4e4)'
@@ -159,7 +161,7 @@ const SimilarRecipeCard: React.FC<SimilarCardProps> = ({ item, index, allRecipes
           </div>
         )}
 
-        <div className="flex justify-end mt-[2px]">
+        <div className="flex justify-end mt-auto pt-1">
           <span className={`text-[12px] text-[#C4956A] font-bold transition-all duration-200 ease-in-out ${hovered ? 'opacity-100' : 'opacity-0'}`}>
             레시피 보기 →
           </span>
@@ -204,42 +206,22 @@ const SimilarRecipeSection: React.FC<SimilarRecipeSectionProps> = ({ items, isLo
       `}</style>
 
       {/* 섹션 헤더 (클릭 시 토글) */}
-      <Box
+      {/* 섹션 헤더 (클릭 시 토글) */}
+      <div
         onClick={() => setIsExpanded(!isExpanded)}
-        direction="row"
-        justifyContent="space-between"
-        alignItems="center"
-        paddingVertical="medium"
-        htmlStyle={{
-          borderBottom: '2px solid #f0e4d4',
-          cursor: 'pointer',
-          marginBottom: '24px',
-        }}
+        className="flex flex-row justify-between items-center pb-2 mb-6 border-b-2 border-[#f0e4d4] cursor-pointer"
       >
-        <Box direction="row" alignItems="center" gap="medium">
-          <Box
-            alignItems="center"
-            justifyContent="center"
-            radius="medium"
-            htmlStyle={{
-              width: '40px',
-              height: '40px',
-              background: 'linear-gradient(135deg, #C4956A, #a07040)',
-              fontSize: '20px',
-              boxShadow: '0 4px 12px rgba(196,149,106,0.35)',
-            }}
-          >
-            🍶
-          </Box>
-          <Box direction="column" gap="none">
+        <div className="flex flex-row items-center gap-0">
+          <img src={nurukChatImg} alt="AI 추천 아이콘" className="w-[80px] h-[80px] object-contain drop-shadow-[0_2px_8px_rgba(196,149,106,0.3)] -ml-3 mt-3" />
+          <div className="flex flex-col -ml-1">
             <h3 className="m-0 text-[20px] font-[800] text-[#2a1505] tracking-[-0.04em]">
               전통의 맥을 잇는 유사 술
             </h3>
             <p className="mt-[2px] mb-0 text-[13px] text-[#bba88a] font-medium">
               AI가 재료 구성을 분석해 선별한 비슷한 전통주입니다
             </p>
-          </Box>
-        </Box>
+          </div>
+        </div>
         
         <motion.div
           animate={{ rotate: isExpanded ? 180 : 0 }}
@@ -248,7 +230,7 @@ const SimilarRecipeSection: React.FC<SimilarRecipeSectionProps> = ({ items, isLo
         >
           <ChevronDown size={28} />
         </motion.div>
-      </Box>
+      </div>
 
       {/* 펼쳐지는 영역 */}
       <AnimatePresence initial={false}>
@@ -260,7 +242,7 @@ const SimilarRecipeSection: React.FC<SimilarRecipeSectionProps> = ({ items, isLo
             transition={{ duration: 0.4, ease: [0.04, 0.62, 0.23, 0.98] }}
             style={{ overflow: 'hidden' }}
           >
-            <div className="grid gap-4 pt-3 pb-5" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))' }}>
+            <div className="grid gap-6 pt-4 pb-10 px-4" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))' }}>
               {isLoading
                 ? Array.from({ length: 3 }).map((_, i) => <SkeletonCard key={i} />)
                 : items.map((item, i) => (

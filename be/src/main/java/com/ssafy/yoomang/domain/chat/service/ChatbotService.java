@@ -52,7 +52,7 @@ public class ChatbotService {
     public List<ChatSessionListResponseDto> getSessionList(Long userId) {
 
         // 파라미터로 받은 userId를 쿼리 메서드에 넘김
-        List<ChatSession> sessions = chatSessionRepository.findByUserIdOrderByUpdatedAtDesc(userId);
+        List<ChatSession> sessions = chatSessionRepository.findByUserIdAndStatusOrderByUpdatedAtDesc(userId, "ACTIVE");
 
         return sessions.stream().map(session -> ChatSessionListResponseDto.builder()
                 .sessionId(session.getSessionId())
@@ -61,6 +61,31 @@ public class ChatbotService {
                 .updatedAt(session.getUpdatedAt())
                 .build()
         ).collect(Collectors.toList());
+    }
+
+    @Transactional
+    public void deleteSession(Long userId, String sessionId) {
+        // 본인의 세션이면서 ACTIVE 상태인 것만 찾아서 삭제 처리
+        ChatSession session = chatSessionRepository.findBySessionIdAndUserIdAndStatus(sessionId, userId, "ACTIVE")
+                .orElseThrow(() -> new CustomException(ErrorCode.CHAT_SESSION_NOT_FOUND));
+
+        session.delete(); // 상태를 DELETED로 변경
+    }
+
+    @Transactional
+    public ChatSessionListResponseDto updateSessionTitle(Long userId, String sessionId, String newTitle) {
+        // 본인의 세션이면서 ACTIVE 상태인 것만 조회 (삭제된 방은 수정 불가)
+        ChatSession session = chatSessionRepository.findBySessionIdAndUserIdAndStatus(sessionId, userId, "ACTIVE")
+                .orElseThrow(() -> new CustomException(ErrorCode.CHAT_SESSION_NOT_FOUND));
+
+        session.updateTitle(newTitle);
+
+        return ChatSessionListResponseDto.builder()
+                .sessionId(session.getSessionId())
+                .title(session.getTitle())
+                .lastMessagePreview(session.getLastMessagePreview())
+                .updatedAt(session.getUpdatedAt())
+                .build();
     }
 
     // 무한 스크롤 커서 페이징 조회 (MongoDB 전용)

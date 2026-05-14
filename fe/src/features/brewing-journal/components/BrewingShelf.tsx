@@ -43,7 +43,7 @@ const BrewingShelf: React.FC<BrewingShelfProps> = ({
   onSelect,
   onAddNew,
 }) => {
-  const allItems = [...records, 'add' as const];
+  const allItems = ['add' as const, ...records];
 
   // ── 페이지네이션 로직 ──
   const itemsPerPage = JARS_PER_ROW * SHELF_Y_POSITIONS.length; // 15개 (3x5)
