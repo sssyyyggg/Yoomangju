@@ -107,6 +107,12 @@ public class BrewingLogService {
         BrewingStatus oldStatus = brewingLog.getStatus();
         BrewingStatus newStatus = request.getStatus();
 
+        Recipe newRecipe = brewingLog.getRecipe(); // 기본값은 기존 레시피 유지
+        if (request.getRecipeId() != null) {
+            newRecipe = recipeRepository.findById(request.getRecipeId())
+                    .orElseThrow(() -> new CustomException(ErrorCode.RECIPE_NOT_FOUND));
+        }
+
         // 수정 시에도 문헌 ID가 넘어오면 이름을 새로 갱신
         String literatureName = brewingLog.getLiteratureName();
         if (request.getLiteratureId() != null) {
@@ -115,7 +121,7 @@ public class BrewingLogService {
             literatureName = literature.getTitle();
         }
 
-        brewingLog.update(request.getTitle(), request.getExpectedEndDate(), newStatus, literatureName); // memo 부분 삭제
+        brewingLog.update(request.getTitle(), request.getExpectedEndDate(), newStatus, literatureName, newRecipe);
 
         // 경험치 지급 판단 로직
         // 상태가 '완료'가 아니었다가 '완료'로 변경된 경우에만 실행
