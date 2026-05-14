@@ -41,6 +41,8 @@ class DirectLookupServiceV2:
 
     def _lookup_by_title(self, session, title: str, source=None):
         matched = self.recipes_by_title.get(title, [])
+        if not matched:
+            matched = self._fuzzy_title_matches(title)
 
         if source:
             if isinstance(source, str):
@@ -140,6 +142,20 @@ class DirectLookupServiceV2:
                     return recipe
         return candidates[0] if candidates else None
 
+    def _fuzzy_title_matches(self, title: str) -> list[dict]:
+        normalized_query = self._normalize_lookup_text(title)
+        if not normalized_query:
+            return []
+
+        matched: list[dict] = []
+        for candidate_title, recipes in self.recipes_by_title.items():
+            normalized_candidate = self._normalize_lookup_text(candidate_title)
+            if not normalized_candidate:
+                continue
+            if normalized_candidate in normalized_query or normalized_query in normalized_candidate:
+                matched.extend(recipes)
+        return matched
+
     @staticmethod
     def _lookup_meta(title: str, selected: dict | None, matched: list[dict]) -> dict | None:
         if not selected or not matched:
@@ -160,6 +176,14 @@ class DirectLookupServiceV2:
             "match_count": len(matched),
             "auto_selected": len(matched) > 1,
         }
+
+    @staticmethod
+    def _normalize_lookup_text(value: str) -> str:
+        normalized = value or ""
+        for marker in ("설명해줘", "설명", "상세", "조회", "검색", "찾아줘", "알려줘", "보여줘", "제품", "술", "추천"):
+            normalized = normalized.replace(marker, " ")
+        normalized = re.sub(r"[^0-9A-Za-z가-힣]+", "", normalized)
+        return normalized.lower().strip()
 
     @staticmethod
     def _clear_selection(session):

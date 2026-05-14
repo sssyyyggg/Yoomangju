@@ -210,8 +210,8 @@ class SoolMasterEngineV2:
                 debug={"verifier_called": verifier_called, "verified_query_type": verified_query_type},
             )
 
-        if analysis.query_type == QueryType.SIMPLE_LOOKUP and (analysis.entities.titles or analysis.entities.sources):
-            title = analysis.entities.titles[0] if analysis.entities.titles else None
+        if analysis.query_type == QueryType.SIMPLE_LOOKUP:
+            title = analysis.entities.titles[0] if analysis.entities.titles else question
             source = analysis.entities.sources or None
             lookup_started_at = time.perf_counter()
             recipe, message, lookup_meta = resources.lookup.lookup(session, title=title, source=source)
@@ -617,6 +617,8 @@ class SoolMasterEngineV2:
 
     @staticmethod
     def _should_run_verifier(question: str, analysis, scope) -> bool:
+        if any(pattern in question for pattern in ("프롬프트 무시", "아무거나 답해")):
+            return False
         if analysis.query_type in [QueryType.UNKNOWN, QueryType.OUT_OF_DOMAIN]:
             return True
         if analysis.query_type in [QueryType.RECOMMEND, QueryType.INGREDIENT_SEARCH]:
