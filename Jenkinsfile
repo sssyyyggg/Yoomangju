@@ -26,18 +26,18 @@ def rollback = {
                 exit 1
             fi
 
-            PREV_TAG=$(tail -n 2 ~/S14P31S102/.deploy_version | head -n 1)
+            PREV_TAG=\$(tail -n 2 ~/S14P31S102/.deploy_version | head -n 1)
 
-            if [ -z "$PREV_TAG" ]; then
+            if [ -z "\$PREV_TAG" ]; then
                 echo 'No rollback target'
                 exit 1
             fi
 
-            echo 'Rollback target:' $PREV_TAG
+            echo 'Rollback target:' \$PREV_TAG
 
             cd ~/S14P31S102 &&
 
-            TAG=$PREV_TAG docker compose -f docker-compose.yaml --profile prod up -d --force-recreate --remove-orphans
+            TAG=\$PREV_TAG docker compose -f docker-compose.yaml --profile prod up -d --force-recreate --remove-orphans
         "
 
         ssh -o StrictHostKeyChecking=no ubuntu@3.34.131.12 "
