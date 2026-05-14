@@ -57,11 +57,14 @@ public class BrewingLog extends BaseTimeEntity {
     @Builder.Default // @Builder 사용 시 기본값 설정을 위해 필요
     private Boolean isExpGranted = false;
 
-    public void update(String title, LocalDate expectedEndDate, BrewingStatus status, String literatureName) {
+    public void update(String title, LocalDate expectedEndDate, BrewingStatus status, String literatureName, Recipe recipe) {
         if (title != null) this.title = title;
         if (expectedEndDate != null) this.expectedEndDate = expectedEndDate;
         if (status != null) this.status = status;
         if (literatureName != null) this.literatureName = literatureName;
+        if (recipe != null) {
+            this.recipe = recipe;
+        }
     }
 
     // 양조 완료 비즈니스 메서드 (상태 변경 + 경험치 지급 여부 반환)

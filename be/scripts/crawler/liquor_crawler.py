@@ -41,7 +41,7 @@ def crawl_literature_tailored():
                     year_match = re.search(r'\d+', author_year)
                     write_at = int(year_match.group()) if year_match else 0
 
-                    # 💡 수정된 부분: 첫 번째 숫자를 기준으로 쪼갠 뒤 맨 앞조각(저자)만 가져옵니다!
+                    # 첫 번째 숫자를 기준으로 쪼갠 뒤 맨 앞조각(저자)만 가져옵니다.
                     # 예: "저자미상 1800대 후반" -> ["저자미상 ", "800대 후반"] -> "저자미상"
                     author = re.split(r'\d', author_year)[0].strip()
 
@@ -56,7 +56,7 @@ def crawl_literature_tailored():
                     data_list.append([title_sql, author_sql, write_at, memo_sql])
 
         if not data_list:
-            print("⚠️ 파싱된 데이터가 없습니다.")
+            print("⚠파싱된 데이터가 없습니다.")
             return
 
         # 데이터 프레임 변환
@@ -78,13 +78,13 @@ def crawl_literature_tailored():
                        f"VALUES ('{row['title']}', '{row['author']}', {row['write_at']}, '{row['memo']}');\n")
                 f.write(sql)
 
-        print(f"✅ 축하합니다! 총 {len(df)}건의 데이터를 완벽하게 해체했습니다.")
-        print(f"📁 CSV 파일: {csv_path}")
-        print(f"📁 SQL 파일: {sql_path}")
+        print(f" 총 {len(df)}건의 데이터를 완벽하게 해체했습니다.")
+        print(f" CSV 파일: {csv_path}")
+        print(f" SQL 파일: {sql_path}")
 
     except Exception as e:
         import traceback
-        print(f"❌ 오류 발생:\n{traceback.format_exc()}")
+        print(f" 오류 발생:\n{traceback.format_exc()}")
 
 if __name__ == "__main__":
     crawl_literature_tailored()
