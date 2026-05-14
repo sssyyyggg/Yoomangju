@@ -9,10 +9,8 @@ services:
       context: .
       dockerfile: ai/Dockerfile
     image: yoomang-ai-local
-    environment:
-      HF_HOME: /app/.cache/huggingface
     volumes:
-      - yoomang-hf-cache:/app/.cache/huggingface
+      - yoomang-hf-cache:/cache/huggingface
 
   nginx:
     build: ./fe

@@ -96,6 +96,11 @@ services:
     environment:
       MONGO_HOST: yoomang-mongodb
       HF_HOME: /cache/huggingface
+      HF_HUB_CACHE: /cache/huggingface
+      SENTENCE_TRANSFORMERS_HOME: /cache/huggingface
+      TRANSFORMERS_CACHE: /cache/huggingface
+      HF_HUB_OFFLINE: "1"
+      TRANSFORMERS_OFFLINE: "1"
     depends_on:
       - yoomang-mongodb
       - yoomang-redis
