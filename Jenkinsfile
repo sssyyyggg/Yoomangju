@@ -37,6 +37,7 @@ def rollback = {
 
             cd ~/S14P31S102 &&
 
+            TAG=\$PREV_TAG docker compose -f docker-compose.yaml --profile prod pull &&
             TAG=\$PREV_TAG docker compose -f docker-compose.yaml --profile prod up -d --force-recreate --remove-orphans
         '
 
@@ -183,17 +184,67 @@ pipeline {
             }
         }
 
+        stage('Warmup AI Model') {
+            steps {
+                sshagent(['ec2-ssh-key']) {
+                    sh '''
+                    ssh -o StrictHostKeyChecking=no ubuntu@3.34.131.12 "
+                        docker exec yoomang-fastapi python -c \\"from sentence_transformers import CrossEncoder; CrossEncoder('BAAI/bge-reranker-v2-m3')\\"
+                    "
+                    '''
+                }
+            }
+        }
+
         stage('Health Check') {
             steps {
                 script {
                     try {
                         sshagent(['ec2-ssh-key']) {
                             sh """
-                            ssh -o StrictHostKeyChecking=no ubuntu@3.34.131.12 "
-                                sleep 40 &&
-                                curl -k -f https://yoomangju.kr/api/health &&
-                                curl -k -f https://yoomangju.kr/ai/health
-                            "
+                            ssh -o StrictHostKeyChecking=no ubuntu@3.34.131.12 '
+                                set -e
+
+                                echo "Checking Backend Health..."
+
+                                BE_OK=false
+
+                                for i in {1..30}; do
+                                  if curl -k -f https://yoomangju.kr/api/health; then
+                                    echo "BE healthy"
+                                    BE_OK=true
+                                    break
+                                  fi
+
+                                  echo "Waiting for BE..."
+                                  sleep 10
+                                done
+
+                                if [ "\$BE_OK" = false ]; then
+                                  echo "BE health check failed"
+                                  exit 1
+                                fi
+
+                                echo "Checking AI Health..."
+
+                                AI_OK=false
+
+                                for i in {1..30}; do
+                                  if curl -k -f https://yoomangju.kr/ai/health; then
+                                    echo "AI healthy"
+                                    AI_OK=true
+                                    break
+                                  fi
+
+                                  echo "Waiting for AI..."
+                                  sleep 10
+                                done
+
+                                if [ "\$AI_OK" = false ]; then
+                                  echo "AI health check failed"
+                                  exit 1
+                                fi
+                            '
 
                             ssh -o StrictHostKeyChecking=no ubuntu@3.34.131.12 "
                                 mkdir -p ~/S14P31S102 &&
