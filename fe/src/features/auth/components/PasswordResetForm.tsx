@@ -164,8 +164,8 @@ const PasswordResetForm = ({
   };
 
   return (
-    <form onSubmit={handleSubmit} className="flex flex-col w-full gap-4 px-8!">
-      <div className="flex flex-col gap-4">
+    <form onSubmit={handleSubmit} className="flex flex-1 flex-col w-full gap-4 px-8!">
+      <div className="flex flex-col gap-6">
         <FormField label="이메일" required error={errors.email}>
           <div className="flex gap-2">
             <div className="min-w-0 flex-1">
@@ -221,16 +221,17 @@ const PasswordResetForm = ({
       {notice ? <p className="footnote4 text-[#2ba61e]">{notice}</p> : null}
       {errors.submit ? <p className="footnote4 text-um-red">{errors.submit}</p> : null}
 
-      <Button
-        type="submit"
-        disabled={isBusy}
-        display="block"
-        size="medium"
-        htmlStyle={buttonStyle}
-        className="shadow-md transition-opacity hover:opacity-90"
-      >
-        {resetMutation.isPending ? "변경 중..." : "비밀번호 변경"}
-      </Button>
+      <div className="px-5 pt-8 pb-2 mt-auto">
+        <Button
+          type="submit"
+          disabled={isBusy}
+          display="block"
+          htmlStyle={buttonStyle}
+          className="shadow-md transition-opacity hover:opacity-90"
+        >
+          {resetMutation.isPending ? "변경 중..." : "비밀번호 변경"}
+        </Button>
+      </div>
     </form>
   );
 };
