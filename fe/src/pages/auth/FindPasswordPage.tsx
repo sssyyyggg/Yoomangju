@@ -7,8 +7,8 @@ const FindPasswordPage = () => {
   return (
     <>
       <AppHeader />
-      <section className="flex min-h-dvh items-center justify-center bg-um-bggray">
-        <div className="flex w-full max-w-200 p-8! flex-col gap-7 rounded-[42px] border border-um-linen bg-white/55 shadow-[0_8px_24px_rgba(68,48,36,0.18)] backdrop-blur-md sm:p-10">
+      <section className="flex min-h-[calc(100dvh-4rem)] items-center justify-center bg-um-bggray p-4">
+        <div className="flex w-full max-w-[440px] min-h-fit p-6 flex-col gap-6 rounded-[28px] border border-um-linen bg-white/55 shadow-[0_8px_24px_rgba(68,48,36,0.18)] backdrop-blur-md sm:max-w-200 sm:min-h-[670px] sm:p-10 sm:rounded-[42px] sm:gap-7">
           <header className="flex flex-col gap-2 text-center">
             {/* <h1 className="font-gowun text-5xl font-bold leading-none text-um-txtblack">UMANGJU</h1> */}
             <div className="flex justify-center">
@@ -23,7 +23,7 @@ const FindPasswordPage = () => {
             </div>
           </header>
 
-          <div className="flex justify-center w-full max-w-auto gap-6">
+          <div className="flex flex-col flex-1 w-full gap-6">
             <PasswordResetForm />
           </div>
 

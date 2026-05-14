@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import type { BrewingRecord, BrewingLogEntry } from '../types';
-import { STATUS_LABEL } from '../mockData';
-import { Badge, Button } from '@/shared/components/common';
+
+import { Button } from '@/shared/components/common';
 import BrewingLogFormModal from './BrewingLogFormModal';
 import BrewingLogTimeline from './BrewingLogTimeline';
 import IconButton from './IconButton';
@@ -10,25 +10,15 @@ import { calcElapsedDays, calcRemainDays, formatDate } from '../utils';
 // 레시피 군집(AI 추천) 연동을 위한 Import
 import { useRecipeCluster } from '../../recipes/hooks';
 import SimilarRecipeSection from '../../recipes/components/SimilarRecipeSection';
+import { useCreateMemo, useDeleteMemo, useUpdateMemo } from '../hooks';
 
-// ────────────────────────────────────────────────────────────────
-// 뱃지 색상 매핑
-// ────────────────────────────────────────────────────────────────
-const getBadgeColor = (status: string): 'grey' | 'blue' | 'green' | 'red' => {
-  switch (status) {
-    case 'fermenting': return 'blue';
-    case 'aging':      return 'green';
-    case 'completed':  return 'red';
-    default:           return 'grey';
-  }
-};
+
 
 // ────────────────────────────────────────────────────────────────
 // BrewingDetailPanel Props
 // ────────────────────────────────────────────────────────────────
 interface BrewingDetailPanelProps {
   record: BrewingRecord | null;
-  onLogsChange?: (recordId: string, logs: BrewingLogEntry[]) => void;
   /** 양조 상세 정보 자체를 수정할 때 호출 */
   onEditRecord?: (record: BrewingRecord) => void;
   /** 양조 일지 삭제 시 호출 */
@@ -46,11 +36,15 @@ type ModalState =
 // BrewingDetailPanel — 오른쪽 상세 정보 패널 (메인)
 // ────────────────────────────────────────────────────────────────
 const BrewingDetailPanel: React.FC<BrewingDetailPanelProps> = ({
-  record, onLogsChange, onEditRecord, onDeleteRecord, onComplete,
+  record, onEditRecord, onDeleteRecord, onComplete,
 }) => {
   const [logs, setLogs] = useState<BrewingLogEntry[]>(record?.logs ?? []);
   const [modal, setModal] = useState<ModalState>({ open: false });
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
+  
+  const { mutate: createMemo } = useCreateMemo();
+  const { mutate: deleteMemo } = useDeleteMemo();
+  const { mutate: updateMemo } = useUpdateMemo();
 
   // AI 군집 추천 데이터 패치 (record 변경 시 hook 호출이 보장되도록 최상단 배치)
   const { data: clusterData, isLoading: isClusterLoading } = useRecipeCluster(record?.mappingKey);
@@ -60,7 +54,7 @@ const BrewingDetailPanel: React.FC<BrewingDetailPanelProps> = ({
     setLogs(record?.logs ?? []);
     setModal({ open: false });
     setDeleteConfirmId(null);
-  }, [record?.id]);
+  }, [record]);
 
   if (!record) return <EmptyDetailState />;
 
@@ -69,33 +63,67 @@ const BrewingDetailPanel: React.FC<BrewingDetailPanelProps> = ({
 
   // ── 로그 CRUD 핸들러 ──────────────────────────────────────────
   const handleAddLog = (data: Omit<BrewingLogEntry, 'id'>) => {
-    const updated = [...logs, { ...data, id: `log-${Date.now()}` }];
-    setLogs(updated);
-    onLogsChange?.(record.id, updated);
-    setModal({ open: false });
+    if (!record) return;
+    createMemo({
+      logId: Number(record.id),
+      data: {
+        title: data.title,
+        content: data.content,
+      }
+    }, {
+      onSuccess: () => {
+        setModal({ open: false });
+      }
+    });
   };
 
   const handleEditLog = (data: Omit<BrewingLogEntry, 'id'>) => {
-    if (modal.open && modal.mode === 'edit') {
-      const updated = logs.map((l) => l.id === modal.target.id ? { ...l, ...data } : l);
-      setLogs(updated);
-      onLogsChange?.(record.id, updated);
+    if (!record || !modal.open || modal.mode !== 'edit') return;
+    
+    const targetId = modal.target.id;
+    if (targetId.startsWith('init-')) {
+      alert('기본 시작 기록은 수정할 수 없습니다.');
+      setModal({ open: false });
+      return;
     }
-    setModal({ open: false });
+
+    updateMemo({
+      logId: Number(record.id),
+      memoId: Number(targetId),
+      data: {
+        title: data.title,
+        content: data.content,
+      }
+    }, {
+      onSuccess: () => {
+        setModal({ open: false });
+      }
+    });
   };
 
   const handleDeleteLog = (id: string) => {
-    const updated = logs.filter((l) => l.id !== id);
-    setLogs(updated);
-    onLogsChange?.(record.id, updated);
-    setDeleteConfirmId(null);
+    if (!record) return;
+    if (id.startsWith('init-')) {
+      alert('기본 시작 기록은 삭제할 수 없습니다.');
+      setDeleteConfirmId(null);
+      return;
+    }
+
+    deleteMemo({
+      logId: Number(record.id),
+      memoId: Number(id)
+    }, {
+      onSuccess: () => {
+        setDeleteConfirmId(null);
+      }
+    });
   };
 
   return (
     <div className="flex flex-col gap-4 h-full overflow-y-auto pr-[2px]">
 
       {/* ── 상단: 이름 + 상태 배지 ── */}
-      <div className="rounded-2xl py-5 px-[22px] border border-[#f0dfc8]" style={{ background: 'linear-gradient(135deg, #fff8f0 0%, #fef3e2 100%)', boxShadow: '0 2px 12px rgba(180,130,70,0.08)' }}>
+      <div className="rounded-2xl py-5 px-[22px] border border-[#f0dfc8] bg-[linear-gradient(135deg,#fff8f0_0%,#fef3e2_100%)] shadow-[0_2px_12px_rgba(180,130,70,0.08)]">
         <div className="flex items-center justify-between">
           <div className="flex-1">
             <div className="flex items-center gap-[10px]">
@@ -115,9 +143,7 @@ const BrewingDetailPanel: React.FC<BrewingDetailPanelProps> = ({
               {record.recipeSource ?? record.recipe}
             </p>
           </div>
-          <Badge color={getBadgeColor(record.status)} size="small" variant="fill">
-            {STATUS_LABEL[record.status] ?? '알 수 없음'}
-          </Badge>
+
         </div>
       </div>
 
@@ -166,10 +192,10 @@ const BrewingDetailPanel: React.FC<BrewingDetailPanelProps> = ({
 
       {/* ── 완성 처리 배너 (미완성 상태일 때만 표시) ── */}
       {record.status !== 'completed' && onComplete && (
-        <div className="py-4 px-[18px] border border-[#a7f3d0] rounded-[14px]" style={{ background: 'linear-gradient(135deg, #f0fff4 0%, #e8f8ef 100%)' }}>
+        <div className="py-4 px-[18px] border border-[#a7f3d0] rounded-[14px] bg-[linear-gradient(135deg,#f0fff4_0%,#e8f8ef_100%)]">
           <div className="flex items-center justify-between gap-3">
             <div>
-              <p className="m-0 text-[13px] font-bold text-[#065f46]">한 업이 완성되었나요?</p>
+              <p className="m-0 text-[13px] font-bold text-[#065f46]">이 제조 작업을 완료하시겠습니까?</p>
               <p className="mt-[2px] mb-0 text-[11px] text-[#34d399]">제조 완료를 클릭하면 '완성' 선반으로 이동됩니다.</p>
             </div>
             <Button

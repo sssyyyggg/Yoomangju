@@ -3,6 +3,7 @@ import React from 'react';
 // 배경 이미지는 public 폴더에 복사하거나 import 사용
 // 현재 구조에 맞게 직접 import
 import backgroundImg from '@/assets/images/homeImage/background.png';
+import headlinerImg from '@/assets/images/homeImage/headliner.png';
 import sul1 from '@/assets/images/homeImage/sul1.jpg';
 import sul2 from '@/assets/images/homeImage/sul2.jpg';
 import sul3 from '@/assets/images/homeImage/sul3.jpg';
@@ -30,14 +31,19 @@ const HomeImageSliderSection: React.FC = () => {
 
   return (
     <section
-      className="relative w-full overflow-hidden pt-[400px] pb-5 min-h-[600px]"
+      className="relative w-full overflow-hidden pt-[220px] md:pt-[380px] pb-5 min-h-[380px] md:min-h-[600px] bg-center bg-no-repeat bg-[length:140%_auto] md:bg-cover"
       style={{
         backgroundImage: `url(${backgroundImg})`,
-        backgroundSize: 'cover',
-        backgroundPosition: 'center center',
-        backgroundRepeat: 'no-repeat',
       }}
     >
+      {/* 헤드라이너 이미지 (중앙 배치) */}
+      <div className="absolute top-[140px] md:top-[180px] left-1/2 -translate-x-1/2 w-full flex justify-center px-6 z-10">
+        <img 
+          src={headlinerImg} 
+          alt="유망주 헤드라이너" 
+          className="w-[460px] max-w-[98%] md:w-[840px] h-auto drop-shadow-sm" 
+        />
+      </div>
       {/* 슬라이더 트랙 */}
       <div className="relative w-full overflow-hidden">
         <div
@@ -50,7 +56,7 @@ const HomeImageSliderSection: React.FC = () => {
           {duplicatedImages.map((item, index) => (
             <div
               key={index}
-              className="shrink-0 w-[240px] h-[160px] rounded-2xl overflow-hidden shadow-[0_8px_24px_rgba(0,0,0,0.25)] transition-transform duration-[400ms] ease-in-out"
+              className="shrink-0 w-[160px] h-[110px] md:w-[280px] md:h-[180px] rounded-2xl overflow-hidden shadow-[0_6px_16px_rgba(0,0,0,0.2)] md:shadow-[0_8px_24px_rgba(0,0,0,0.25)] transition-transform duration-[400ms] ease-in-out"
               onMouseEnter={(e) => { (e.currentTarget as HTMLDivElement).style.transform = 'scale(1.04)'; }}
               onMouseLeave={(e) => { (e.currentTarget as HTMLDivElement).style.transform = 'scale(1)'; }}
             >

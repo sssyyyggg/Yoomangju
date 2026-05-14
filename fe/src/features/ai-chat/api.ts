@@ -23,11 +23,10 @@ function normalizeMessage(
 }
 
 export const aiChatApi = {
-  ask: async (
-    payload: AskChatRequest,
-    signal?: AbortSignal
-  ): Promise<ChatMessageResponse> => {
-    const response = await api.post<AskChatResponse>("/api/chats/ask", payload, { signal });
+  ask: async (payload: AskChatRequest): Promise<ChatMessageResponse> => {
+    const response = await api.post<AskChatResponse>("/api/chats/ask", payload, {
+      timeout: 30000,
+    });
     return normalizeMessage(response.data.data, payload.sessionId ?? null);
   },
 

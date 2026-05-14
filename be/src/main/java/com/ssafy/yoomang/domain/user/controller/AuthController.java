@@ -59,17 +59,14 @@ public class AuthController {
     public ApiResponse<Void> logout(
             HttpServletRequest request,
             HttpServletResponse response,
-            // 🌟 1. UserDetails 대신 바로 Long 타입으로 받습니다!
             @AuthenticationPrincipal Long userId
     ) {
-        // 🌟 2. 방어 로직: 토큰이 없거나 잘못되어 userId가 null로 들어오면 막아줍니다.
+        // 방어 로직: 토큰이 없거나 잘못되어 userId가 null로 들어오면 막기
         if (userId == null) {
             return ApiResponse.error(401, "인증되지 않은 사용자입니다. (로그인이 필요합니다)");
         }
 
-        // 🌟 3. userDetails.getUsername() 파싱 로직 삭제! (이미 userId를 받았으니까요)
-
-        // 4. 쿠키에서 현재 Access Token 찾기
+        // 쿠키에서 현재 Access Token 찾기
         String accessToken = null;
         Cookie[] cookies = request.getCookies();
         if (cookies != null) {
@@ -81,7 +78,7 @@ public class AuthController {
             }
         }
 
-        // 스웨거 테스트를 위해 헤더에서도 한 번 더 찾아줍니다.
+        // 스웨거 테스트를 위해 헤더에서도 한 번 더 찾기
         if (accessToken == null) {
             String bearerToken = request.getHeader("Authorization");
             if (bearerToken != null && bearerToken.startsWith("Bearer ")) {
@@ -89,12 +86,12 @@ public class AuthController {
             }
         }
 
-        // 5. 토큰 블랙리스트 처리
+        // 토큰 블랙리스트 처리
         if (accessToken != null) {
             authService.logout(accessToken, userId);
         }
 
-        // 6. 쿠키 삭제
+        // 쿠키 삭제
         Cookie cookie = new Cookie("accessToken", null);
         cookie.setHttpOnly(true);
         cookie.setPath("/");
@@ -107,7 +104,7 @@ public class AuthController {
     @Operation(summary = "비밀번호 수정 코드 요청",
             description = "비밀번호 수정 시 인증에 필요한 코드를 해당 이메일로 전송")
     @PostMapping("/password/reset-request")
-    public ApiResponse<Void> requestPasswordReset( // 🌟 타입 변경
+    public ApiResponse<Void> requestPasswordReset(
                                                    @RequestBody(
                                                            content = @Content(
                                                                    examples = @ExampleObject(value = "{\"email\":\"test@test.com\"}")
@@ -117,19 +114,19 @@ public class AuthController {
         String email = request.get("email");
 
         if (email == null || email.trim().isEmpty()) {
-            // 🌟 400 Bad Request 에러 응답 처리
+
             return ApiResponse.error(400, "이메일을 입력해주세요.");
         }
 
         authService.sendPasswordResetCode(email);
-        // 🌟 성공 메시지 응답
+
         return ApiResponse.success("비밀번호 코드 발송");
     }
 
     @Operation(summary = "비밀번호 수정",
             description = "발급받은 코드 인증 요청 및 비밀번호 수정 요청")
     @PostMapping("/password/reset")
-    public ApiResponse<Void> resetPassword( // 🌟 타입 변경
+    public ApiResponse<Void> resetPassword(
                                             @RequestBody(
                                                     content = @Content(
                                                             examples = @ExampleObject(value = "{\"email\":\"test@test.com\", \"auth_code\":\"123456\", \"new_password\":\"newPassword123!\"}")
@@ -141,12 +138,12 @@ public class AuthController {
         String newPassword = request.get("new_password");
 
         if (email == null || authCode == null || newPassword == null) {
-            // 🌟 400 Bad Request 에러 응답 처리
+
             return ApiResponse.error(400, "필수 정보가 누락되었습니다.");
         }
 
         authService.resetPassword(email, authCode, newPassword);
-        // 🌟 성공 메시지 응답
+
         return ApiResponse.success("비밀번호 변경 완료");
     }
 }

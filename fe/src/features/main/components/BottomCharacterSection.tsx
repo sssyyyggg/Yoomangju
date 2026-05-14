@@ -1,7 +1,22 @@
-import React from 'react';
+import React, { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import nurukImg from '@/assets/icon/nuruk.png';
+import speechBubbleImg from '@/assets/images/homeImage/speech_bubble.png';
+import { useAuthUser } from '@/features/auth/hooks';
 
 const BottomCharacterSection: React.FC = () => {
+  const [isHovered, setIsHovered] = useState(false);
+  const navigate = useNavigate();
+  const { data: user } = useAuthUser();
+
+  const handleCharacterClick = () => {
+    if (user) {
+      navigate('/chatbot');
+    } else {
+      navigate('/login');
+    }
+  };
+
   return (
     <section className="relative w-full bg-white overflow-hidden flex flex-col items-center justify-start pt-20 pb-0 min-h-[480px]">
       {/* 텍스트 메시지 영역 */}
@@ -25,15 +40,35 @@ const BottomCharacterSection: React.FC = () => {
           style={{ borderRadius: '300px 300px 0 0' }}
         />
 
-        {/* 누룩이 캐릭터 — 반원 위에 올라타도록 z-index 높게 */}
-        <img
-          src={nurukImg}
-          alt="유망주 마스코트 누룩이"
-          className="relative z-[1] w-[200px] h-auto object-contain mb-0 transition-transform duration-300 ease-in-out"
-          style={{ filter: 'drop-shadow(0 8px 24px rgba(0,0,0,0.12))' }}
-          onMouseEnter={(e) => { (e.currentTarget as HTMLImageElement).style.transform = 'scale(1.05)'; }}
-          onMouseLeave={(e) => { (e.currentTarget as HTMLImageElement).style.transform = 'scale(1)'; }}
-        />
+        {/* 캐릭터 영역 (말풍선을 위해 relative 컨테이너 사용) */}
+        <div className="relative z-[1] mb-0">
+          {/* 말풍선 이미지 — 호버 시 표시 */}
+          <div 
+            className={`absolute -top-24 -left-20 w-[160px] transition-all duration-300 pointer-events-none ${
+              isHovered ? 'opacity-100 translate-y-0 scale-100' : 'opacity-0 translate-y-4 scale-90'
+            }`}
+          >
+            <img 
+              src={speechBubbleImg} 
+              alt="말풍선" 
+              className="w-full h-auto drop-shadow-md animate-[softBounce_2s_infinite]" 
+            />
+          </div>
+
+          {/* 누룩이 캐릭터 */}
+          <img
+            src={nurukImg}
+            alt="유망주 마스코트 누룩이"
+            className="w-[200px] h-auto object-contain transition-transform duration-300 ease-in-out cursor-pointer"
+            style={{ 
+              filter: 'drop-shadow(0 8px 24px rgba(0,0,0,0.12))',
+              transform: isHovered ? 'scale(1.05)' : 'scale(1)'
+            }}
+            onClick={handleCharacterClick}
+            onMouseEnter={() => setIsHovered(true)}
+            onMouseLeave={() => setIsHovered(false)}
+          />
+        </div>
       </div>
     </section>
   );

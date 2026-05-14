@@ -18,10 +18,8 @@ public class RecipeDetailResponseDto {
     private String country;
     private String region;
 
-    // 🌟 추가: 문헌 정보
     private List<String> literatureTitles;
 
-    // 🌟 추가: 몽고DB에서 가져올 데이터
     private String trsText;
     private String speed;
 

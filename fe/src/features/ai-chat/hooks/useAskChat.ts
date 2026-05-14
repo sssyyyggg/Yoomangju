@@ -7,15 +7,11 @@ import type { AskChatRequest, ChatMessageResponse, ChatRoom } from "../types";
 import { updateExistingRoomCache } from "../utils/chatRoom";
 import { isValidChatSessionId } from "../utils/chatSession";
 
-type AskChatMutationVariables = AskChatRequest & {
-  signal?: AbortSignal;
-};
-
 export function useAskChat() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: ({ signal, ...payload }: AskChatMutationVariables) => aiChatApi.ask(payload, signal),
+    mutationFn: (payload: AskChatRequest) => aiChatApi.ask(payload),
     onSuccess: async (answer, variables) => {
       const sessionId = isValidChatSessionId(answer.sessionId)
         ? answer.sessionId

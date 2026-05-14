@@ -29,7 +29,6 @@ public class OpenAiService {
     private String chatModel;
 
     public String getSimulationFeedback(String prompt) {
-        // GMS URL은 이미 전체 경로를 포함하고 있으므로 그대로 사용합니다.
         String apiUrl = baseUrl;
 
         HttpHeaders headers = new HttpHeaders();
@@ -43,7 +42,7 @@ public class OpenAiService {
         Map<String, Object> requestBody = new HashMap<>();
         requestBody.put("model", chatModel);
 
-        // 클로드 모델은 max_tokens를 필수로 요구합니다.
+        // 클로드 모델은 max_tokens를 필수로 요구
         requestBody.put("max_tokens", 1024);
         requestBody.put("temperature", 0.3);
 

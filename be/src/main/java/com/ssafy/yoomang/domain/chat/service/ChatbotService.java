@@ -44,32 +44,15 @@ public class ChatbotService {
     private final ChatMessageRepository chatMessageRepository; // 초기 생성했던 ChatHistory 대체용 repository임
     private final UserRepository userRepository;
 
-    // 빈 등록된 RestTemplate이 있다면 생성자 주입을 받는 것이 더 좋지만, 현재 구조 유지
     private final RestTemplate restTemplate = new RestTemplate();
-    private final ObjectMapper objectMapper; // JSON 파싱을 위해 주입받습니다.
-
-    // 채팅방 생성 (MySQL 전용) -> 첫 채팅시 채팅방 생성이기에 사용하지 않음
-//    @Transactional
-//    public String createSession(Long userId) {
-//        User user = userRepository.findById(userId)
-//                .orElseThrow(() -> new IllegalArgumentException("사용자를 찾을 수 없습니다."));
-//
-//        ChatSession newSession = ChatSession.builder()
-//                .sessionId(UUID.randomUUID().toString())
-//                .user(user)
-//                .title("새로운 대화")
-//                .lastMessagePreview("대화를 시작해보세요.")
-//                .build();
-//
-//        chatSessionRepository.save(newSession);
-//        return newSession.getSessionId();
-//    }
+    private final ObjectMapper objectMapper; // JSON 파싱을 위해 주입
 
     // 채팅방 목록 조회 (MySQL 전용)
     @Transactional(readOnly = true)
     public List<ChatSessionListResponseDto> getSessionList(Long userId) {
-        // TODO: 향후 레포지토리에 findByUser_IdOrderByUpdatedAtDesc 쿼리 메서드 추가 권장
-        List<ChatSession> sessions = chatSessionRepository.findAll();
+
+        // 파라미터로 받은 userId를 쿼리 메서드에 넘김
+        List<ChatSession> sessions = chatSessionRepository.findByUserIdAndStatusOrderByUpdatedAtDesc(userId, "ACTIVE");
 
         return sessions.stream().map(session -> ChatSessionListResponseDto.builder()
                 .sessionId(session.getSessionId())
@@ -80,20 +63,45 @@ public class ChatbotService {
         ).collect(Collectors.toList());
     }
 
+    @Transactional
+    public void deleteSession(Long userId, String sessionId) {
+        // 본인의 세션이면서 ACTIVE 상태인 것만 찾아서 삭제 처리
+        ChatSession session = chatSessionRepository.findBySessionIdAndUserIdAndStatus(sessionId, userId, "ACTIVE")
+                .orElseThrow(() -> new CustomException(ErrorCode.CHAT_SESSION_NOT_FOUND));
+
+        session.delete(); // 상태를 DELETED로 변경
+    }
+
+    @Transactional
+    public ChatSessionListResponseDto updateSessionTitle(Long userId, String sessionId, String newTitle) {
+        // 본인의 세션이면서 ACTIVE 상태인 것만 조회 (삭제된 방은 수정 불가)
+        ChatSession session = chatSessionRepository.findBySessionIdAndUserIdAndStatus(sessionId, userId, "ACTIVE")
+                .orElseThrow(() -> new CustomException(ErrorCode.CHAT_SESSION_NOT_FOUND));
+
+        session.updateTitle(newTitle);
+
+        return ChatSessionListResponseDto.builder()
+                .sessionId(session.getSessionId())
+                .title(session.getTitle())
+                .lastMessagePreview(session.getLastMessagePreview())
+                .updatedAt(session.getUpdatedAt())
+                .build();
+    }
+
     // 무한 스크롤 커서 페이징 조회 (MongoDB 전용)
     @Transactional(readOnly = true)
     public List<ChatMessageResponseDto> getMessages(Long userId, String sessionId, String cursorId) {
 
-        // 1. 방이 존재하는지 확인
+        // 방이 존재하는지 확인
         ChatSession session = chatSessionRepository.findById(sessionId)
                 .orElseThrow(() -> new CustomException(ErrorCode.CHAT_SESSION_NOT_FOUND));
 
-        // 2. 남의 방인지 소유권 검증
+        // 남의 방인지 소유권 검증
         if (!session.getUser().getId().equals(userId)) {
             throw new CustomException(ErrorCode.FORBIDDEN_ACCESS); // 403 권한 없음
         }
 
-        // 3. 메시지 조회
+        // 메시지 조회
         List<ChatMessage> messages;
 
         if (cursorId == null || cursorId.isEmpty()) {
@@ -114,16 +122,16 @@ public class ChatbotService {
         ).collect(Collectors.toList());
     }
 
-    // 2번 패턴: 세션이 없으면 즉석에서 만들고, 바로 FastAPI로 전송!
+    // 세션이 없으면 즉석에서 만들고, 바로 FastAPI로 전송
     @Transactional
     public ChatMessageResponseDto askChatbot(Long userId, ChatbotAskRequestDto request) {
         String sessionId = request.getSessionId();
         ChatSession chatSession;
         String userQuestion = request.getQuestion();
 
-        // 1. 세션 ID가 비어있으면 즉시 "새 채팅방" 생성 (Lazy Creation)
+        // 세션 ID가 비어있으면 즉시 "새 채팅방" 생성 (Lazy Creation)
         if (sessionId == null || sessionId.trim().isEmpty()) {
-            sessionId = UUID.randomUUID().toString(); // 방금 만든 따끈따끈한 ID!
+            sessionId = UUID.randomUUID().toString(); // 즉시 만든 ID
 
             User user = userRepository.findById(userId)
                     .orElseThrow(() -> new CustomException(ErrorCode.USER_NOT_FOUND)); // 사용자가 없을때
@@ -147,7 +155,7 @@ public class ChatbotService {
             }
         }
 
-        // 2. 유저의 질문을 몽고DB에 저장 (위에서 생성한 sessionId 사용)
+        // 유저의 질문을 몽고DB에 저장 (위에서 생성한 sessionId 사용)
         ChatMessage userMessage = ChatMessage.builder()
                 .sessionId(sessionId)
                 .userId(userId)
@@ -157,10 +165,10 @@ public class ChatbotService {
                 .build();
         chatMessageRepository.save(userMessage);
 
-        // 3. FastAPI 호출 (방금 생성한 sessionId가 즉시 넘어감)
+        // FastAPI 호출 (방금 생성한 sessionId가 즉시 넘어감)
         FastApiChatResponseDto aiResponse = callFastApi(sessionId, userQuestion);
 
-        // 4. AI 답변 몽고DB 저장
+        // AI 답변 몽고DB 저장
         ChatMessage aiMessage = ChatMessage.builder()
                 .sessionId(sessionId)
                 .userId(userId)
@@ -171,13 +179,13 @@ public class ChatbotService {
                 .build();
         chatMessageRepository.save(aiMessage);
 
-        // 5. 채팅방(MySQL) 요약 및 메시지 카운트 업데이트
+        // 채팅방(MySQL) 메시지 카운트 업데이트
         chatSession.updateSessionSummary(aiResponse.getAnswer());
         chatSessionRepository.save(chatSession);
 
-        // 6. 프론트엔드에게 새로 만들어진 sessionId와 응답 내용을 반환
+        // 프론트엔드에게 새로 만들어진 sessionId와 응답 내용을 반환
         return ChatMessageResponseDto.builder()
-                .sessionId(sessionId) // 프론트는 이걸 받아서 다음 질문 때 써야 함!
+                .sessionId(sessionId) // 프론트는 이걸 받아서 다음 질문 때 써야 함
                 .messageId(aiMessage.getId())
                 .role(aiMessage.getRole())
                 .content(aiMessage.getContent())
@@ -188,9 +196,6 @@ public class ChatbotService {
 
     @Value("${ai.chatbot.url}")
     private String aiServerUrl;
-
-    // Map 타입 통신을 버리고, 객체(DTO) 기반의 안전한 통신으로 변경
-    // ... 상단 코드 생략 ...
 
     private FastApiChatResponseDto callFastApi(String sessionId, String question) {
         FastApiChatRequestDto requestDto = new FastApiChatRequestDto(sessionId, question);
@@ -211,7 +216,7 @@ public class ChatbotService {
                 FastApiApiResponse<FastApiChatResponseDto> body = responseEntity.getBody();
 
                 if (body != null && body.success() && body.data() != null) {
-                    return body.data(); // 성공하면 즉시 리턴하고 루프 탈출!
+                    return body.data(); // 성공하면 즉시 리턴하고 루프 탈출
                 } else {
                     throw new CustomException(ErrorCode.AI_INTERNAL_ERROR);
                 }
@@ -228,15 +233,15 @@ public class ChatbotService {
                         log.error("[AI 에러 발생] 시도 횟수: {}/{}, 코드: {}, 메시지: {}",
                                 attempt, maxRetries, aiErrorCode, errorDetail.message());
 
-                        // 🌟 핵심 로직: retryable이 true이고, 아직 최대 시도 횟수가 남았다면 재시도!
+                        // 핵심 로직: retryable이 true이고, 아직 최대 시도 횟수가 남았다면 재시도
                         if (errorDetail.retryable() && attempt < maxRetries) {
-                            log.info("⏳ 1초 후 AI 서버에 요청을 재시도합니다...");
+                            log.info("1초 후 AI 서버에 요청을 재시도합니다.");
                             try {
                                 Thread.sleep(1000); // 1초 대기 (백오프)
                             } catch (InterruptedException ie) {
                                 Thread.currentThread().interrupt();
                             }
-                            continue; // 🔄 다음 루프로 넘어가서 통신을 다시 시도함
+                            continue; // 다음 루프로 넘어가서 통신을 다시 시도함
                         }
 
                         // 재시도가 불가능(false)하거나, 최대 횟수를 다 썼다면 예외를 던짐

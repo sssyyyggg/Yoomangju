@@ -60,7 +60,6 @@ export type BrewingFormData = {
   expectedEndDate: string;
   status: BrewingStatus;
   volume: string;
-  memo: string;
 };
 
 // ────────────────────────────────────────────────────────────────
@@ -75,7 +74,6 @@ export interface BrewingLogRegistRequest {
   startDate: string;         // YYYY-MM-DD
   expectedEndDate: string;   // YYYY-MM-DD
   status: string;            // 예: "IN_PROGRESS"
-  memo: string;
 }
 
 /** 양조 일지 수정 요청 (PATCH /api/log/{logId}) */
@@ -86,8 +84,31 @@ export interface BrewingLogUpdateRequest {
   startDate: string;
   expectedEndDate: string;
   status: string;
-  memo: string;
 }
+
+/** 메모 DTO */
+export interface BrewingMemoDTO {
+  memoId: number;
+  title: string;
+  content: string;
+  createdAt: string;
+}
+
+/** 메모 작성 요청 (POST /api/log/{logId}/memos) */
+export interface BrewingMemoRegistRequest {
+  title: string;
+  content: string;
+}
+
+/** 메모 수정 요청 (PATCH /api/log/{logId}/memos/{memoId}) */
+export interface BrewingMemoUpdateRequest {
+  title: string;
+  content: string;
+}
+
+/** 메모 응답 (작성/수정 공통) */
+export type BrewingMemoResponse = BrewingApiResponse<BrewingMemoDTO>;
+
 
 /** 양조 일지 등록 응답 (200 OK) */
 export interface BrewingLogRegistResponse {
@@ -99,7 +120,7 @@ export interface BrewingLogRegistResponse {
   startDate: string;
   expectedEndDate: string;
   status: string;
-  memo: string;
+  memos: BrewingMemoDTO[];
   mappingKey: string;
 }
 
@@ -113,7 +134,7 @@ export interface BrewingLogDetailResponse {
   startDate: string;
   expectedEndDate: string;
   status: string;
-  memo: string;
+  memos: BrewingMemoDTO[];
   mappingKey: string;
   updatedAt?: string; // 최근 수정일 (서버에서 추가될 경우 대응)
 }

@@ -133,11 +133,11 @@ const RecipesPage: React.FC = () => {
   return (
     <div className="min-h-screen" style={{ background: 'linear-gradient(160deg, #fffdf9 0%, #fdf5e6 60%, #f9edd8 100%)' }}>
       <AppHeader />
-      <main className="max-w-[1100px] mx-auto pt-10 px-6 pb-[60px]">
+      <main className="max-w-[1100px] mx-auto pt-6 md:pt-10 px-3 md:px-6 pb-[60px]">
         
-        <div className="text-center mb-8">
-          <h1 className="m-0 mb-2 text-[28px] font-[800] text-[#2a1505]">전통주 레시피</h1>
-          <p className="m-0 text-[14px] text-[#9a7a55]">{totalElements}개의 전통주 레시피가 있습니다</p>
+        <div className="text-center mb-6 md:mb-8">
+          <h1 className="m-0 mb-2 text-[22px] md:text-[28px] font-[800] text-[#2a1505]">전통주 레시피</h1>
+          <p className="m-0 text-[13px] md:text-[14px] text-[#9a7a55]">{totalElements}개의 전통주 레시피가 있습니다</p>
         </div>
 
         <div className="max-w-[500px] mx-auto mb-7">
@@ -174,11 +174,8 @@ const RecipesPage: React.FC = () => {
           ) : (
             <>
               <div
-                className="grid gap-4"
-                style={{
-                  gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))',
-                  pointerEvents: isNavigatingToDetail ? 'none' : 'auto'
-                }}
+                className="grid gap-3 md:gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3"
+                style={{ pointerEvents: isNavigatingToDetail ? 'none' : 'auto' }}
               >
                 {recipes.map((recipe: any) => (
                   <RecipeCard key={recipe.recipeId} recipe={recipe} onClick={handleRecipeClick} />
@@ -201,7 +198,7 @@ const RecipesPage: React.FC = () => {
         {/* 상단 이동 버튼 */}
         <button
           onClick={scrollToTop}
-          className={`fixed bottom-10 right-10 w-[56px] h-[56px] rounded-full text-white border-none cursor-pointer flex items-center justify-center text-[24px] z-[1000] transition-all duration-300 shadow-[0_4px_16px_rgba(139,115,85,0.3)] hover:-translate-y-[5px] hover:shadow-[0_6px_20px_rgba(139,115,85,0.4)] ${showScrollTop ? 'opacity-100 visible translate-y-0' : 'opacity-0 invisible translate-y-5'}`}
+          className={`fixed bottom-6 right-4 md:bottom-10 md:right-10 w-[48px] h-[48px] md:w-[56px] md:h-[56px] rounded-full text-white border-none cursor-pointer flex items-center justify-center text-[20px] md:text-[24px] z-[1000] transition-all duration-300 shadow-[0_4px_16px_rgba(139,115,85,0.3)] hover:-translate-y-[5px] hover:shadow-[0_6px_20px_rgba(139,115,85,0.4)] ${showScrollTop ? 'opacity-100 visible translate-y-0' : 'opacity-0 invisible translate-y-5'}`}
           style={{ background: 'linear-gradient(135deg, #C4956A, #a07040)' }}
         >
           ↑

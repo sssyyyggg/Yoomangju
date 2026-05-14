@@ -1,5 +1,6 @@
 package com.ssafy.yoomang.domain.chat.controller;
 
+import com.ssafy.yoomang.domain.chat.dto.request.ChatSessionUpdateRequestDto;
 import com.ssafy.yoomang.domain.chat.dto.request.ChatbotAskRequestDto;
 import com.ssafy.yoomang.domain.chat.dto.response.ChatMessageResponseDto;
 import com.ssafy.yoomang.domain.chat.dto.response.ChatSessionListResponseDto;
@@ -26,14 +27,7 @@ public class ChatbotController {
 
     private final ChatbotService chatbotService;
 
-    // 공통 로그인 검증 메서드 (재사용성을 위해)
-    private void validateLoginUser(Long userId) {
-        if (userId == null) {
-            throw new CustomException(ErrorCode.UNAUTHORIZED); // 401 에러
-        }
-    }
-
-    // 2. 채팅방 목록 조회
+    // 채팅방 목록 조회
     @GetMapping
     @Operation(
             summary = "채팅방 목록 조회",
@@ -45,12 +39,11 @@ public class ChatbotController {
     public ApiResponse<List<ChatSessionListResponseDto>> getSessionList(
             @Parameter(hidden = true) @AuthenticationPrincipal Long userId //  프론트에서 안 보이게 숨김 처리
     ) {
-        validateLoginUser(userId); // 로그인 체크 여부
         return ApiResponse.success(chatbotService.getSessionList(userId));
     }
 
 
-    // 3. 채팅 기록 조회 (무한 스크롤)
+    // 채팅 기록 조회 (무한 스크롤)
     @GetMapping("/{sessionId}/messages")
     @Operation(
             summary = "채팅 기록 조회 (무한 스크롤)",
@@ -65,13 +58,12 @@ public class ChatbotController {
             @Parameter(description = "무한 스크롤 기준점: 화면 맨 위에 보이는 가장 오래된 메시지의 ID (처음엔 생략 가능)")
             @RequestParam(required = false) String cursorId
     ) {
-        validateLoginUser(userId);
         return ApiResponse.success(chatbotService.getMessages(userId, sessionId, cursorId));
     }
 
 
-    // 4. 질문 전송 (첫 질문 시 자동 생성)
-    @PostMapping("/ask") // {sessionId} 제거
+    // 질문 전송 (첫 질문 시 자동 생성)
+    @PostMapping("/ask")
     @Operation(
             summary = "AI 챗봇에게 질문 전송 (첫 질문 시 채팅방 자동 생성)",
             description = "사용자가 입력한 질문을 AI 서버(FastAPI)로 전송합니다.<br>" +
@@ -82,8 +74,33 @@ public class ChatbotController {
             @Parameter(hidden = true) @AuthenticationPrincipal Long userId,
             @Valid @RequestBody ChatbotAskRequestDto request
     ) {
-        validateLoginUser(userId);
         // 경로 변수(PathVariable) 없이 DTO로만 처리합니다.
         return ApiResponse.success(chatbotService.askChatbot(userId, request));
+    }
+
+    @DeleteMapping("/{sessionId}")
+    @Operation(
+            summary = "채팅방 삭제 (Soft Delete)",
+            description = "특정 채팅방을 삭제 처리합니다. 실제 DB에서 삭제되지 않고 상태값만 변경되어 목록에서 사라집니다."
+    )
+    public ApiResponse<Void> deleteSession(
+            @Parameter(hidden = true) @AuthenticationPrincipal Long userId,
+            @PathVariable String sessionId
+    ) {
+        chatbotService.deleteSession(userId, sessionId);
+        return ApiResponse.success("채팅방이 성공적으로 삭제되었습니다.");
+    }
+
+    @PatchMapping("/{sessionId}/title")
+    @Operation(
+            summary = "채팅방 제목 수정",
+            description = "특정 채팅방의 이름을 변경합니다."
+    )
+    public ApiResponse<ChatSessionListResponseDto> updateSessionTitle(
+            @Parameter(hidden = true) @AuthenticationPrincipal Long userId,
+            @PathVariable String sessionId,
+            @Valid @RequestBody ChatSessionUpdateRequestDto request
+    ) {
+        return ApiResponse.success(chatbotService.updateSessionTitle(userId, sessionId, request.getTitle()));
     }
 }

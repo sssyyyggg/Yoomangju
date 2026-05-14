@@ -110,8 +110,8 @@ const SignupForm = () => {
   };
 
   return (
-    <form onSubmit={handleSubmit} className="flex w-full flex-col gap-4 px-8!">
-      <div className="flex flex-col gap-5">
+    <form onSubmit={handleSubmit} className="flex flex-1 w-full flex-col gap-4 px-8!">
+      <div className="flex flex-col gap-6">
         <FormField label="이메일" required error={errors.email}>
           <Input
             id="email"
@@ -155,7 +155,7 @@ const SignupForm = () => {
         {errors.submit ? <p className="footnote4 text-um-red">{errors.submit}</p> : null}
       </div>
 
-      <div className="px-5 pt-8 pb-2">
+      <div className="px-5 pt-8 pb-2 mt-auto">
         <Button
           type="submit"
           disabled={signupMutation.isPending}

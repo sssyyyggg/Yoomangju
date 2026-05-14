@@ -14,9 +14,6 @@ public class RecipeSearchCondition {
     private String categoryType;  // category_type
     private String categoryGrain; // category_grain
     private String categoryMash;  // category_mash
-//    private String era;
-//    private String country;
-//    private String region;
     private String season;
     private Long literatureId;
 }

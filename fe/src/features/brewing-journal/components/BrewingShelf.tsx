@@ -43,7 +43,7 @@ const BrewingShelf: React.FC<BrewingShelfProps> = ({
   onSelect,
   onAddNew,
 }) => {
-  const allItems = [...records, 'add' as const];
+  const allItems = ['add' as const, ...records];
 
   // ── 페이지네이션 로직 ──
   const itemsPerPage = JARS_PER_ROW * SHELF_Y_POSITIONS.length; // 15개 (3x5)
@@ -62,12 +62,8 @@ const BrewingShelf: React.FC<BrewingShelfProps> = ({
 
   return (
     <div
-      className="flex flex-col h-full relative bg-no-repeat"
-      style={{
-        backgroundImage: `url(${shelfImg})`,
-        backgroundSize: '100% calc(100% - 60px)',
-        backgroundPosition: 'center bottom',
-      }}
+      className="flex flex-col h-full relative bg-no-repeat bg-[center_bottom] bg-[length:100%_calc(100%-60px)]"
+      style={{ backgroundImage: `url(${shelfImg})` }}
     >
       {/* 헤더 */}
       <div className="px-5 py-4 bg-[#fdf8f2]/90 backdrop-blur-[8px] border-b border-[#e8d5b8]/60 relative z-20 flex items-center justify-between">

@@ -1,9 +1,11 @@
 package com.ssafy.yoomang.domain.brewing.controller;
 
 import com.ssafy.yoomang.domain.brewing.dto.request.BrewingLogRequest;
+import com.ssafy.yoomang.domain.brewing.dto.request.BrewingMemoRequest;
 import com.ssafy.yoomang.domain.brewing.dto.response.BrewingLogResponse;
+import com.ssafy.yoomang.domain.brewing.dto.response.BrewingMemoResponse;
 import com.ssafy.yoomang.domain.brewing.service.BrewingLogService;
-import com.ssafy.yoomang.global.util.ApiResponse; // 🌟 import 추가
+import com.ssafy.yoomang.global.util.ApiResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -54,7 +56,34 @@ public class BrewingLogController {
     public ApiResponse<Void> delete(@AuthenticationPrincipal Long userId,
                                     @PathVariable Long logId) {
         brewingLogService.deleteLog(userId, logId);
-        // 🌟 삭제 완료 시 메시지만 전달
+        // 삭제 완료 시 메시지만 전달
         return ApiResponse.success("양조 일지가 성공적으로 삭제되었습니다.");
     }
+
+    @Operation(summary = "메모 작성")
+    @PostMapping("/{logId}/memos")
+    public ApiResponse<BrewingMemoResponse> createMemo(@AuthenticationPrincipal Long userId,
+                                                       @PathVariable Long logId,
+                                                       @Valid @RequestBody BrewingMemoRequest request) {
+        return ApiResponse.success(brewingLogService.createMemo(userId, logId, request));
+    }
+
+    @Operation(summary = "메모 수정")
+    @PatchMapping("/{logId}/memos/{memoId}")
+    public ApiResponse<BrewingMemoResponse> updateMemo(@AuthenticationPrincipal Long userId,
+                                                       @PathVariable Long logId,
+                                                       @PathVariable Long memoId,
+                                                       @Valid @RequestBody BrewingMemoRequest request) {
+        return ApiResponse.success(brewingLogService.updateMemo(userId, logId, memoId, request));
+    }
+
+    @Operation(summary = "메모 삭제")
+    @DeleteMapping("/{logId}/memos/{memoId}")
+    public ApiResponse<Void> deleteMemo(@AuthenticationPrincipal Long userId,
+                                        @PathVariable Long logId,
+                                        @PathVariable Long memoId) {
+        brewingLogService.deleteMemo(userId, logId, memoId);
+        return ApiResponse.success("메모가 삭제되었습니다.");
+    }
+
 }

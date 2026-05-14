@@ -7,7 +7,6 @@ import java.util.List; // 🌟 Collection 대신 List 임포트!
 
 public interface BrewingLogRepository extends JpaRepository<BrewingLog, Long> {
 
-    // 🌟 반환 타입을 List<BrewingLog>로 변경!
     List<BrewingLog> findAllByUserIdOrderByCreatedAtDesc(Long userId);
 
 }

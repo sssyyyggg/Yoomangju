@@ -49,18 +49,6 @@ export function createErrorAssistantMessage(
   };
 }
 
-export function createCanceledAssistantMessage(sessionId: string | null): ChatMessage {
-  return {
-    sessionId,
-    messageId: `local-assistant-canceled-${Date.now()}`,
-    role: "assistant",
-    content: "답변 생성을 중단했습니다.",
-    timestamp: new Date().toISOString(),
-    relatedRecipeIds: [],
-    status: "canceled",
-  };
-}
-
 export function formatChatMessageTime(timestamp: string) {
   return new Intl.DateTimeFormat("ko-KR", {
     month: "2-digit",
