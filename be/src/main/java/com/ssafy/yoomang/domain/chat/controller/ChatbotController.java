@@ -27,13 +27,6 @@ public class ChatbotController {
 
     private final ChatbotService chatbotService;
 
-    // 공통 로그인 검증 메서드 (재사용성을 위해)
-    private void validateLoginUser(Long userId) {
-        if (userId == null) {
-            throw new CustomException(ErrorCode.UNAUTHORIZED); // 401 에러
-        }
-    }
-
     // 채팅방 목록 조회
     @GetMapping
     @Operation(
@@ -46,7 +39,6 @@ public class ChatbotController {
     public ApiResponse<List<ChatSessionListResponseDto>> getSessionList(
             @Parameter(hidden = true) @AuthenticationPrincipal Long userId //  프론트에서 안 보이게 숨김 처리
     ) {
-        validateLoginUser(userId); // 로그인 체크 여부
         return ApiResponse.success(chatbotService.getSessionList(userId));
     }
 
@@ -66,7 +58,6 @@ public class ChatbotController {
             @Parameter(description = "무한 스크롤 기준점: 화면 맨 위에 보이는 가장 오래된 메시지의 ID (처음엔 생략 가능)")
             @RequestParam(required = false) String cursorId
     ) {
-        validateLoginUser(userId);
         return ApiResponse.success(chatbotService.getMessages(userId, sessionId, cursorId));
     }
 
@@ -83,7 +74,6 @@ public class ChatbotController {
             @Parameter(hidden = true) @AuthenticationPrincipal Long userId,
             @Valid @RequestBody ChatbotAskRequestDto request
     ) {
-        validateLoginUser(userId);
         // 경로 변수(PathVariable) 없이 DTO로만 처리합니다.
         return ApiResponse.success(chatbotService.askChatbot(userId, request));
     }
@@ -97,7 +87,6 @@ public class ChatbotController {
             @Parameter(hidden = true) @AuthenticationPrincipal Long userId,
             @PathVariable String sessionId
     ) {
-        validateLoginUser(userId);
         chatbotService.deleteSession(userId, sessionId);
         return ApiResponse.success("채팅방이 성공적으로 삭제되었습니다.");
     }
@@ -112,7 +101,6 @@ public class ChatbotController {
             @PathVariable String sessionId,
             @Valid @RequestBody ChatSessionUpdateRequestDto request
     ) {
-        validateLoginUser(userId);
         return ApiResponse.success(chatbotService.updateSessionTitle(userId, sessionId, request.getTitle()));
     }
 }
