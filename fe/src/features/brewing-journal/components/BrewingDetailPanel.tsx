@@ -153,9 +153,7 @@ const BrewingDetailPanel: React.FC<BrewingDetailPanelProps> = ({
               {record.recipeSource ?? record.recipe}
             </p>
           </div>
-          <Badge color={getBadgeColor(record.status)} size="small" variant="fill">
-            {STATUS_LABEL[record.status] ?? '알 수 없음'}
-          </Badge>
+
         </div>
       </div>
 
@@ -207,7 +205,7 @@ const BrewingDetailPanel: React.FC<BrewingDetailPanelProps> = ({
         <div className="py-4 px-[18px] border border-[#a7f3d0] rounded-[14px] bg-[linear-gradient(135deg,#f0fff4_0%,#e8f8ef_100%)]">
           <div className="flex items-center justify-between gap-3">
             <div>
-              <p className="m-0 text-[13px] font-bold text-[#065f46]">한 업이 완성되었나요?</p>
+              <p className="m-0 text-[13px] font-bold text-[#065f46]">이 제조 작업을 완료하시겠습니까?</p>
               <p className="mt-[2px] mb-0 text-[11px] text-[#34d399]">제조 완료를 클릭하면 '완성' 선반으로 이동됩니다.</p>
             </div>
             <Button

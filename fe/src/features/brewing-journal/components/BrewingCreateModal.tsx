@@ -131,11 +131,23 @@ const BrewingCreateModal: React.FC<BrewingCreateModalProps> = ({
 
   const validate = (): boolean => {
     const newErrors: typeof errors = {};
-    if (!form.name.trim()) newErrors.name = '술 이름을 입력해주세요.';
-    if (!form.recipe.trim()) newErrors.recipe = '레시피를 선택하거나 입력해주세요.';
+    if (!form.name.trim()) {
+      newErrors.name = '술 이름을 입력해주세요.';
+    } else if (form.name.length > 100) {
+      newErrors.name = '술 이름은 100자 이하로 입력해주세요.';
+    }
+    if (!form.recipeId) {
+      newErrors.recipe = '검색 결과 목록에서 정확한 레시피를 선택해주세요.';
+    } else if (!form.recipe.trim()) {
+      newErrors.recipe = '레시피를 선택하거나 입력해주세요.';
+    }
     if (!form.literatureId) newErrors.literatureId = '문헌을 선택해주세요.' as any;
     if (!form.startDate) newErrors.startDate = '시작일을 입력해주세요.';
-    if (!form.expectedEndDate) newErrors.expectedEndDate = '완성 예정일을 입력해주세요.';
+    if (!form.expectedEndDate) {
+      newErrors.expectedEndDate = '완성 예정일을 입력해주세요.';
+    } else if (form.startDate && new Date(form.expectedEndDate) < new Date(form.startDate)) {
+      newErrors.expectedEndDate = '완성 예정일은 시작일보다 과거일 수 없습니다.';
+    }
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
@@ -189,6 +201,7 @@ const BrewingCreateModal: React.FC<BrewingCreateModalProps> = ({
                 value={form.name}
                 onChange={(v) => handleChange('name', v)}
                 error={!!errors.name}
+                maxLength={100}
               />
             </FormField>
 
@@ -201,6 +214,16 @@ const BrewingCreateModal: React.FC<BrewingCreateModalProps> = ({
                   onChange={(v) => {
                     setRecipeQuery(v);
                     handleChange('recipe', v);
+                    
+                    // 타이핑 중에는 정확히 일치하는 레시피가 있으면 자동 선택, 없으면 recipeId 초기화
+                    const exactMatch = suggestions.find(s => s.title === v);
+                    if (exactMatch) {
+                      handleChange('recipeId', exactMatch.recipeId);
+                      handleChange('name', exactMatch.title);
+                    } else {
+                      handleChange('recipeId', undefined);
+                    }
+                    
                     setShowSuggestions(true);
                   }}
                   onFocus={() => setShowSuggestions(true)}
@@ -222,6 +245,8 @@ const BrewingCreateModal: React.FC<BrewingCreateModalProps> = ({
                           onClick={() => {
                             handleChange('recipe', s.title);
                             handleChange('recipeId', s.recipeId);
+                            // 술 이름(name) 필드도 레시피 이름으로 자동 입력 (수정 모달에서도 갱신되도록 항상 업데이트)
+                            handleChange('name', s.title);
                             // 문헌 정보는 title(일지 제목)이 아닌 recipeSource에 조용히 저장
                             let litTitle = '';
                             if (s.literatureTitles && s.literatureTitles.length > 0) {
@@ -290,6 +315,20 @@ const BrewingCreateModal: React.FC<BrewingCreateModalProps> = ({
                   const selectedLit = literatures.find((l) => l.id === selectedId);
                   handleChange('literatureId', selectedId);
                   handleChange('literatureName', selectedLit?.title || '');
+                  
+                  // 선택한 문헌명과 현재 입력된 레시피명에 일치하는 레시피가 있다면 recipeId도 자동 업데이트
+                  if (form.recipe && selectedLit) {
+                    const matchingRecipe = suggestions.find(s => {
+                      if (s.title !== form.recipe) return false;
+                      return s.literatureTitles?.some((lit: any) => {
+                        const litTitle = typeof lit === 'object' ? (lit.title || lit.name) : lit;
+                        return litTitle === selectedLit.title;
+                      });
+                    });
+                    if (matchingRecipe) {
+                      handleChange('recipeId', matchingRecipe.recipeId);
+                    }
+                  }
                 }}
                 options={[
                   { value: '', label: '문헌을 선택해주세요' },
@@ -319,15 +358,7 @@ const BrewingCreateModal: React.FC<BrewingCreateModalProps> = ({
               </FormField>
             </div>
 
-            {/* 현재 상태 */}
-            <FormField label="현재 상태" required>
-              <Select
-                value={form.status}
-                onChange={(v) => handleChange('status', v as BrewingStatus)}
-                options={STATUS_OPTIONS}
-                fullWidth
-              />
-            </FormField>
+
           </div>
 
           {/* 버튼 영역 */}
@@ -352,7 +383,17 @@ const BrewingCreateModal: React.FC<BrewingCreateModalProps> = ({
                 boxShadow: '0 4px 12px rgba(196,149,106,0.35)',
               }}
             >
-              {mode === 'create' ? '🏺 양조 일지 등록하기' : '🏺 정보 수정 완료'}
+              {mode === 'create' ? (
+                <>
+                  <span className="hidden sm:inline">양조 일지 등록하기</span>
+                  <span className="inline sm:hidden">등록</span>
+                </>
+              ) : (
+                <>
+                  <span className="hidden sm:inline">정보 수정 완료</span>
+                  <span className="inline sm:hidden">수정 완료</span>
+                </>
+              )}
             </Button>
           </div>
         </form>

@@ -97,23 +97,46 @@ const BrewingJournalPage: React.FC = () => {
 
   // ── 새 양조 일지 생성 ──
   const handleCreate = (formData: BrewingFormData) => {
+    // 시작일이 미래인지 판별
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const startDate = new Date(formData.startDate);
+    startDate.setHours(0, 0, 0, 0);
+    const isFuture = startDate > today;
+
     registerLog({
       recipeId: formData.recipeId || 1, 
       literatureId: formData.literatureId || undefined,
       title: formData.name,
       startDate: formData.startDate,
       expectedEndDate: formData.expectedEndDate,
-      status: 'IN_PROGRESS',
+      status: 'IN_PROGRESS', // 백엔드에서 무조건 IN_PROGRESS로 강제 생성함
     }, {
       onSuccess: (response: any) => {
-        // Axios interceptor에 따라 response.data 객체 안에 있거나, response 최상단에 있을 수 있음
         const newLogId = response?.data?.logId ?? response?.logId;
         if (newLogId) {
+          setSelectedId(String(newLogId));
+
+          // 미래 날짜인 경우: 생성 직후 강제로 상태를 PREPARING으로 변경하는 업데이트 요청
+          if (isFuture) {
+            updateLog({
+              logId: newLogId,
+              data: {
+                recipeId: formData.recipeId!,
+                literatureId: formData.literatureId || undefined,
+                title: formData.name,
+                startDate: formData.startDate,
+                expectedEndDate: formData.expectedEndDate,
+                status: 'PREPARING',
+              }
+            });
+          }
+
           createMemo({
             logId: newLogId,
             data: {
-              title: '양조 시작',
-              content: '전통주 양조를 시작했습니다.',
+              title: isFuture ? '양조 준비' : '양조 시작',
+              content: isFuture ? '양조 시작을 기다리고 있습니다.' : '전통주 양조를 시작했습니다.',
             }
           }, {
             onSuccess: () => {
@@ -133,7 +156,7 @@ const BrewingJournalPage: React.FC = () => {
     updateLog({
       logId: Number(selectedId),
       data: {
-        recipeId: formData.recipeId || 1,
+        recipeId: formData.recipeId!,
         literatureId: formData.literatureId || undefined,
         title: formData.name,
         startDate: formData.startDate,
@@ -262,6 +285,7 @@ const BrewingJournalPage: React.FC = () => {
           mode={modalMode}
           initialData={modalMode === 'edit' && selectedRecord ? {
             name: selectedRecord.name,
+            recipeId: selectedRecord.recipeId,
             recipe: selectedRecord.recipe,
             recipeSource: selectedRecord.recipeSource || '',
             literatureId: selectedRecord.literatureId,
