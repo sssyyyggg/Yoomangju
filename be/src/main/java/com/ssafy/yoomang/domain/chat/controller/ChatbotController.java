@@ -1,5 +1,6 @@
 package com.ssafy.yoomang.domain.chat.controller;
 
+import com.ssafy.yoomang.domain.chat.dto.request.ChatSessionUpdateRequestDto;
 import com.ssafy.yoomang.domain.chat.dto.request.ChatbotAskRequestDto;
 import com.ssafy.yoomang.domain.chat.dto.response.ChatMessageResponseDto;
 import com.ssafy.yoomang.domain.chat.dto.response.ChatSessionListResponseDto;
@@ -85,5 +86,33 @@ public class ChatbotController {
         validateLoginUser(userId);
         // 경로 변수(PathVariable) 없이 DTO로만 처리합니다.
         return ApiResponse.success(chatbotService.askChatbot(userId, request));
+    }
+
+    @DeleteMapping("/{sessionId}")
+    @Operation(
+            summary = "채팅방 삭제 (Soft Delete)",
+            description = "특정 채팅방을 삭제 처리합니다. 실제 DB에서 삭제되지 않고 상태값만 변경되어 목록에서 사라집니다."
+    )
+    public ApiResponse<Void> deleteSession(
+            @Parameter(hidden = true) @AuthenticationPrincipal Long userId,
+            @PathVariable String sessionId
+    ) {
+        validateLoginUser(userId);
+        chatbotService.deleteSession(userId, sessionId);
+        return ApiResponse.success("채팅방이 성공적으로 삭제되었습니다.");
+    }
+
+    @PatchMapping("/{sessionId}/title")
+    @Operation(
+            summary = "채팅방 제목 수정",
+            description = "특정 채팅방의 이름을 변경합니다."
+    )
+    public ApiResponse<ChatSessionListResponseDto> updateSessionTitle(
+            @Parameter(hidden = true) @AuthenticationPrincipal Long userId,
+            @PathVariable String sessionId,
+            @Valid @RequestBody ChatSessionUpdateRequestDto request
+    ) {
+        validateLoginUser(userId);
+        return ApiResponse.success(chatbotService.updateSessionTitle(userId, sessionId, request.getTitle()));
     }
 }
