@@ -87,6 +87,9 @@ public class SimulationService {
         [유저가 실제로 넣은 재료 구성]
         %s
         
+        [유저가 설정한 양조 환경]
+        온도: %s, 발효일: %s
+        
         [백엔드 시스템 연산 결과]
         - 누락된 필수 재료: %s
         - 수분 및 물리적 상태: %s
@@ -109,7 +112,7 @@ public class SimulationService {
         """,
                 originalRecipe.getTitle(),
                 originalRecipe.getIndexText(),
-                userDetailIngredients,
+                userDetailIngredients,request.getTemperature(),request.getFermentationDays(),
                 missingText, status, estimatedAbv, estimatedAbv);
 
         String aiJsonResponse = openAiService.getSimulationFeedback(prompt);

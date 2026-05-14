@@ -20,7 +20,7 @@ def generate_final_erd_sql():
             # 한 줄씩 읽지 않고, 파일 전체를 통째로 읽어옵니다.
             content = f.read()
 
-        # "INSERT INTO literature"를 기준으로 덩어리째 쪼개서 멀티라인 문제를 회피합니다.
+        # "INSERT INTO literature"를 기준으로 덩어리째 쪼개서 멀티라인 문제를 회피
         statements = content.split("INSERT INTO literature")
         lit_id = 1
 
@@ -28,7 +28,7 @@ def generate_final_erd_sql():
             if not stmt.strip():
                 continue
 
-            # 🌟 핵심 해결책: memo 안의 줄바꿈(\n) 때문에 따옴표가 끊기는 현상 방지!
+            # 핵심: memo 안의 줄바꿈(\n) 때문에 따옴표가 끊기는 현상 방지
             # 줄바꿈을 띄어쓰기(공백) 한 칸으로 치환하여 안전한 한 줄짜리 쿼리로 만듭니다.
             clean_stmt = stmt.replace('\n', ' ')
 
@@ -49,7 +49,7 @@ def generate_final_erd_sql():
                 lit_inserts.append(new_line.strip())
                 lit_id += 1
     else:
-        print("⚠️ insert_literature_final.sql 파일이 없어 문헌 데이터를 건너뜁니다.")
+        print("insert_literature_final.sql 파일이 없어 문헌 데이터를 건너뜁니다.")
 
     # ---------------------------------------------------------
     # [1] 재료(Ingredients) 사전 파싱
@@ -98,7 +98,7 @@ def generate_final_erd_sql():
         category_mash = facets.get('category_mash', '')
 
         # =========================================================
-        # 🌟 철벽 방어: Season 추출 로직 (JSON 모든 깊이 탐색)
+        # Season 추출 로직 (JSON 모든 깊이 탐색)
         # =========================================================
         raw_season = recipe.get('season')
         if not raw_season:
@@ -212,7 +212,7 @@ def generate_final_erd_sql():
         f.write("-- [3] Recipe-Ingredient Mappings\n" + "\n".join(mapping_inserts) + "\n\n")
         f.write("-- [4] Literature-Recipe Mappings (source)\n" + "\n".join(source_inserts))
 
-    print(f"✅ 완료! Season 속성이 '봄, 가을' 형태로 정확히 변환되어 저장되었습니다.")
+    print(f" Season 속성이 '봄, 가을' 형태로 정확히 변환되어 저장되었습니다.")
 
 if __name__ == "__main__":
     generate_final_erd_sql()
