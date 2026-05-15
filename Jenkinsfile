@@ -59,6 +59,12 @@ def rollback = {
 }
 
 def hasAppChanges() {
+
+    if (!env.GIT_PREVIOUS_SUCCESSFUL_COMMIT) {
+        echo "No previous successful commit found"
+        return true
+    }
+
     def changedFiles = sh(
         script: """
             git diff --name-only \
