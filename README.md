@@ -1,5 +1,3 @@
----
-
 # 🍶 Yoomang (유망): AI 기반 전통주 레시피 플랫폼
 
 > "전통의 향을 현대의 기술로 빚다"  
@@ -63,7 +61,7 @@ Infrastructure & DevOps
 
 ## 🏗 시스템 아키텍처
 
-```mermaid
+```
 graph TD
     User((사용자)) <--> FE[React Frontend]
     FE <--> BE[Spring Boot Backend]
