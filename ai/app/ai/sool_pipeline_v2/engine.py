@@ -763,7 +763,12 @@ class SoolMasterEngineV2:
                 return False
             if analysis.entities.titles or analysis.entities.sources:
                 return False
-            if analysis.constraints.include_ingredients or analysis.constraints.exclude_ingredients or analysis.constraints.meta_features:
+            if (
+                analysis.constraints.include_ingredients
+                or analysis.constraints.exclude_ingredients
+                or analysis.constraints.include_ingredient_categories
+                or analysis.constraints.meta_features
+            ):
                 return False
             liquor_terms = ("술", "전통주", "현대주", "막걸리", "소주", "청주", "탁주")
             return not any(term in question for term in liquor_terms)

@@ -172,6 +172,9 @@ class TemplateAnswerServiceV2:
         if query_type in [QueryType.ATTRIBUTE_DETAIL, QueryType.PROCEDURE_DETAIL] and "포함돼" in question and docs:
             return self._inclusion_answer(docs, domain)
 
+        if query_type == QueryType.INGREDIENT_SEARCH and domain == SoolDomain.MODERN:
+            return self._modern_ingredient_answer(docs)
+
         if query_type in [QueryType.RECOMMEND, QueryType.INGREDIENT_SEARCH]:
             subject = "현대주 후보" if domain == SoolDomain.MODERN else "전통주 후보"
             lines = [f"조건에 맞는 {subject}는 아래와 같습니다."]
@@ -426,6 +429,23 @@ class TemplateAnswerServiceV2:
             timings={},
         )
 
+    def _modern_ingredient_answer(self, docs: list) -> AnswerResult:
+        lines = ["조건에 맞는 현대주 후보는 아래와 같습니다."]
+        for index, doc in enumerate(docs[:4], 1):
+            metadata = getattr(doc, "metadata", {}) or {}
+            title = metadata.get("title", "제목 없음")
+            source = metadata.get("source", "출처 미상")
+            ingredients = self._extract_ingredient_text(doc) or "성분 정보 없음"
+            lines.append(f"\n{index}. **{title} ({source})**")
+            lines.append(f"   - 성분: {ingredients}")
+        return AnswerResult(
+            answer="\n".join(lines),
+            answer_type="modern_ingredient_template",
+            llm_called=False,
+            evidence=self.formatter.evidence(docs[:4]),
+            timings={},
+        )
+
     @staticmethod
     def _doc_lines(docs: list, preview_len: int) -> list[str]:
         lines = []
@@ -479,6 +499,14 @@ class TemplateAnswerServiceV2:
         if not matches:
             return None
         return sum(int(value) for value in matches)
+
+    @staticmethod
+    def _extract_ingredient_text(doc) -> str | None:
+        content = getattr(doc, "page_content", "") or ""
+        match = re.search(r"성분[:\s]*([^도특]+?)(?:도수|특이 사항|데이터셋|$)", content)
+        if match:
+            return match.group(1).strip(" -")
+        return None
 
     def _normalize_compare_docs(self, docs: list) -> list:
         normalized = []

@@ -97,6 +97,7 @@ class AnalysisService:
         "이거",
         "그거",
         "얘",
+        "지금",
         "이 술",
         "그 술",
         "이 레시피",
@@ -144,8 +145,11 @@ class AnalysisService:
         "페어링",
         "선물",
         "초보",
+        "입문자",
+        "입문자용",
         "산뜻",
         "가벼운",
+        "빠른",
         "달달",
         "깔끔",
         "상큼",
@@ -172,11 +176,14 @@ class AnalysisService:
         "낮은 도수",
         "높지 않은",
         "초보",
+        "입문자",
+        "입문자용",
         "한식",
         "해산물",
         "산뜻",
         "깔끔",
         "상큼",
+        "빠른",
         "여름",
         "겨울",
         "봄",
@@ -314,6 +321,14 @@ class AnalysisService:
         constraints = self._backfill_contextual_ingredient_constraints(normalized, scoped_session, scope, knowledge, constraints)
         if query_type == QueryType.COMPARE:
             entities = self._refine_compare_entities(domain, knowledge, entities, constraints, titles, sources)
+            if scope.scope_type == ScopeType.CURRENT_RECIPE and len(entities.recipe_ids) == 1 and scoped_session.current_focus_recipe_id():
+                current_id = str(scoped_session.current_focus_recipe_id())
+                if current_id not in entities.recipe_ids:
+                    entities = EntityMatch(
+                        recipe_ids=[current_id] + list(entities.recipe_ids),
+                        titles=[scoped_session.current_focus.get("title") or scoped_session.current_title] + list(entities.titles),
+                        sources=[scoped_session.current_focus.get("source") or scoped_session.current_source] + list(entities.sources),
+                    )
         if (
             domain == SoolDomain.TRADITIONAL
             and scope.scope_type == ScopeType.EXPLICIT_RECIPE
@@ -761,11 +776,7 @@ class AnalysisService:
         target_phrases = constraints.compare_targets or titles
         for phrase in target_phrases[:2]:
             normalized_phrase = self._normalize_compare_target_phrase(phrase)
-            phrase_titles = self._find_matches_fast(normalized_phrase, knowledge.recipe_titles)
-            phrase_sources = self._find_matches_fast(normalized_phrase, knowledge.sources)
-            if not phrase_titles:
-                continue
-            recipe = self._find_recipe_by_title(domain, phrase_titles[0], phrase_sources or sources)
+            recipe = self._resolve_recipe_from_phrase(domain, knowledge, normalized_phrase, sources)
             if not recipe:
                 continue
             recipe_id = str(recipe.get("recipe_id"))
@@ -807,6 +818,37 @@ class AnalysisService:
         normalized = re.sub(r"(비교해줘|비교|같은 술이야|같은 술인가|같은 술인지|같아\??)\s*$", "", normalized)
         normalized = re.sub(r"(도|은|는|이|가|을|를)\s*$", "", normalized)
         return normalized.strip()
+
+    def _resolve_recipe_from_phrase(
+        self,
+        domain: str,
+        knowledge: DomainKnowledge,
+        phrase: str,
+        sources: list[str] | None = None,
+    ) -> dict | None:
+        phrase_titles = self._find_matches_fast(phrase, knowledge.recipe_titles)
+        phrase_sources = self._find_matches_fast(phrase, knowledge.sources)
+        if phrase_titles:
+            recipe = self._find_recipe_by_title(domain, phrase_titles[0], phrase_sources or sources)
+            if recipe:
+                return recipe
+
+        normalized_phrase = self._normalize_match_text(phrase)
+        best_recipe = None
+        best_score = 0
+        for recipe in knowledge.recipes:
+            title = recipe.get("title") or ""
+            normalized_title = self._normalize_match_text(title)
+            if not normalized_phrase or not normalized_title:
+                continue
+            if normalized_phrase not in normalized_title and normalized_title not in normalized_phrase:
+                continue
+            score = min(len(normalized_phrase), len(normalized_title))
+            if score <= best_score:
+                continue
+            best_score = score
+            best_recipe = recipe
+        return best_recipe
 
     def _resolve_query_type(
         self,
@@ -1003,6 +1045,8 @@ class AnalysisService:
             return False
         if any(marker in question for marker in self.CURRENT_RECIPE_MARKERS):
             return True
+        if self._has_ratio_intent(question) and self._has_amount_expression(question):
+            return True
         if self._has_ingredient_query_marker(question) and any(marker in question for marker in ("그런", "이런")):
             return True
         if self._has_attribute_marker(question) or any(marker in question for marker in self.PROCEDURE_MARKERS + self.COMPARE_MARKERS):
@@ -1053,6 +1097,8 @@ class AnalysisService:
         if self._looks_like_fresh_lookup_request(question):
             return False
         if any(marker in question for marker in self.CURRENT_RECIPE_MARKERS):
+            return True
+        if self._has_ratio_intent(question) and self._has_amount_expression(question):
             return True
         if self._has_compare_marker(question):
             return True
@@ -1476,7 +1522,9 @@ class AnalysisService:
     def _is_compare_question(self, question: str, scope: ScopeResolution, entities: EntityMatch) -> bool:
         if self._has_compare_marker(question):
             return True
-        if scope.scope_type == ScopeType.CURRENT_RECIPE and self._looks_like_current_recipe_comparison(question) and len(entities.recipe_ids) >= 2:
+        if scope.scope_type == ScopeType.CURRENT_RECIPE and self._looks_like_current_recipe_comparison(question) and len(entities.recipe_ids) >= 1:
+            return True
+        if scope.scope_type == ScopeType.CURRENT_RECIPE and self._has_compare_marker(question) and len(entities.recipe_ids) >= 1:
             return True
         if scope.scope_type == ScopeType.COMPARE_CONTEXT and self._looks_like_relative_choice(question):
             return True
