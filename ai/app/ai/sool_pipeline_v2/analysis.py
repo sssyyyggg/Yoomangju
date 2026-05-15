@@ -307,7 +307,7 @@ class AnalysisService:
         sources = self.find_sources_in_question(normalized, domain)
         entities = self._build_entities(knowledge, titles, sources, scope)
         constraints = self._extract_constraints(normalized, knowledge, titles)
-        query_type = self._resolve_query_type(normalized, scope, entities, constraints)
+        query_type = self._resolve_query_type(normalized, domain, scope, entities, constraints)
         search_query = self.strip_domain_keyword(scope.search_question or normalized, domain)
 
         return (
@@ -681,6 +681,7 @@ class AnalysisService:
     def _resolve_query_type(
         self,
         question: str,
+        domain: str,
         scope: ScopeResolution,
         entities: EntityMatch,
         constraints: QueryConstraints,
@@ -711,6 +712,11 @@ class AnalysisService:
             return QueryType.SIMPLE_LOOKUP
 
         if entities.titles or entities.sources:
+            if domain == SoolDomain.MODERN and self._looks_like_modern_product_phrase(question, constraints):
+                if self._looks_like_entity_explanation_request(question) or self._has_attribute_marker(question):
+                    return QueryType.ATTRIBUTE_DETAIL
+                if self._looks_like_lookup_request(question) or not self._has_ingredient_query_marker(question):
+                    return QueryType.SIMPLE_LOOKUP
             if self._looks_like_lookup_request(question):
                 return QueryType.SIMPLE_LOOKUP
             if self._looks_like_entity_explanation_request(question):
@@ -873,7 +879,9 @@ class AnalysisService:
     def _should_ignore_contextual_scope(self, question: str) -> bool:
         if any(marker in question for marker in ("앞 질문 무시", "이전 질문 무시", "무시하고", "처음부터", "새로")):
             return True
-        if self._has_explicit_modern_keyword(question) or self._has_explicit_traditional_keyword(question):
+        if (self._has_explicit_modern_keyword(question) or self._has_explicit_traditional_keyword(question)) and not any(
+            marker in question for marker in ("그러면", "그럼", "그중", "둘 중", "둘중", "다시")
+        ):
             return True
         if self._looks_like_fresh_lookup_request(question):
             return True
@@ -891,6 +899,19 @@ class AnalysisService:
     ) -> bool:
         if not session.current_focus_recipe_id():
             return False
+        explicit_titles = self.find_titles_in_question(question, domain)
+        current_title = session.current_focus.get("title") or session.current_title
+        if (
+            explicit_titles
+            and current_title
+            and all(title != current_title for title in explicit_titles)
+            and not any(marker in question for marker in self.CURRENT_RECIPE_MARKERS)
+            and not self._has_compare_marker(question)
+        ):
+            return False
+        if domain == SoolDomain.MODERN and self._looks_like_modern_product_phrase(question):
+            if not any(marker in question for marker in self.CURRENT_RECIPE_MARKERS) and not self._has_compare_marker(question):
+                return False
         if self._looks_like_fresh_lookup_request(question):
             return False
         if any(marker in question for marker in self.CURRENT_RECIPE_MARKERS):
@@ -955,6 +976,18 @@ class AnalysisService:
         if self._has_ingredient_query_marker(question):
             return False
         if any(marker in question for marker in ("말고", "빼고", "제외", "없이", "위주", "들어간", "들어가는")):
+            return False
+        return True
+
+    @staticmethod
+    def _looks_like_modern_product_phrase(question: str, constraints: QueryConstraints | None = None) -> bool:
+        product_markers = ("막걸리", "동동주", "약주", "청주", "와인", "스파클링", "탁주", "주")
+        q = question or ""
+        if not any(marker in q for marker in product_markers):
+            return False
+        if any(marker in q for marker in ("추천", "위주", "말고", "빼고", "제외", "없이")):
+            return False
+        if constraints and (constraints.exclude_ingredients or constraints.include_ingredient_categories):
             return False
         return True
 
@@ -1068,6 +1101,10 @@ class AnalysisService:
         entities: EntityMatch,
         constraints: QueryConstraints,
     ) -> str | None:
+        if self._is_recommend_question(question, followup_only=True) and any(
+            marker in question for marker in ("입문자", "초보", "빠른", "가벼운", "산뜻", "깔끔", "3개", "세 개", "추천")
+        ):
+            return QueryType.RECOMMEND
         if scope.target_recipe_id:
             if self._is_compare_question(question, scope, entities):
                 return QueryType.COMPARE

@@ -176,25 +176,62 @@ class TemplateAnswerServiceV2:
         )
 
     def _compare_fallback(self, docs: list, domain: str) -> AnswerResult:
-        intro = "비교에 참고할 현대주 후보는 아래와 같습니다." if domain == SoolDomain.MODERN else "비교에 참고할 전통주 후보는 아래와 같습니다."
-        lines = [intro]
-        seen_titles = set()
-        for index, doc in enumerate(docs[:4], 1):
-            metadata = getattr(doc, "metadata", {})
-            title = metadata.get("title", "제목 없음")
-            source = metadata.get("source", "출처 미상")
-            if (title, source) in seen_titles:
-                continue
-            seen_titles.add((title, source))
-            preview = getattr(doc, "page_content", "").replace("\n", " ").strip()[:180]
-            lines.append(f"{index}. {title} ({source})")
-            if preview:
-                lines.append(f"   - {preview}")
+        normalized_docs = self._normalize_compare_docs(docs)
+        if len(normalized_docs) < 2:
+            return self._compare_insufficient_answer(normalized_docs or docs, domain)
+
+        left = self._doc_features(normalized_docs[0], domain)
+        right = self._doc_features(normalized_docs[1], domain)
+        lines = ["비교 대상"]
+        lines.append(f"- A: {left['title']} ({left['source']})")
+        lines.append(f"- B: {right['title']} ({right['source']})")
+
+        common_points = self._common_points(left, right, domain)
+        diff_points = self._difference_points(left, right, domain)
+
+        if common_points:
+            lines.append("")
+            lines.append("공통점")
+            lines.extend(f"- {item}" for item in common_points)
+
+        if diff_points:
+            lines.append("")
+            lines.append("차이점")
+            lines.extend(f"- {item}" for item in diff_points)
+
+        lines.append("")
+        lines.append("결론")
+        lines.append(f"- 두 술은 {'같은 이름 계열이지만' if left['title'] == right['title'] else '서로 다른 술이지만'} 출처, 재료, 공정 정보를 함께 봐야 차이를 정확히 구분할 수 있습니다.")
         return AnswerResult(
             answer="\n".join(lines),
             answer_type="compare_template",
             llm_called=False,
-            evidence=self.formatter.evidence(docs),
+            evidence=self.formatter.evidence(normalized_docs[:2]),
+            timings={},
+        )
+
+    def _compare_insufficient_answer(self, docs: list, domain: str) -> AnswerResult:
+        doc = docs[0] if docs else None
+        if not doc:
+            return AnswerResult(
+                answer=self.formatter.no_result(domain=domain),
+                answer_type="compare_template",
+                llm_called=False,
+                evidence="검색 근거: 없음",
+                timings={},
+            )
+        metadata = getattr(doc, "metadata", {})
+        title = metadata.get("title", "제목 없음")
+        source = metadata.get("source", "출처 미상")
+        answer = (
+            f"비교를 시도했지만 두 대상이 모두 확인되지는 않았습니다. "
+            f"현재는 {title} ({source}) 정보만 찾았습니다. 비교할 다른 술 이름이나 출처를 더 구체적으로 알려주세요."
+        )
+        return AnswerResult(
+            answer=answer,
+            answer_type="compare_template",
+            llm_called=False,
+            evidence=self.formatter.evidence([doc]),
             timings={},
         )
 
@@ -335,6 +372,68 @@ class TemplateAnswerServiceV2:
             return float(match.group(1))
         except ValueError:
             return None
+
+    def _normalize_compare_docs(self, docs: list) -> list:
+        normalized = []
+        seen: set[tuple[str, str]] = set()
+        for doc in docs:
+            metadata = getattr(doc, "metadata", {})
+            key = (metadata.get("title", ""), metadata.get("source", ""))
+            if key in seen:
+                continue
+            seen.add(key)
+            normalized.append(doc)
+        return normalized
+
+    def _common_points(self, left, right, domain: str) -> list[str]:
+        points: list[str] = []
+        if left["title"] == right["title"]:
+            points.append(f"두 대상 모두 `{left['title']}` 계열로 조회되었습니다.")
+        if left["domain"] == right["domain"]:
+            points.append(f"두 대상 모두 {'현대주' if domain == SoolDomain.MODERN else '전통주'} 데이터셋에 속합니다.")
+        shared_ingredients = sorted(left["ingredients"] & right["ingredients"])
+        if shared_ingredients:
+            points.append(f"공통 재료로 {', '.join(shared_ingredients[:5])}가 확인됩니다.")
+        if left["abv"] is not None and right["abv"] is not None and abs(left["abv"] - right["abv"]) < 0.5:
+            points.append(f"도수는 둘 다 비슷한 수준으로 약 {left['abv']:g}도 안팎입니다.")
+        if left["fermentation"] and right["fermentation"] and left["fermentation"] == right["fermentation"]:
+            points.append(f"발효 기간 표현은 둘 다 `{left['fermentation']}`로 동일합니다.")
+        return points
+
+    def _difference_points(self, left, right, domain: str) -> list[str]:
+        points: list[str] = []
+        if left["source"] != right["source"]:
+            points.append(f"출처가 각각 `{left['source']}`와 `{right['source']}`로 다릅니다.")
+        left_only = sorted(left["ingredients"] - right["ingredients"])
+        right_only = sorted(right["ingredients"] - left["ingredients"])
+        if left_only or right_only:
+            detail = []
+            if left_only:
+                detail.append(f"A에만 {', '.join(left_only[:4])}")
+            if right_only:
+                detail.append(f"B에만 {', '.join(right_only[:4])}")
+            points.append("재료 차이: " + ", ".join(detail))
+        if left["abv"] is not None and right["abv"] is not None and left["abv"] != right["abv"]:
+            points.append(f"도수는 A가 {left['abv']:g}도, B가 {right['abv']:g}도입니다.")
+        if left["fermentation"] and right["fermentation"] and left["fermentation"] != right["fermentation"]:
+            points.append(f"발효 기간 표현은 A가 `{left['fermentation']}`, B가 `{right['fermentation']}`로 다릅니다.")
+        if not points:
+            points.append("검색된 요약 정보만으로는 뚜렷한 차이점이 충분히 드러나지 않습니다.")
+        return points
+
+    def _doc_features(self, doc, domain: str) -> dict[str, Any]:
+        metadata = getattr(doc, "metadata", {}) or {}
+        content = getattr(doc, "page_content", "") or ""
+        ingredient_matches = set(re.findall(r"([가-힣A-Za-z]+)\s*[: ]\s*\d+(?:,\d{3})*(?:\.\d+)?\s*(?:g|kg|ml|L|리터)", content))
+        fermentation_match = re.search(r"발효[: ]\s*([0-9]+일)", content)
+        return {
+            "title": metadata.get("title", "제목 없음"),
+            "source": metadata.get("source", "출처 미상"),
+            "domain": domain,
+            "ingredients": ingredient_matches,
+            "abv": self._extract_abv(doc),
+            "fermentation": fermentation_match.group(1) if fermentation_match else None,
+        }
 
 
 
