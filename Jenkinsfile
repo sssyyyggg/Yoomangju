@@ -52,6 +52,26 @@ def rollback = {
     }
 }
 
+def hasAppChanges() {
+    def changedFiles = sh(
+        script: """
+            git diff --name-only HEAD~1 HEAD
+        """,
+        returnStdout: true
+    ).trim()
+
+    echo "Changed files: ${changedFiles}"
+
+    return changedFiles
+        .split('\n')
+        .findAll { it?.trim() }
+        .any {
+            it.startsWith('be/') ||
+            it.startsWith('fe/') ||
+            it == 'docker-compose.yaml'
+        }
+}
+
 pipeline {
     agent any
 
@@ -80,6 +100,17 @@ pipeline {
 
                     env.TAG = "${env.BUILD_NUMBER}-${env.GIT_COMMIT_SHORT}"
                     echo "Generated TAG=${env.TAG}"
+                }
+            }
+        }
+
+        stage('Check Changes') {
+            steps {
+                script {
+                    if (!hasAppChanges()) {
+                        currentBuild.result = 'NOT_BUILT'
+                        error('No app changes detected')
+                    }
                 }
             }
         }

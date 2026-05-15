@@ -52,6 +52,25 @@ def rollback = {
     }
 }
 
+def hasAiChanges() {
+    def changedFiles = sh(
+        script: """
+            git diff --name-only HEAD~1 HEAD
+        """,
+        returnStdout: true
+    ).trim()
+
+    echo "Changed files: ${changedFiles}"
+
+    return changedFiles
+        .split('\n')
+        .findAll { it?.trim() }
+        .any {
+            it.startsWith('ai/') ||
+            it == 'docker-compose.ai.yaml'
+        }
+}
+
 pipeline {
     agent any
 
@@ -80,6 +99,17 @@ pipeline {
 
                     env.TAG = "${env.BUILD_NUMBER}-${env.GIT_COMMIT_SHORT}"
                     echo "Generated TAG=${env.TAG}"
+                }
+            }
+        }
+
+        stage('Check Changes') {
+            steps {
+                script {
+                    if (!hasAiChanges()) {
+                        currentBuild.result = 'NOT_BUILT'
+                        error('No AI changes detected')
+                    }
                 }
             }
         }
