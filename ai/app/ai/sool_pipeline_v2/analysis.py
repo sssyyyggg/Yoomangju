@@ -314,6 +314,18 @@ class AnalysisService:
         constraints = self._backfill_contextual_ingredient_constraints(normalized, scoped_session, scope, knowledge, constraints)
         if query_type == QueryType.COMPARE:
             entities = self._refine_compare_entities(domain, knowledge, entities, constraints, titles, sources)
+        if (
+            domain == SoolDomain.TRADITIONAL
+            and scope.scope_type == ScopeType.EXPLICIT_RECIPE
+            and query_type in [QueryType.ATTRIBUTE_DETAIL, QueryType.PROCEDURE_DETAIL]
+            and scope.target_recipe_id
+            and not sources
+        ):
+            entities = EntityMatch(
+                recipe_ids=[str(scope.target_recipe_id)],
+                titles=[scope.target_title] if scope.target_title else list(entities.titles[:1]),
+                sources=[scope.target_source] if scope.target_source else [],
+            )
         search_query = self.strip_domain_keyword(scope.search_question or normalized, domain)
 
         return (
@@ -748,8 +760,9 @@ class AnalysisService:
 
         target_phrases = constraints.compare_targets or titles
         for phrase in target_phrases[:2]:
-            phrase_titles = self._find_matches_fast(phrase, knowledge.recipe_titles)
-            phrase_sources = self._find_matches_fast(phrase, knowledge.sources)
+            normalized_phrase = self._normalize_compare_target_phrase(phrase)
+            phrase_titles = self._find_matches_fast(normalized_phrase, knowledge.recipe_titles)
+            phrase_sources = self._find_matches_fast(normalized_phrase, knowledge.sources)
             if not phrase_titles:
                 continue
             recipe = self._find_recipe_by_title(domain, phrase_titles[0], phrase_sources or sources)
@@ -786,6 +799,14 @@ class AnalysisService:
                 sources=compare_sources or list(entities.sources),
             )
         return entities
+
+    @staticmethod
+    def _normalize_compare_target_phrase(phrase: str) -> str:
+        normalized = (phrase or "").strip()
+        normalized = re.sub(r"(이랑|랑|와|과)\s*$", "", normalized)
+        normalized = re.sub(r"(비교해줘|비교|같은 술이야|같은 술인가|같은 술인지|같아\??)\s*$", "", normalized)
+        normalized = re.sub(r"(도|은|는|이|가|을|를)\s*$", "", normalized)
+        return normalized.strip()
 
     def _resolve_query_type(
         self,
@@ -1561,7 +1582,7 @@ class AnalysisService:
 
     @staticmethod
     def _build_valid_feature_keywords(mapping_data: dict) -> set[str]:
-        allowed_categories = {"ingredient_feature", "taste", "aroma", "season"}
+        allowed_categories = {"difficulty", "speed", "ingredient_feature", "taste", "aroma", "season"}
         keywords: set[str] = set()
         for category, mappings in (mapping_data or {}).items():
             if category not in allowed_categories or not isinstance(mappings, dict):

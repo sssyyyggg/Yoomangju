@@ -178,6 +178,9 @@ class QueryAnalyzer:
 
 def build_retrieval_plan(analysis: QuestionAnalysis) -> RetrievalPlan:
     query_type = analysis.query_type
+    category_filters = list(analysis.constraints.include_ingredient_categories)
+    if "약재" in analysis.constraints.meta_features and "약재" not in category_filters:
+        category_filters.append("약재")
     if query_type == QueryType.SIMPLE_LOOKUP:
         candidate_strategy = "exact"
         rerank_strategy = "skip"
@@ -225,7 +228,7 @@ def build_retrieval_plan(analysis: QuestionAnalysis) -> RetrievalPlan:
         target_recipe_ids=list(analysis.entities.recipe_ids),
         include_ingredients=list(analysis.constraints.include_ingredients),
         exclude_ingredients=list(analysis.constraints.exclude_ingredients),
-        include_ingredient_categories=list(analysis.constraints.include_ingredient_categories),
+        include_ingredient_categories=category_filters,
         compare_target_ids=list(analysis.entities.recipe_ids[:2]),
         attribute_keys=list(analysis.constraints.attribute_keys),
         candidate_strategy=candidate_strategy,
@@ -322,6 +325,8 @@ class RetrievalService:
             candidate_count = self._rerank_candidate_k(plan, bool(forbidden_ids))
             candidates = initial_docs[:candidate_count]
             ranked = self._rerank_candidates(search_query, candidates, keyword_boosts, bool(forbidden_ids))
+            if not ranked and plan.query_type == QueryType.RECOMMEND:
+                ranked = self._dedupe_docs(candidates, plan.query_type)
             ranked = self._dedupe_docs(ranked, plan.query_type)
             return search_query, ranked[:self._final_k(plan.query_type)]
 
@@ -357,6 +362,8 @@ class RetrievalService:
             candidate_count = self._rerank_candidate_k(plan, bool(forbidden_ids))
             candidates = initial_docs[:candidate_count]
             ranked = self._rerank_candidates(search_query, candidates, keyword_boosts, bool(forbidden_ids))
+            if not ranked and plan.query_type == QueryType.RECOMMEND:
+                ranked = self._dedupe_docs(candidates, plan.query_type)
 
         ranked = self._dedupe_docs(ranked, plan.query_type)
         return search_query, ranked[:self._final_k(plan.query_type)]

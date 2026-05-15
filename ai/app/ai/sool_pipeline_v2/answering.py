@@ -131,6 +131,22 @@ class TemplateAnswerServiceV2:
         domain = analysis.domain
 
         if not docs:
+            if self._is_abv_question(question) and query_type in [QueryType.RECOMMEND, QueryType.INGREDIENT_SEARCH]:
+                return AnswerResult(
+                    answer="현재 조건에 맞는 후보들에서는 도수 기준에 맞는 술을 찾지 못했습니다.",
+                    answer_type="abv_template",
+                    llm_called=False,
+                    evidence="검색 근거: 없음",
+                    timings={},
+                )
+            if "발효" in question and query_type in [QueryType.RECOMMEND, QueryType.INGREDIENT_SEARCH]:
+                return AnswerResult(
+                    answer="현재 조건에 맞는 후보들에서는 요청한 발효 기간 기준을 만족하는 술을 찾지 못했습니다.",
+                    answer_type="fermentation_template",
+                    llm_called=False,
+                    evidence="검색 근거: 없음",
+                    timings={},
+                )
             return AnswerResult(
                 answer=self.formatter.no_result(domain=domain),
                 answer_type="no_result",
@@ -149,6 +165,9 @@ class TemplateAnswerServiceV2:
                 return self._abv_compare_answer(question, docs, domain)
             if query_type in [QueryType.ATTRIBUTE_DETAIL, QueryType.PROCEDURE_DETAIL, QueryType.SIMPLE_LOOKUP]:
                 return self._abv_detail_answer(docs, domain)
+
+        if "발효" in question and query_type in [QueryType.RECOMMEND, QueryType.INGREDIENT_SEARCH]:
+            return self._fermentation_list_answer(docs, domain)
 
         if query_type in [QueryType.ATTRIBUTE_DETAIL, QueryType.PROCEDURE_DETAIL] and "포함돼" in question and docs:
             return self._inclusion_answer(docs, domain)
@@ -337,6 +356,36 @@ class TemplateAnswerServiceV2:
             timings={},
         )
 
+    def _fermentation_list_answer(self, docs: list, domain: str) -> AnswerResult:
+        subject = "현대주 후보" if domain == SoolDomain.MODERN else "전통주 후보"
+        lines = [f"발효 기간 기준으로 볼 수 있는 {subject}는 아래와 같습니다."]
+        ranked = []
+        for doc in docs[:5]:
+            total_days = self._extract_total_fermentation_days(doc)
+            if total_days is None:
+                continue
+            ranked.append((doc, total_days))
+        if not ranked:
+            return AnswerResult(
+                answer="검색된 후보들에서는 발효 기간 정보를 확인할 수 없었습니다.",
+                answer_type="fermentation_template",
+                llm_called=False,
+                evidence=self.formatter.evidence(docs[:5]),
+                timings={},
+            )
+        for index, (doc, total_days) in enumerate(ranked, 1):
+            metadata = getattr(doc, "metadata", {})
+            title = metadata.get("title", "제목 없음")
+            source = metadata.get("source", "출처 미상")
+            lines.append(f"{index}. {title} ({source}) - 총 발효 {total_days}일")
+        return AnswerResult(
+            answer="\n".join(lines),
+            answer_type="fermentation_template",
+            llm_called=False,
+            evidence=self.formatter.evidence([doc for doc, _ in ranked]),
+            timings={},
+        )
+
     def _total_fermentation_answer(self, docs: list, domain: str) -> AnswerResult:
         doc = docs[0]
         metadata = getattr(doc, "metadata", {})
@@ -422,6 +471,14 @@ class TemplateAnswerServiceV2:
             return float(match.group(1))
         except ValueError:
             return None
+
+    @staticmethod
+    def _extract_total_fermentation_days(doc) -> int | None:
+        content = getattr(doc, "page_content", "") or ""
+        matches = re.findall(r"발효[:\s]*([0-9]+)일", content)
+        if not matches:
+            return None
+        return sum(int(value) for value in matches)
 
     def _normalize_compare_docs(self, docs: list) -> list:
         normalized = []
