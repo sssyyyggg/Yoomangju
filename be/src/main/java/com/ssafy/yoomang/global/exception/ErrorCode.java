@@ -28,6 +28,7 @@ public enum ErrorCode {
 
     // 500 INTERNAL_SERVER_ERROR : 서버 내부 에러
     INTERNAL_SERVER_ERROR(500, "서버 내부 오류가 발생했습니다."),
+    EMAIL_SEND_FAILED(500,"이메일 발송 중 오류가 발생했습니다."),
 
     // 409 CONFLICT : 상태 충돌
     AI_SESSION_LOCKED(409, "현재 세션에서 다른 요청을 처리 중입니다. 잠시 후 다시 시도해주세요."),
