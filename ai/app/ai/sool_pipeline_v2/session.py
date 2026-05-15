@@ -78,8 +78,10 @@ class SoolChatSessionV2:
         intent: str | None,
         query: str | None,
         domain: str | None = None,
+        preserve_result_set: bool = False,
     ):
-        self.clear_result_set()
+        if not preserve_result_set:
+            self.clear_result_set()
         self.compare_context = {}
         if recipe_id:
             self.current_recipe_id = recipe_id
@@ -298,6 +300,7 @@ def update_current_from_recipe(
     legacy_intent: str,
     query: str,
     domain: str | None = None,
+    preserve_result_set: bool = False,
 ) -> None:
     session.update_current(
         recipe_id=recipe.get("recipe_id"),
@@ -306,6 +309,7 @@ def update_current_from_recipe(
         intent=legacy_intent,
         query=query,
         domain=domain,
+        preserve_result_set=preserve_result_set,
     )
 
 
@@ -316,7 +320,7 @@ def update_current_from_scope(
     query: str,
     domain: str | None = None,
 ) -> None:
-    if scope.scope_type != ScopeType.EXPLICIT_RECIPE:
+    if scope.scope_type not in [ScopeType.EXPLICIT_RECIPE, ScopeType.LAST_RESULTS]:
         return
     if not scope.target_recipe_id:
         return
@@ -329,6 +333,7 @@ def update_current_from_scope(
         intent=query_type,
         query=query,
         domain=domain,
+        preserve_result_set=scope.scope_type == ScopeType.LAST_RESULTS,
     )
 
 
@@ -338,6 +343,7 @@ def update_current_from_docs(
     query_type: str,
     query: str,
     domain: str | None = None,
+    preserve_result_set: bool = False,
 ) -> None:
     if query_type in [QueryType.RECOMMEND, QueryType.INGREDIENT_SEARCH, QueryType.COMPARE]:
         return
@@ -351,6 +357,7 @@ def update_current_from_docs(
         intent=query_type,
         query=query,
         domain=domain,
+        preserve_result_set=preserve_result_set,
     )
 
 

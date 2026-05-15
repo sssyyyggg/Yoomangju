@@ -139,6 +139,17 @@ class TemplateAnswerServiceV2:
                 timings={},
             )
 
+        if self._is_abv_question(question):
+            if query_type in [QueryType.RECOMMEND, QueryType.INGREDIENT_SEARCH]:
+                return self._abv_list_answer(docs, domain)
+            if query_type == QueryType.COMPARE:
+                return self._abv_compare_answer(question, docs, domain)
+            if query_type in [QueryType.ATTRIBUTE_DETAIL, QueryType.PROCEDURE_DETAIL, QueryType.SIMPLE_LOOKUP]:
+                return self._abv_detail_answer(docs, domain)
+
+        if query_type in [QueryType.ATTRIBUTE_DETAIL, QueryType.PROCEDURE_DETAIL] and "포함돼" in question and docs:
+            return self._inclusion_answer(docs, domain)
+
         if query_type in [QueryType.RECOMMEND, QueryType.INGREDIENT_SEARCH]:
             subject = "현대주 후보" if domain == SoolDomain.MODERN else "전통주 후보"
             lines = [f"조건에 맞는 {subject}는 아래와 같습니다."]
@@ -208,6 +219,83 @@ class TemplateAnswerServiceV2:
             timings={},
         )
 
+    def _abv_list_answer(self, docs: list, domain: str) -> AnswerResult:
+        subject = "현대주 후보" if domain == SoolDomain.MODERN else "전통주 후보"
+        lines = [f"도수 기준으로 볼 수 있는 {subject}는 아래와 같습니다."]
+        for index, doc in enumerate(docs[:5], 1):
+            metadata = getattr(doc, "metadata", {})
+            title = metadata.get("title", "제목 없음")
+            source = metadata.get("source", "출처 미상")
+            abv = self._extract_abv(doc)
+            abv_text = f"{abv:g}도" if abv is not None else "도수 정보 없음"
+            lines.append(f"{index}. {title} ({source}) - {abv_text}")
+        return AnswerResult(
+            answer="\n".join(lines),
+            answer_type="abv_template",
+            llm_called=False,
+            evidence=self.formatter.evidence(docs),
+            timings={},
+        )
+
+    def _abv_detail_answer(self, docs: list, domain: str) -> AnswerResult:
+        doc = docs[0]
+        metadata = getattr(doc, "metadata", {})
+        title = metadata.get("title", "제목 없음")
+        source = metadata.get("source", "출처 미상")
+        abv = self._extract_abv(doc)
+        if abv is None:
+            answer = f"{title} ({source})의 도수 정보는 자료에서 확인되지 않습니다."
+        else:
+            answer = f"{title} ({source})의 도수는 {abv:g}도입니다."
+        return AnswerResult(
+            answer=answer,
+            answer_type="abv_detail_template",
+            llm_called=False,
+            evidence=self.formatter.evidence(docs[:1]),
+            timings={},
+        )
+
+    def _abv_compare_answer(self, question: str, docs: list, domain: str) -> AnswerResult:
+        ranked = [doc for doc in docs[:4] if self._extract_abv(doc) is not None]
+        if not ranked:
+            return self._compare_fallback(docs, domain)
+        lines = ["도수 기준 비교 결과입니다."]
+        for index, doc in enumerate(ranked, 1):
+            metadata = getattr(doc, "metadata", {})
+            title = metadata.get("title", "제목 없음")
+            source = metadata.get("source", "출처 미상")
+            abv = self._extract_abv(doc)
+            lines.append(f"{index}. {title} ({source}) - {abv:g}도")
+        if "낮은" in question:
+            winner = ranked[0]
+            winner_meta = getattr(winner, "metadata", {})
+            lines.append(f"\n결론: {winner_meta.get('title', '제목 없음')} 쪽이 더 낮은 도수입니다.")
+        elif "높은" in question:
+            winner = ranked[0]
+            winner_meta = getattr(winner, "metadata", {})
+            lines.append(f"\n결론: {winner_meta.get('title', '제목 없음')} 쪽이 더 높은 도수입니다.")
+        return AnswerResult(
+            answer="\n".join(lines),
+            answer_type="abv_compare_template",
+            llm_called=False,
+            evidence=self.formatter.evidence(ranked),
+            timings={},
+        )
+
+    def _inclusion_answer(self, docs: list, domain: str) -> AnswerResult:
+        doc = docs[0]
+        metadata = getattr(doc, "metadata", {})
+        title = metadata.get("title", "제목 없음")
+        source = metadata.get("source", "출처 미상")
+        answer = f"네, {title} ({source})도 조건에 포함됩니다."
+        return AnswerResult(
+            answer=answer,
+            answer_type="inclusion_template",
+            llm_called=False,
+            evidence=self.formatter.evidence(docs[:1]),
+            timings={},
+        )
+
     @staticmethod
     def _doc_lines(docs: list, preview_len: int) -> list[str]:
         lines = []
@@ -223,6 +311,30 @@ class TemplateAnswerServiceV2:
             if preview:
                 lines.append(f"   - {preview}")
         return lines
+
+    @staticmethod
+    def _is_abv_question(question: str) -> bool:
+        return "도수" in question or bool(re.search(r"\d+\s*도(?:대)?", question))
+
+    @staticmethod
+    def _extract_abv(doc) -> float | None:
+        metadata = getattr(doc, "metadata", {}) or {}
+        for key in ("abv", "alcohol", "alcohol_content", "degree"):
+            value = metadata.get(key)
+            if value is None:
+                continue
+            try:
+                return float(value)
+            except (TypeError, ValueError):
+                pass
+        content = getattr(doc, "page_content", "") or ""
+        match = re.search(r"도수[:\s]*([0-9]+(?:\.[0-9]+)?)", content)
+        if not match:
+            return None
+        try:
+            return float(match.group(1))
+        except ValueError:
+            return None
 
 
 

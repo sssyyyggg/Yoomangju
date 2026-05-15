@@ -326,8 +326,6 @@ class AnalysisService:
         )
 
     def resolve_domain(self, question: str, session: SoolChatSessionV2 | None = None) -> str:
-        if session and session.current_domain and (session.last_action == "WAITING_FOR_SELECTION" or session.pending_results):
-            return session.current_domain
         has_modern_keyword = self._has_explicit_modern_keyword(question)
         has_traditional_keyword = self._has_explicit_traditional_keyword(question)
         if has_modern_keyword and has_traditional_keyword:
@@ -336,6 +334,8 @@ class AnalysisService:
             return SoolDomain.MODERN
         if has_traditional_keyword:
             return SoolDomain.TRADITIONAL
+        if session and session.current_domain and (session.last_action == "WAITING_FOR_SELECTION" or session.pending_results):
+            return session.current_domain
 
         if session and session.current_domain:
             return session.current_domain
@@ -439,6 +439,22 @@ class AnalysisService:
                 explicit_sources=explicit_sources,
             )
 
+        result_matches = self._find_matching_result_items(q, session)
+        if result_matches and not self._looks_like_fresh_lookup_request(q):
+            primary = result_matches[0]
+            return ScopeResolution(
+                scope_type=ScopeType.LAST_RESULTS,
+                is_contextual=True,
+                route_question=q,
+                search_question=self._with_last_results_context(q, session),
+                target_recipe_id=primary.get("recipe_id"),
+                target_title=primary.get("title"),
+                target_source=primary.get("source"),
+                explicit_titles=explicit_titles,
+                explicit_sources=explicit_sources,
+                last_results=session.last_results,
+            )
+
         if explicit_titles:
             recipe = self._find_recipe_by_title(domain, explicit_titles[0], explicit_sources)
             if recipe:
@@ -496,8 +512,7 @@ class AnalysisService:
 
     def strip_domain_keyword(self, question: str, domain: str) -> str:
         cleaned = question or ""
-        keywords = self.MODERN_KEYWORDS if domain == SoolDomain.MODERN else self.TRADITIONAL_KEYWORDS
-        for keyword in keywords:
+        for keyword in self.MODERN_KEYWORDS + self.TRADITIONAL_KEYWORDS:
             cleaned = cleaned.replace(keyword, " ")
         cleaned = cleaned.strip()
         return " ".join(cleaned.split()) or question
@@ -569,7 +584,7 @@ class AnalysisService:
             target_id = str(scope.target_recipe_id)
             if target_id not in recipe_ids:
                 recipe_ids.insert(0, target_id)
-        if scope.scope_type == ScopeType.LAST_RESULTS:
+        if scope.scope_type == ScopeType.LAST_RESULTS and not scope.target_recipe_id:
             for item in scope.last_results:
                 recipe_id = item.get("recipe_id")
                 if recipe_id and str(recipe_id) not in recipe_ids:
@@ -812,15 +827,20 @@ class AnalysisService:
     def _looks_like_result_scope_question(self, question: str, session: SoolChatSessionV2) -> bool:
         if not session.last_results:
             return False
-        if self._has_known_title(question):
+        result_matches = self._find_matching_result_items(question, session)
+        if self._has_known_title(question) and not result_matches:
             return False
         return (
-            any(marker in question for marker in self.RESULT_LIST_MARKERS)
+            bool(result_matches)
+            or any(marker in question for marker in self.RESULT_LIST_MARKERS)
             or self._has_superlative_attribute_question(question)
             or self._has_attribute_marker(question)
             or self._has_procedure_marker(question)
             or self._has_ingredient_query_marker(question)
             or self._is_followup_refinement(question)
+            or self._looks_like_result_refinement(question)
+            or self._is_recommend_question(question, followup_only=True)
+            or self._has_abv_signal(question)
         )
 
     def _looks_like_compare_context_question(self, question: str) -> bool:
@@ -1048,12 +1068,29 @@ class AnalysisService:
         entities: EntityMatch,
         constraints: QueryConstraints,
     ) -> str | None:
+        if scope.target_recipe_id:
+            if self._is_compare_question(question, scope, entities):
+                return QueryType.COMPARE
+            if self._has_procedure_marker(question) or "포함돼" in question or "들어가" in question:
+                return QueryType.PROCEDURE_DETAIL
+            if self._looks_like_entity_explanation_request(question) or self._has_attribute_marker(question):
+                return QueryType.ATTRIBUTE_DETAIL
+        if self._has_superlative_attribute_question(question):
+            return QueryType.COMPARE
+        if self._looks_like_abv_filter(question):
+            return QueryType.RECOMMEND
+        if self._looks_like_constraint_filter_request(question, constraints):
+            if self._looks_like_abv_filter(question):
+                return QueryType.RECOMMEND
+            if any(marker in question for marker in ("발효", "이상", "이하", "넘는", "넘지", "단종", "판매 중", "판매중", "잣", "솔잎", "송순")):
+                return QueryType.INGREDIENT_SEARCH
+            if self._is_ingredient_search(question, constraints):
+                return QueryType.INGREDIENT_SEARCH
+            return QueryType.RECOMMEND
         if any(marker in question for marker in ("도수", "용량", "양조장", "설명", "상세", "포함돼", "들어가")):
             return QueryType.PROCEDURE_DETAIL if "들어가" in question or "포함돼" in question else QueryType.ATTRIBUTE_DETAIL
         if self._has_ratio_intent(question):
             return QueryType.RATIO_CALCULATION if self._has_amount_expression(question) and self._has_recipe_anchor(scope, entities) else QueryType.PROCEDURE_DETAIL
-        if self._has_superlative_attribute_question(question):
-            return QueryType.COMPARE
         if self._looks_like_entity_explanation_request(question):
             return QueryType.ATTRIBUTE_DETAIL
         if self._has_attribute_marker(question) and not (
@@ -1063,19 +1100,15 @@ class AnalysisService:
             or constraints.meta_features
         ):
             return QueryType.ATTRIBUTE_DETAIL
-        if self._looks_like_constraint_filter_request(question, constraints):
-            if any(marker in question for marker in ("발효", "이상", "이하", "넘는", "넘지", "단종", "판매 중", "판매중", "잣", "솔잎", "송순")):
-                return QueryType.INGREDIENT_SEARCH
-            if self._is_ingredient_search(question, constraints):
-                return QueryType.INGREDIENT_SEARCH
-            return QueryType.RECOMMEND
         if self._looks_like_result_refinement(question):
             if self._is_ingredient_search(question, constraints):
                 return QueryType.INGREDIENT_SEARCH
             return QueryType.RECOMMEND
         if self._is_followup_refinement(question):
-            if any(marker in question for marker in ("발효", "단종", "판매 중", "판매중", "3도대")):
-                return QueryType.INGREDIENT_SEARCH if "3도대" not in question else QueryType.RECOMMEND
+            if self._looks_like_abv_filter(question):
+                return QueryType.RECOMMEND
+            if any(marker in question for marker in ("발효", "단종", "판매 중", "판매중")):
+                return QueryType.INGREDIENT_SEARCH
             if self._is_ingredient_search(question, constraints):
                 return QueryType.INGREDIENT_SEARCH
             return QueryType.RECOMMEND
@@ -1100,13 +1133,19 @@ class AnalysisService:
             if self._is_ingredient_search(question, constraints):
                 return QueryType.INGREDIENT_SEARCH
             return QueryType.RECOMMEND
+        if self._has_abv_signal(question) and self._looks_like_relative_choice(question):
+            return QueryType.COMPARE
         if self._has_superlative_attribute_question(question) or any(marker in question for marker in ("더 산미", "더 달", "더 높", "더 낮", "더 강")):
             return QueryType.COMPARE
         if self._looks_like_constraint_filter_request(question, constraints):
+            if self._has_abv_signal(question):
+                return QueryType.COMPARE if self._looks_like_relative_choice(question) else QueryType.RECOMMEND
             if self._is_ingredient_search(question, constraints):
                 return QueryType.INGREDIENT_SEARCH
             return QueryType.RECOMMEND
         if self._is_followup_refinement(question):
+            if self._has_abv_signal(question):
+                return QueryType.COMPARE if self._looks_like_relative_choice(question) else QueryType.RECOMMEND
             if self._is_ingredient_search(question, constraints):
                 return QueryType.INGREDIENT_SEARCH
             return QueryType.RECOMMEND
@@ -1144,6 +1183,8 @@ class AnalysisService:
         if self._has_ratio_intent(question):
             return QueryType.RATIO_CALCULATION if self._has_amount_expression(question) and self._has_recipe_anchor(scope, entities) else QueryType.PROCEDURE_DETAIL
         if self._looks_like_entity_explanation_request(question):
+            return QueryType.ATTRIBUTE_DETAIL
+        if self._has_abv_signal(question):
             return QueryType.ATTRIBUTE_DETAIL
         if self._has_attribute_marker(question):
             return QueryType.ATTRIBUTE_DETAIL
@@ -1185,6 +1226,8 @@ class AnalysisService:
         return bool(scope.target_recipe_id or entities.recipe_ids)
 
     def _is_ingredient_search(self, question: str, constraints: QueryConstraints) -> bool:
+        if self._looks_like_abv_filter(question):
+            return False
         if self._looks_like_modern_status_filter(question):
             return True
         if constraints.include_ingredients or constraints.exclude_ingredients or constraints.include_ingredient_categories:
@@ -1237,6 +1280,24 @@ class AnalysisService:
         if not has_constraint_signal:
             return False
         return any(marker in question for marker in ("걸로", "것만", "만", "위주", "보여줘", "추천"))
+
+    def _find_matching_result_items(self, question: str, session: SoolChatSessionV2) -> list[dict]:
+        matched: list[dict] = []
+        for item in session.last_results:
+            title = item.get("title")
+            if title and self._matches_candidate(question, title):
+                matched.append(item)
+        return matched
+
+    @staticmethod
+    def _has_abv_signal(question: str) -> bool:
+        return "도수" in question or bool(re.search(r"\d+\s*도(?:대)?", question))
+
+    @classmethod
+    def _looks_like_abv_filter(cls, question: str) -> bool:
+        if not cls._has_abv_signal(question):
+            return False
+        return any(marker in question for marker in ("낮은", "높은", "제일", "가장", "전후", "이상", "이하", "넘는", "넘지", "대", "저도수"))
 
     @staticmethod
     def _looks_like_attribute_lookup(question: str) -> bool:

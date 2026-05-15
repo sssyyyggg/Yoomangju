@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 import time
 from dataclasses import dataclass
 from dataclasses import replace
@@ -432,6 +433,7 @@ class SoolMasterEngineV2:
         refined_query, docs = retrieval_service.retrieve(analysis, plan)
         if analysis.query_type == QueryType.COMPARE and plan.target_recipe_ids:
             docs = self._order_compare_docs(docs, plan.target_recipe_ids)
+        docs = self._post_process_docs(question, analysis.query_type, docs)
         timings["retrieve_ms"] = self._elapsed_ms(t0)
         top_titles = [getattr(doc, "metadata", {}).get("title") for doc in docs[:3]]
         log.info(
@@ -477,8 +479,16 @@ class SoolMasterEngineV2:
             final_answer = f"{final_answer}\n\n---\n응답 방식: {answer_result.answer_type}\n{answer_result.evidence}"
         final_answer = f"{final_answer}\n\n---\n질문 분류: {route.intent} (confidence={route.confidence:.2f})"
 
+        preserve_result_set = scope.scope_type == ScopeType.LAST_RESULTS and analysis.query_type not in [QueryType.RECOMMEND, QueryType.INGREDIENT_SEARCH, QueryType.COMPARE]
         update_current_from_scope(session, scope, analysis.query_type, refined_query, domain=analysis.domain)
-        update_current_from_docs(session, docs, analysis.query_type, refined_query, domain=analysis.domain)
+        update_current_from_docs(
+            session,
+            docs,
+            analysis.query_type,
+            refined_query,
+            domain=analysis.domain,
+            preserve_result_set=preserve_result_set,
+        )
         update_last_results_from_docs(session, docs, analysis.query_type, refined_query, domain=analysis.domain)
         if analysis.query_type == QueryType.COMPARE and len(docs) >= 2:
             left = getattr(docs[0], "metadata", {})
@@ -566,6 +576,75 @@ class SoolMasterEngineV2:
                 ordered.append(doc)
 
         return ordered
+
+    @classmethod
+    def _post_process_docs(cls, question: str, query_type: str, docs: list) -> list:
+        if not docs:
+            return docs
+        bounds = cls._abv_bounds(question)
+        if bounds is not None and query_type in [QueryType.RECOMMEND, QueryType.INGREDIENT_SEARCH]:
+            lower, upper = bounds
+            filtered = []
+            for doc in docs:
+                abv = cls._extract_abv(doc)
+                if abv is None:
+                    continue
+                if lower is not None and abv < lower:
+                    continue
+                if upper is not None and abv > upper:
+                    continue
+                filtered.append(doc)
+            docs = filtered
+        if "제일 낮은 도수" in question or "가장 낮은 도수" in question:
+            docs = sorted(docs, key=lambda doc: cls._extract_abv(doc) if cls._extract_abv(doc) is not None else 999.0)
+        elif "제일 높은 도수" in question or "가장 높은 도수" in question:
+            docs = sorted(docs, key=lambda doc: cls._extract_abv(doc) if cls._extract_abv(doc) is not None else -1.0, reverse=True)
+        elif any(marker in question for marker in ("도수 낮은 쪽", "낮은 쪽")) and query_type == QueryType.COMPARE:
+            docs = sorted(docs, key=lambda doc: cls._extract_abv(doc) if cls._extract_abv(doc) is not None else 999.0)
+        elif any(marker in question for marker in ("도수 높은 쪽", "높은 쪽")) and query_type == QueryType.COMPARE:
+            docs = sorted(docs, key=lambda doc: cls._extract_abv(doc) if cls._extract_abv(doc) is not None else -1.0, reverse=True)
+        return docs
+
+    @staticmethod
+    def _extract_abv(doc) -> float | None:
+        metadata = getattr(doc, "metadata", {}) or {}
+        for key in ("abv", "alcohol", "alcohol_content", "degree"):
+            value = metadata.get(key)
+            if value is None:
+                continue
+            try:
+                return float(value)
+            except (TypeError, ValueError):
+                pass
+        content = getattr(doc, "page_content", "") or ""
+        match = re.search(r"도수[:\s]*([0-9]+(?:\.[0-9]+)?)", content)
+        if not match:
+            return None
+        try:
+            return float(match.group(1))
+        except ValueError:
+            return None
+
+    @staticmethod
+    def _abv_bounds(question: str) -> tuple[float | None, float | None] | None:
+        q = question or ""
+        around_match = re.search(r"(\d+(?:\.\d+)?)\s*도\s*전후", q)
+        if around_match:
+            center = float(around_match.group(1))
+            return center - 1.0, center + 1.0
+        band_match = re.search(r"(\d+(?:\.\d+)?)\s*도대", q)
+        if band_match:
+            lower = float(band_match.group(1))
+            return lower, lower + 0.99
+        min_match = re.search(r"(\d+(?:\.\d+)?)\s*도\s*(?:이상|넘는|초과)", q)
+        if min_match:
+            return float(min_match.group(1)), None
+        max_match = re.search(r"(\d+(?:\.\d+)?)\s*도\s*(?:이하|미만|넘지)", q)
+        if max_match:
+            return None, float(max_match.group(1))
+        if "저도수" in q or "도수 낮은" in q:
+            return None, 8.0
+        return None
 
     def _resolve_answer_recipe(self, scope, docs: list, domain: str) -> dict | None:
         target_recipe_id = scope.target_recipe_id
