@@ -1,4 +1,5 @@
 def ENABLE_NOTIFY = true
+def SHOULD_BUILD = true
 
 def notify = { msg ->
     if (!ENABLE_NOTIFY) {
@@ -7,11 +8,16 @@ def notify = { msg ->
     }
 
     withCredentials([string(credentialsId: 'mattermost-webhook', variable: 'MM_WEBHOOK')]) {
-        sh """
-        curl -X POST -H 'Content-Type: application/json' \
-        --data '{"text":"${msg.replace('"','\\"').replace('\n','\\n')}"}' \
-        ${MM_WEBHOOK}
-        """
+        writeFile file: 'mattermost.json', text: groovy.json.JsonOutput.toJson([
+            text: msg
+        ])
+
+        sh '''
+        curl -X POST \
+          -H "Content-Type: application/json" \
+          --data @mattermost.json \
+          $MM_WEBHOOK
+        '''
     }
 }
 
@@ -19,7 +25,7 @@ def rollback = {
     sshagent(['ec2-ssh-key']) {
         sh """
         ssh -o StrictHostKeyChecking=no ubuntu@3.34.131.12 '
-            set -e
+            set -euxo pipefail
 
             if [ ! -f ~/S14P31S102/.deploy_version ]; then
                 echo 'No deploy history found'
@@ -38,23 +44,55 @@ def rollback = {
             cd ~/S14P31S102 &&
 
             TAG=\$PREV_TAG docker compose -f docker-compose.yaml --profile prod pull &&
-            TAG=\$PREV_TAG docker compose -f docker-compose.yaml --profile prod up -d --force-recreate --remove-orphans
+            TAG=\$PREV_TAG docker compose -f docker-compose.yaml --profile prod up -d --force-recreate --remove-orphans yoomang-backend nginx
         '
 
         ssh -o StrictHostKeyChecking=no ubuntu@3.34.131.12 '
-            sleep 20 &&
-            curl -k -f https://yoomangju.kr/api/health &&
-            curl -k -f https://yoomangju.kr/ai/health || {
+            STATUS=\$(docker inspect --format='{{.State.Health.Status}}' yoomang_backend)
+
+            if [ "\$STATUS" != "healthy" ]; then
                 echo 'Rollback health check failed'
                 exit 1
-            }
+            fi
         '
         """
     }
 }
 
+def hasAppChanges() {
+
+    if (!env.GIT_PREVIOUS_SUCCESSFUL_COMMIT) {
+        echo "No previous successful commit found"
+        return true
+    }
+
+    def changedFiles = sh(
+        script: """
+            git diff --name-only \
+            ${env.GIT_PREVIOUS_SUCCESSFUL_COMMIT} \
+            ${env.GIT_COMMIT}
+        """,
+        returnStdout: true
+    ).trim()
+
+    echo "Changed files: ${changedFiles}"
+
+    return changedFiles
+        .split('\n')
+        .findAll { it?.trim() }
+        .any {
+            it.startsWith('be/') ||
+            it.startsWith('fe/') ||
+            it == 'docker-compose.yaml'
+        }
+}
+
 pipeline {
     agent any
+
+    options {
+        disableConcurrentBuilds()
+    }
 
     environment {
         REGISTRY = 'jylee102'
@@ -85,7 +123,23 @@ pipeline {
             }
         }
 
+        stage('Check Changes') {
+            steps {
+                script {
+                    if (!hasAppChanges()) {
+                        SHOULD_BUILD = false
+                        currentBuild.result = 'NOT_BUILT'
+                        echo 'No app changes detected'
+                    }
+                }
+            }
+        }
+
         stage('Inject Env') {
+            when {
+                expression { SHOULD_BUILD }
+            }
+
             steps {
                 withCredentials([file(credentialsId: 'yoomang-env', variable: 'ENV_FILE')]) {
                     sh """
@@ -96,6 +150,10 @@ pipeline {
         }
 
         stage('Build & Push Images') {
+            when {
+                expression { SHOULD_BUILD }
+            }
+
             steps {
                 script {
                     try {
@@ -111,14 +169,9 @@ pipeline {
                                 "${REGISTRY}/yoomang-fe:${env.TAG}",
                                 "--no-cache --pull ./fe"
                             )
-                            def ai = docker.build(
-                                "${REGISTRY}/yoomang-ai:${env.TAG}",
-                                "--no-cache --pull -f ./ai/Dockerfile ."
-                            )
 
                             be.push("${env.TAG}")
                             fe.push("${env.TAG}")
-                            ai.push("${env.TAG}")
                         }
                     } catch (e) {
                         notify("❌ Build 실패\n```" + e.toString() + "```")
@@ -129,6 +182,10 @@ pipeline {
         }
 
         stage('Deploy to EC2') {
+            when {
+                expression { SHOULD_BUILD }
+            }
+
             steps {
                 script {
                     try {
@@ -142,13 +199,16 @@ pipeline {
                                 cd ~/S14P31S102 &&
 
                                 TAG=${env.TAG} docker compose -f docker-compose.yaml --profile prod pull &&
-                                TAG=${env.TAG} docker compose -f docker-compose.yaml --profile prod up -d --force-recreate --remove-orphans &&
-
-                                docker image prune -f
+                                TAG=${env.TAG} docker compose -f docker-compose.yaml --profile prod up -d --force-recreate --remove-orphans yoomang-backend nginx
                             "
                             """
                         }
                     } catch (e) {
+                        sh """
+                            ssh -o StrictHostKeyChecking=no ubuntu@3.34.131.12 "
+                                docker logs --tail 100 yoomang_backend || true
+                            "
+                        """
                         try {
                             rollback()
                             notify("🔴 배포 실패 → 자동 롤백 수행")
@@ -161,87 +221,38 @@ pipeline {
             }
         }
 
-        stage('Run Data Scripts') {
-            steps {
-                sshagent(['ec2-ssh-key']) {
-                    sh '''
-                    ssh -o StrictHostKeyChecking=no ubuntu@3.34.131.12 "
-                        set -e
-
-                        echo 'Waiting for FastAPI container...'
-                        sleep 15
-
-                        echo 'Running cluster recipe...'
-                         docker exec yoomang-fastapi \
-                            python /app/scripts/cluster/cluster_recipe.py
-
-                        echo 'Running ingredient check...'
-                        docker exec yoomang-fastapi \
-                            python /app/scripts/simulation/ingredient_check.py
-                    "
-                    '''
-                }
-            }
-        }
-
-        stage('Warmup AI Model') {
-            steps {
-                sshagent(['ec2-ssh-key']) {
-                    sh '''
-                    ssh -o StrictHostKeyChecking=no ubuntu@3.34.131.12 "
-                        docker exec yoomang-fastapi python -c \\"from sentence_transformers import CrossEncoder; CrossEncoder('BAAI/bge-reranker-v2-m3')\\"
-                    "
-                    '''
-                }
-            }
-        }
-
         stage('Health Check') {
+            when {
+                expression { SHOULD_BUILD }
+            }
+
             steps {
                 script {
                     try {
                         sshagent(['ec2-ssh-key']) {
                             sh """
                             ssh -o StrictHostKeyChecking=no ubuntu@3.34.131.12 '
-                                set -e
+                                set -euxo pipefail
 
                                 echo "Checking Backend Health..."
 
                                 BE_OK=false
 
                                 for i in {1..30}; do
-                                  if curl -k -f https://yoomangju.kr/api/health; then
+                                  STATUS=\$(docker inspect --format='{{.State.Health.Status}}' yoomang_backend)
+
+                                  if [ "\$STATUS" = "healthy" ]; then
                                     echo "BE healthy"
                                     BE_OK=true
                                     break
                                   fi
 
-                                  echo "Waiting for BE..."
+                                  echo "Current status: \$STATUS"
                                   sleep 10
                                 done
 
                                 if [ "\$BE_OK" = false ]; then
                                   echo "BE health check failed"
-                                  exit 1
-                                fi
-
-                                echo "Checking AI Health..."
-
-                                AI_OK=false
-
-                                for i in {1..30}; do
-                                  if curl -k -f https://yoomangju.kr/ai/health; then
-                                    echo "AI healthy"
-                                    AI_OK=true
-                                    break
-                                  fi
-
-                                  echo "Waiting for AI..."
-                                  sleep 10
-                                done
-
-                                if [ "\$AI_OK" = false ]; then
-                                  echo "AI health check failed"
                                   exit 1
                                 fi
                             '
@@ -306,7 +317,7 @@ pipeline {
                         ${icon} **[Yoomangju CI/CD] 배포 ${statusText}**
 
                         ${emoji} 배포 결과: **${statusText}**
-                        📦 서비스: yoomangju (BE / FE / AI)
+                        📦 서비스: yoomangju (BE / FE)
 
                         🌿 브랜치: `${branch}`
                         🔖 커밋: `${commit}`

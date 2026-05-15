@@ -4,14 +4,6 @@ services:
     build: ./be
     image: yoomang-be-local
 
-  yoomang-fastapi:
-    build:
-      context: .
-      dockerfile: ai/Dockerfile
-    image: yoomang-ai-local
-    volumes:
-      - yoomang-hf-cache:/cache/huggingface
-
   nginx:
     build: ./fe
     image: yoomang-fe-local
@@ -26,7 +18,4 @@ services:
 
   yoomang-mongodb:
     ports:
-      - "127.0.0.1:27017:27017" # 🌟 에러가 났던 몽고DB 포트를 열어줍니다.
-
-volumes:
-  yoomang-hf-cache:
+      - "127.0.0.1:27017:27017"
