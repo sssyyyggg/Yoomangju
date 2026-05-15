@@ -11,12 +11,14 @@ import com.ssafy.yoomang.domain.user.repository.UserRepository;
 import com.ssafy.yoomang.global.exception.CustomException;
 import com.ssafy.yoomang.global.exception.ErrorCode;
 import com.ssafy.yoomang.global.security.jwt.JwtProvider;
+import jakarta.mail.MessagingException;
+import jakarta.mail.internet.MimeMessage;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.RedisTemplate;
-import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -127,26 +129,51 @@ public class AuthService {
 
         String cleanEmail = email.trim().toLowerCase();
 
-        // 가입된 유저인지 먼저 확인
         userRepository.findByEmail(cleanEmail)
                 .orElseThrow(() -> new CustomException(ErrorCode.USER_NOT_FOUND));
 
-        // 6자리 난수 생성
         String authCode = createCode();
 
-        // 이메일 폼 작성 및 발송
-        SimpleMailMessage message = new SimpleMailMessage();
-        message.setTo(cleanEmail);
-        message.setFrom(senderEmail);
-        message.setSubject("[Yoomang] 비밀번호 재설정 인증 코드입니다.");
-        message.setText("요청하신 비밀번호 재설정 인증 코드입니다.\n\n"
-                + "인증 코드: [" + authCode + "]\n\n"
-                + "해당 코드는 5분간 유효합니다. 타인에게 노출하지 마세요.");
+        try {
+            // 1. MimeMessage 객체 생성
+            MimeMessage mimeMessage = javaMailSender.createMimeMessage();
 
-        javaMailSender.send(message);
-        log.info("비밀번호 재설정 이메일 발송 완료: {}", cleanEmail);
+            // 2. Helper 객체를 사용하여 내용 구성 (인코딩 utf-8 설정)
+            MimeMessageHelper helper = new MimeMessageHelper(mimeMessage, true, "utf-8");
 
-        // Redis 저장 (TTL 5분 설정)
+            helper.setTo(cleanEmail);
+            helper.setFrom(senderEmail);
+            helper.setSubject("[Yoomang] 비밀번호 재설정 인증 코드입니다.");
+
+            // 3. 고급스러운 HTML 템플릿 작성 (인라인 스타일 적용)
+            String htmlContent =
+                    "<div style=\"font-family: 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif; max-width: 600px; margin: 0 auto; padding: 40px 20px; background-color: #f0eae3; border: 1px solid #eaeaea; border-radius: 12px;\">" +
+                            "  <div style=\"text-align: center; margin-bottom: 30px;\">" +
+                            "    <h1 style=\"color: #432818; margin: 0; font-size: 28px; letter-spacing: -1px;\">YOOMANG</h1>" +
+                            "    <p style=\"color: #888; font-size: 14px; margin-top: 5px;\">전통주 큐레이션 서비스 유망주</p>" +
+                            "  </div>" +
+                            "  <div style=\"background-color: #ffffff; padding: 40px 30px; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.04);\">" +
+                            "    <h2 style=\"color: #333; font-size: 20px; margin-top: 0;\">비밀번호 재설정 인증</h2>" +
+                            "    <p style=\"color: #555; font-size: 15px; line-height: 1.6;\">안녕하세요.<br>요청하신 비밀번호 재설정 인증 코드입니다. 아래의 6자리 숫자를 진행 중인 화면에 입력해 주세요.</p>" +
+                            "    <div style=\"margin: 35px 0; padding: 25px; background-color: #f8f9fa; border-radius: 6px; text-align: center; border: 1px solid #e9ecef;\">" +
+                            "      <span style=\"font-size: 32px; font-weight: bold; color: #a691a7; letter-spacing: 8px;\">" + authCode + "</span>" +
+                            "    </div>" +
+                            "    <p style=\"color: #888; font-size: 13px; margin: 0;\">해당 코드는 5분간 유효합니다. 본인이 요청하지 않은 경우 이 메일을 무시해 주세요.</p>" +
+                            "  </div>" +
+                            "</div>";
+
+            // 4. setText의 두 번째 파라미터를 true로 설정하여 HTML 형식임을 선언
+            helper.setText(htmlContent, true);
+
+            // 5. 메일 발송
+            javaMailSender.send(mimeMessage);
+            log.info("비밀번호 재설정 HTML 이메일 발송 완료: {}", cleanEmail);
+
+        } catch (MessagingException e) {
+            log.error("이메일 발송 중 오류 발생: {}", e.getMessage());
+            throw new CustomException(ErrorCode.EMAIL_SEND_FAILED); // 적절한 커스텀 에러 코드로 변경하세요.
+        }
+
         String redisKey = "email:auth:" + cleanEmail;
         redisTemplate.opsForValue()
                 .set(redisKey, authCode, 5, TimeUnit.MINUTES);
