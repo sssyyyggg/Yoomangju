@@ -581,6 +581,7 @@ class SoolMasterEngineV2:
     def _post_process_docs(cls, question: str, query_type: str, docs: list) -> list:
         if not docs:
             return docs
+        docs = cls._dedupe_docs(docs)
         bounds = cls._abv_bounds(question)
         if bounds is not None and query_type in [QueryType.RECOMMEND, QueryType.INGREDIENT_SEARCH]:
             lower, upper = bounds
@@ -595,6 +596,20 @@ class SoolMasterEngineV2:
                     continue
                 filtered.append(doc)
             docs = filtered
+        fermentation_bounds = cls._fermentation_bounds(question)
+        if fermentation_bounds is not None and query_type in [QueryType.RECOMMEND, QueryType.INGREDIENT_SEARCH]:
+            lower, upper = fermentation_bounds
+            filtered = []
+            for doc in docs:
+                total_days = cls._extract_total_fermentation_days(doc)
+                if total_days is None:
+                    continue
+                if lower is not None and total_days < lower:
+                    continue
+                if upper is not None and total_days > upper:
+                    continue
+                filtered.append(doc)
+            docs = filtered
         if "제일 낮은 도수" in question or "가장 낮은 도수" in question:
             docs = sorted(docs, key=lambda doc: cls._extract_abv(doc) if cls._extract_abv(doc) is not None else 999.0)
         elif "제일 높은 도수" in question or "가장 높은 도수" in question:
@@ -603,7 +618,27 @@ class SoolMasterEngineV2:
             docs = sorted(docs, key=lambda doc: cls._extract_abv(doc) if cls._extract_abv(doc) is not None else 999.0)
         elif any(marker in question for marker in ("도수 높은 쪽", "높은 쪽")) and query_type == QueryType.COMPARE:
             docs = sorted(docs, key=lambda doc: cls._extract_abv(doc) if cls._extract_abv(doc) is not None else -1.0, reverse=True)
+        elif "발효" in question and any(marker in question for marker in ("제일", "가장")):
+            reverse = any(marker in question for marker in ("긴", "오래", "높은", "많은"))
+            docs = sorted(
+                docs,
+                key=lambda doc: cls._extract_total_fermentation_days(doc) if cls._extract_total_fermentation_days(doc) is not None else (-1.0 if reverse else 999.0),
+                reverse=reverse,
+            )
         return docs
+
+    @staticmethod
+    def _dedupe_docs(docs: list) -> list:
+        deduped = []
+        seen: set[tuple[str, str]] = set()
+        for doc in docs:
+            metadata = getattr(doc, "metadata", {}) or {}
+            key = (str(metadata.get("recipe_id") or ""), str(metadata.get("source") or ""))
+            if key in seen:
+                continue
+            seen.add(key)
+            deduped.append(doc)
+        return deduped
 
     @staticmethod
     def _extract_abv(doc) -> float | None:
@@ -644,6 +679,29 @@ class SoolMasterEngineV2:
             return None, float(max_match.group(1))
         if "저도수" in q or "도수 낮은" in q:
             return None, 8.0
+        return None
+
+    @staticmethod
+    def _extract_total_fermentation_days(doc) -> int | None:
+        content = getattr(doc, "page_content", "") or ""
+        matches = re.findall(r"발효[:\s]*([0-9]+)일", content)
+        if not matches:
+            return None
+        return sum(int(value) for value in matches)
+
+    @staticmethod
+    def _fermentation_bounds(question: str) -> tuple[int | None, int | None] | None:
+        q = question or ""
+        min_match = re.search(r"발효\s*([0-9]+)\s*일\s*(?:이상|넘는|초과)", q)
+        if min_match:
+            return int(min_match.group(1)), None
+        max_match = re.search(r"발효\s*([0-9]+)\s*일\s*(?:이하|미만|넘지)", q)
+        if max_match:
+            return None, int(max_match.group(1))
+        around_match = re.search(r"발효\s*([0-9]+)\s*일\s*전후", q)
+        if around_match:
+            center = int(around_match.group(1))
+            return max(center - 2, 0), center + 2
         return None
 
     def _resolve_answer_recipe(self, scope, docs: list, domain: str) -> dict | None:

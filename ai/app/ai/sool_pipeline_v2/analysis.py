@@ -246,6 +246,7 @@ class AnalysisService:
         "없는",
         "넣지",
     )
+    WEAK_TITLE_TOKENS = ("소주", "청주", "약주", "막걸리", "동동주", "탁주", "가주")
     RATIO_MARKERS = ("비율", "몇 배", "몇배", "얼마 넣", "계산", "그램", "g", "kg", "ml", "L", "차이나", "차이")
     UNKNOWN_NOISE_PATTERNS = (
         "아무거나 지어줘",
@@ -396,6 +397,10 @@ class AnalysisService:
                 explicit_titles=explicit_titles,
                 explicit_sources=explicit_sources,
             )
+
+        compare_scope = self._resolve_explicit_compare_scope(q, session, domain, explicit_titles, explicit_sources)
+        if compare_scope:
+            return compare_scope
 
         if session.has_active_compare_context() and self._looks_like_compare_context_question(q):
             compare_recipes = session.compare_recipes()
@@ -852,6 +857,8 @@ class AnalysisService:
     def _looks_like_compare_context_question(self, question: str) -> bool:
         if any(marker in question for marker in self.COMPARE_FOLLOWUP_MARKERS):
             return True
+        if self._has_compare_marker(question):
+            return True
         if self._is_recommend_question(question, followup_only=True):
             return True
         return self._looks_like_relative_choice(question)
@@ -864,7 +871,8 @@ class AnalysisService:
     ) -> bool:
         if not session.current_focus_recipe_id():
             return False
-        if self._has_known_title(question):
+        explicit_titles = self.find_titles_in_question(question, domain)
+        if self._has_known_title(question) and not self._all_weak_titles(explicit_titles):
             return False
         if self._looks_like_domain_comparison(question):
             return False
@@ -904,6 +912,7 @@ class AnalysisService:
         if (
             explicit_titles
             and current_title
+            and not self._all_weak_titles(explicit_titles)
             and all(title != current_title for title in explicit_titles)
             and not any(marker in question for marker in self.CURRENT_RECIPE_MARKERS)
             and not self._has_compare_marker(question)
@@ -938,6 +947,96 @@ class AnalysisService:
 
     def _has_known_title(self, question: str) -> bool:
         return any(self.find_titles_in_question(question, domain) for domain in self.knowledge_by_domain)
+
+    def _all_weak_titles(self, titles: list[str]) -> bool:
+        return bool(titles) and all(title in self.WEAK_TITLE_TOKENS for title in titles)
+
+    def _resolve_explicit_compare_scope(
+        self,
+        question: str,
+        session: SoolChatSessionV2,
+        domain: str,
+        explicit_titles: list[str],
+        explicit_sources: list[str],
+    ) -> ScopeResolution | None:
+        if not (self._has_compare_marker(question) or self._looks_like_relative_choice(question)):
+            return None
+
+        compare_recipes = self._build_compare_recipes(question, session, domain, explicit_titles, explicit_sources)
+        if len(compare_recipes) < 2:
+            return None
+
+        return ScopeResolution(
+            scope_type=ScopeType.COMPARE_CONTEXT,
+            is_contextual=True,
+            route_question=question,
+            search_question=self._with_compare_recipes_context(question, compare_recipes),
+            target_recipe_id=compare_recipes[0].get("recipe_id"),
+            target_title=compare_recipes[0].get("title"),
+            target_source=compare_recipes[0].get("source"),
+            explicit_titles=explicit_titles,
+            explicit_sources=explicit_sources,
+            compare_recipes=compare_recipes,
+        )
+
+    def _build_compare_recipes(
+        self,
+        question: str,
+        session: SoolChatSessionV2,
+        domain: str,
+        explicit_titles: list[str],
+        explicit_sources: list[str],
+    ) -> list[dict]:
+        recipes: list[dict] = []
+        used_ids: set[str] = set()
+
+        def add_recipe(recipe: dict | None):
+            if not recipe:
+                return
+            recipe_id = recipe.get("recipe_id")
+            if not recipe_id:
+                return
+            normalized_id = str(recipe_id)
+            if normalized_id in used_ids:
+                return
+            used_ids.add(normalized_id)
+            recipes.append(
+                {
+                    "recipe_id": normalized_id,
+                    "title": recipe.get("title"),
+                    "source": recipe.get("source") or recipe.get("book_name"),
+                }
+            )
+
+        for title in explicit_titles:
+            add_recipe(self._find_recipe_by_title(domain, title, explicit_sources))
+
+        if len(recipes) < 2 and session.has_active_compare_context():
+            for item in session.compare_recipes():
+                if len(recipes) >= 2:
+                    break
+                add_recipe(item)
+
+        if len(recipes) < 2 and session.current_focus_recipe_id():
+            current_recipe = {
+                "recipe_id": session.current_focus_recipe_id(),
+                "title": session.current_focus.get("title") or session.current_title,
+                "source": session.current_focus.get("source") or session.current_source,
+            }
+            if not explicit_titles or current_recipe.get("title") not in explicit_titles:
+                add_recipe(current_recipe)
+
+        if len(recipes) < 2:
+            for item in self._find_matching_result_items(question, session):
+                if len(recipes) >= 2:
+                    break
+                add_recipe(item)
+            for item in session.last_results:
+                if len(recipes) >= 2:
+                    break
+                add_recipe(item)
+
+        return recipes[:2]
 
     def _has_procedure_marker(self, question: str) -> bool:
         return any(marker in question for marker in self.PROCEDURE_MARKERS)
@@ -1101,6 +1200,10 @@ class AnalysisService:
         entities: EntityMatch,
         constraints: QueryConstraints,
     ) -> str | None:
+        if self._has_abv_signal(question):
+            if self._looks_like_relative_choice(question) or any(marker in question for marker in ("제일", "가장")):
+                return QueryType.COMPARE
+            return QueryType.RECOMMEND
         if self._is_recommend_question(question, followup_only=True) and any(
             marker in question for marker in ("입문자", "초보", "빠른", "가벼운", "산뜻", "깔끔", "3개", "세 개", "추천")
         ):
@@ -1166,6 +1269,10 @@ class AnalysisService:
         entities: EntityMatch,
         constraints: QueryConstraints,
     ) -> str | None:
+        if self._has_abv_signal(question):
+            if self._looks_like_relative_choice(question) or any(marker in question for marker in ("제일", "가장")):
+                return QueryType.COMPARE
+            return QueryType.RECOMMEND
         if "비슷한 술" in question and self._is_recommend_question(question, followup_only=True):
             if self._is_ingredient_search(question, constraints):
                 return QueryType.INGREDIENT_SEARCH
@@ -1388,6 +1495,17 @@ class AnalysisService:
     def _with_compare_context(question: str, session: SoolChatSessionV2) -> str:
         parts = []
         for item in session.compare_recipes():
+            if item.get("source"):
+                parts.append(item["source"])
+            if item.get("title"):
+                parts.append(item["title"])
+        parts.append(question)
+        return " ".join(part for part in parts if part)
+
+    @staticmethod
+    def _with_compare_recipes_context(question: str, compare_recipes: list[dict]) -> str:
+        parts = []
+        for item in compare_recipes[:2]:
             if item.get("source"):
                 parts.append(item["source"])
             if item.get("title"):

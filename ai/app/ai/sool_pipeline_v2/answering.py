@@ -139,6 +139,9 @@ class TemplateAnswerServiceV2:
                 timings={},
             )
 
+        if "총 발효 기간" in question:
+            return self._total_fermentation_answer(docs, domain)
+
         if self._is_abv_question(question):
             if query_type in [QueryType.RECOMMEND, QueryType.INGREDIENT_SEARCH]:
                 return self._abv_list_answer(docs, domain)
@@ -259,7 +262,16 @@ class TemplateAnswerServiceV2:
     def _abv_list_answer(self, docs: list, domain: str) -> AnswerResult:
         subject = "현대주 후보" if domain == SoolDomain.MODERN else "전통주 후보"
         lines = [f"도수 기준으로 볼 수 있는 {subject}는 아래와 같습니다."]
-        for index, doc in enumerate(docs[:5], 1):
+        ranked = [doc for doc in docs[:5] if self._extract_abv(doc) is not None]
+        if not ranked:
+            return AnswerResult(
+                answer="검색된 후보들에서는 도수 정보를 확인할 수 없었습니다.",
+                answer_type="abv_template",
+                llm_called=False,
+                evidence=self.formatter.evidence(docs[:5]),
+                timings={},
+            )
+        for index, doc in enumerate(ranked, 1):
             metadata = getattr(doc, "metadata", {})
             title = metadata.get("title", "제목 없음")
             source = metadata.get("source", "출처 미상")
@@ -270,7 +282,7 @@ class TemplateAnswerServiceV2:
             answer="\n".join(lines),
             answer_type="abv_template",
             llm_called=False,
-            evidence=self.formatter.evidence(docs),
+            evidence=self.formatter.evidence(ranked),
             timings={},
         )
 
@@ -295,7 +307,13 @@ class TemplateAnswerServiceV2:
     def _abv_compare_answer(self, question: str, docs: list, domain: str) -> AnswerResult:
         ranked = [doc for doc in docs[:4] if self._extract_abv(doc) is not None]
         if not ranked:
-            return self._compare_fallback(docs, domain)
+            return AnswerResult(
+                answer="비교 대상들에서 도수 정보를 확인할 수 없어 도수 기준 비교를 진행하지 못했습니다.",
+                answer_type="abv_compare_template",
+                llm_called=False,
+                evidence=self.formatter.evidence(docs[:4]),
+                timings={},
+            )
         lines = ["도수 기준 비교 결과입니다."]
         for index, doc in enumerate(ranked, 1):
             metadata = getattr(doc, "metadata", {})
@@ -316,6 +334,32 @@ class TemplateAnswerServiceV2:
             answer_type="abv_compare_template",
             llm_called=False,
             evidence=self.formatter.evidence(ranked),
+            timings={},
+        )
+
+    def _total_fermentation_answer(self, docs: list, domain: str) -> AnswerResult:
+        doc = docs[0]
+        metadata = getattr(doc, "metadata", {})
+        title = metadata.get("title", "제목 없음")
+        source = metadata.get("source", "출처 미상")
+        content = getattr(doc, "page_content", "") or ""
+        day_matches = re.findall(r"발효[:\s]*([0-9]+)일", content)
+        if not day_matches:
+            return AnswerResult(
+                answer=f"{title} ({source})의 총 발효 기간은 자료에서 명확히 계산되지 않습니다.",
+                answer_type="fermentation_total_template",
+                llm_called=False,
+                evidence=self.formatter.evidence(docs[:1]),
+                timings={},
+            )
+        total_days = sum(int(value) for value in day_matches)
+        steps = ", ".join(f"{value}일" for value in day_matches)
+        answer = f"{title} ({source})의 총 발효 기간은 {total_days}일입니다. 계산 근거: {steps}"
+        return AnswerResult(
+            answer=answer,
+            answer_type="fermentation_total_template",
+            llm_called=False,
+            evidence=self.formatter.evidence(docs[:1]),
             timings={},
         )
 
@@ -351,7 +395,13 @@ class TemplateAnswerServiceV2:
 
     @staticmethod
     def _is_abv_question(question: str) -> bool:
-        return "도수" in question or bool(re.search(r"\d+\s*도(?:대)?", question))
+        return (
+            "도수" in question
+            or "저도수" in question
+            or "낮은 쪽" in question
+            or "높은 쪽" in question
+            or bool(re.search(r"\d+\s*도(?:대)?", question))
+        )
 
     @staticmethod
     def _extract_abv(doc) -> float | None:
