@@ -1,11 +1,17 @@
 import nurukImage from "@/assets/icon/nuruk.png";
 import type { ChatMessage } from "@/features/ai-chat/types";
+import { copyTextToClipboard } from "@/features/ai-chat/utils/clipboard";
 import {
+  canCopyAssistantMessage,
   formatChatMessageTime,
+  getVisibleAssistantContent,
   parseNumberedSelection,
+  parseRecipeReferenceBlocks,
 } from "@/features/ai-chat/utils/chatMessage";
-import { AlertCircle, Sparkles } from "lucide-react";
+import { AlertCircle, ArrowUpRight, Check, Copy, Sparkles } from "lucide-react";
+import { useState } from "react";
 import ReactMarkdown from "react-markdown";
+import { Link } from "react-router-dom";
 
 type AiChatMessageProps = {
   message: ChatMessage;
@@ -16,7 +22,7 @@ function AiChatMessage({ message, onSelectOption }: AiChatMessageProps) {
   if (message.role === "user") {
     return (
       <div className="flex justify-end">
-        <div className="max-w-[78%] rounded-[28px] rounded-tr-md bg-[#f4e9dd] px-4 py-4 text-right shadow-sm lg:px-6">
+        <div className="max-w-[78%] rounded-[28px] rounded-tr-md bg-[#f4e9dd] px-4 py-4 text-left shadow-sm lg:px-6">
           <p className="body2 whitespace-pre-wrap text-um-txtblack">{message.content}</p>
           {message.status === "sending" && (
             <p className="mt-2 footnote3 text-um-lilacAsh">전송 중</p>
@@ -29,12 +35,12 @@ function AiChatMessage({ message, onSelectOption }: AiChatMessageProps) {
   return (
     <div className="flex gap-4 lg:gap-2">
       <div className="grid size-12 shrink-0 place-items-center overflow-hidden rounded-full border border-[#d7b27c] bg-white shadow-sm lg:size-14">
-        <img src={nurukImage} alt="누룩이" className="size-full object-cover" />
+        <img src={nurukImage} alt="AI 누루" className="size-full object-cover" />
       </div>
 
       <div className="min-w-0 flex-1">
         <div className="mb-3 flex items-center gap-3">
-          <p className="body3 text-um-txtblack">누룩이</p>
+          <p className="body3 text-um-txtblack">AI 누루</p>
           <span className="footnote2 text-um-lilacAsh">
             {formatChatMessageTime(message.timestamp)}
           </span>
@@ -43,8 +49,43 @@ function AiChatMessage({ message, onSelectOption }: AiChatMessageProps) {
 
         <div className="rounded-[34px] rounded-tl-md bg-white px-6 py-4 shadow-[0_4px_16px_rgba(172,172,172,0.14)] ring-1 ring-[#eee3d7]">
           <AssistantMessageContent message={message} onSelectOption={onSelectOption} />
+          <AssistantMessageActions message={message} />
         </div>
       </div>
+    </div>
+  );
+}
+
+function AssistantMessageActions({ message }: { message: ChatMessage }) {
+  const [isCopied, setIsCopied] = useState(false);
+  const canCopy = canCopyAssistantMessage(message);
+  const visibleContent = getVisibleAssistantContent(message.content);
+
+  if (!canCopy) {
+    return null;
+  }
+
+  const handleCopy = async () => {
+    await copyTextToClipboard(visibleContent);
+    setIsCopied(true);
+    window.setTimeout(() => setIsCopied(false), 1400);
+  };
+
+  return (
+    <div className="flex justify-end">
+      <button
+        type="button"
+        onClick={handleCopy}
+        className="inline-flex items-center gap-1 rounded-full px-2 py-1 footnote3 text-um-lilacAsh transition hover:bg-um-rice hover:text-um-chocoBrown"
+        aria-label="AI 답변 복사"
+      >
+        {isCopied ? (
+          <Check className="size-3.5 stroke-2" />
+        ) : (
+          <Copy className="size-3.5 stroke-2" />
+        )}
+        <span>{isCopied ? "복사됨" : "복사"}</span>
+      </button>
     </div>
   );
 }
@@ -54,7 +95,7 @@ function AssistantStatusBadge({ message }: { message: ChatMessage }) {
     return (
       <span className="inline-flex items-center gap-1 rounded-full bg-um-rice px-2 py-1 footnote3 text-um-chocoBrown">
         <Sparkles className="size-3" />
-        답변 준비 중
+        답변 작성 중
       </span>
     );
   }
@@ -63,7 +104,7 @@ function AssistantStatusBadge({ message }: { message: ChatMessage }) {
     return (
       <span className="inline-flex items-center gap-1 rounded-full bg-red-50 px-2 py-1 footnote3 text-red-600">
         <AlertCircle className="size-3" />
-        실패
+        오류
       </span>
     );
   }
@@ -82,12 +123,18 @@ function AssistantMessageContent({
     return (
       <div className="flex items-center gap-2 body2 text-um-lilacAsh">
         <span className="inline-flex size-2 animate-pulse rounded-full bg-um-chocoBrown" />
-        답변을 준비하고 있습니다.
+        답변을 준비하고 있어요.
       </div>
     );
   }
 
-  const selection = parseNumberedSelection(message.content);
+  const visibleContent = getVisibleAssistantContent(message.content);
+  const selection = parseNumberedSelection(visibleContent, message.relatedRecipeIds);
+  const recipeReferenceBlocks = parseRecipeReferenceBlocks(
+    visibleContent,
+    message.relatedRecipeIds,
+    message.recipeIds
+  );
 
   if (selection && onSelectOption) {
     return (
@@ -114,9 +161,34 @@ function AssistantMessageContent({
     );
   }
 
+  if (recipeReferenceBlocks) {
+    return (
+      <div className="chat-markdown space-y-3">
+        {recipeReferenceBlocks.map((block, index) => {
+          if (block.type === "text") {
+            return <ReactMarkdown key={`${block.type}-${index}`}>{block.content}</ReactMarkdown>;
+          }
+
+          return (
+            <div key={`${block.type}-${block.href}-${index}`} className="space-y-2">
+              <Link
+                to={block.href}
+                className="inline-flex items-start gap-1 border-b-2 border-dotted border-um-txtblack text-[20px] font-medium leading-tight text-um-txtblack transition hover:border-um-chocoBrown hover:text-um-chocoBrown"
+              >
+                <span>{block.label}</span>
+                <ArrowUpRight className="mt-0.5 size-4 shrink-0 stroke-[2.5]" />
+              </Link>
+              {block.suffix ? <ReactMarkdown>{block.suffix}</ReactMarkdown> : null}
+            </div>
+          );
+        })}
+      </div>
+    );
+  }
+
   return (
     <div className="chat-markdown">
-      <ReactMarkdown>{message.content}</ReactMarkdown>
+      <ReactMarkdown>{visibleContent}</ReactMarkdown>
     </div>
   );
 }
