@@ -14,6 +14,8 @@ import com.ssafy.yoomang.domain.chat.entity.ChatSession;
 import com.ssafy.yoomang.domain.chat.entity.mongo.ChatMessage;
 import com.ssafy.yoomang.domain.chat.repository.ChatSessionRepository;
 import com.ssafy.yoomang.domain.chat.repository.mongo.ChatMessageRepository;
+import com.ssafy.yoomang.domain.recipe.entity.Recipe;
+import com.ssafy.yoomang.domain.recipe.repository.RecipeRepository;
 import com.ssafy.yoomang.domain.user.entity.User;
 import com.ssafy.yoomang.domain.user.repository.UserRepository;
 import com.ssafy.yoomang.global.exception.CustomException;
@@ -31,8 +33,7 @@ import org.springframework.web.client.HttpStatusCodeException;
 import org.springframework.web.client.RestTemplate;
 
 import java.time.LocalDateTime;
-import java.util.List;
-import java.util.UUID;
+import java.util.*;
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -43,6 +44,7 @@ public class ChatbotService {
     private final ChatSessionRepository chatSessionRepository;
     private final ChatMessageRepository chatMessageRepository; // 초기 생성했던 ChatHistory 대체용 repository임
     private final UserRepository userRepository;
+    private final RecipeRepository recipeRepository;
 
     private final RestTemplate restTemplate = new RestTemplate();
     private final ObjectMapper objectMapper; // JSON 파싱을 위해 주입
@@ -102,24 +104,41 @@ public class ChatbotService {
         }
 
         // 메시지 조회
-        List<ChatMessage> messages;
+        List<ChatMessage> messages = (cursorId == null || cursorId.isEmpty())
+                ? chatMessageRepository.findTop20BySessionIdOrderByIdDesc(sessionId) // 첫 진입 시 가장 최근 메세지 조회
+                : chatMessageRepository.findTop20BySessionIdAndIdLessThanOrderByIdDesc(sessionId, cursorId); // 스크롤 시 커서 기준 이전 메세지 조회
 
-        if (cursorId == null || cursorId.isEmpty()) {
-            // 첫 진입 시 가장 최근 메시지 조회
-            messages = chatMessageRepository.findTop20BySessionIdOrderByIdDesc(sessionId);
-        } else {
-            // 스크롤 시 커서 기준 이전 메시지 조회
-            messages = chatMessageRepository.findTop20BySessionIdAndIdLessThanOrderByIdDesc(sessionId, cursorId);
-        }
+        // 모든 메시지에 포함된 Mapping Key들을 중복 없이 수집
+        List<String> allMappingKeys = messages.stream()
+                .filter(msg -> msg.getRelatedRecipeIds() != null)
+                .flatMap(msg -> msg.getRelatedRecipeIds().stream())
+                .distinct()
+                .collect(Collectors.toList());
 
-        return messages.stream().map(msg -> ChatMessageResponseDto.builder()
-                .messageId(msg.getId())
-                .role(msg.getRole())
-                .content(msg.getContent())
-                .timestamp(msg.getTimestamp())
-                .relatedRecipeIds(msg.getRelatedRecipeIds())
-                .build()
-        ).collect(Collectors.toList());
+        // MySQL에서 한 번에 조회하여 Map(Key: MappingKey, Value: PK)으로 변환
+        Map<String, Long> recipeMap = recipeRepository.findAllByMappingKeyIn(allMappingKeys)
+                .stream()
+                .collect(Collectors.toMap(Recipe::getMappingKey, Recipe::getId));
+
+        return messages.stream().map(msg -> {
+            // 각 메시지마다 가지고 있는 Mapping Key를 PK로 변환
+            List<Long> pkIds = new ArrayList<>();
+            if (msg.getRelatedRecipeIds() != null) {
+                pkIds = msg.getRelatedRecipeIds().stream()
+                        .map(recipeMap::get)
+                        .filter(Objects::nonNull)
+                        .collect(Collectors.toList());
+            }
+
+            return ChatMessageResponseDto.builder()
+                    .messageId(msg.getId())
+                    .role(msg.getRole())
+                    .content(msg.getContent())
+                    .timestamp(msg.getTimestamp())
+//                    .relatedRecipeIds(msg.getRelatedRecipeIds())  // 지워도 문제 없을 시, 아예 삭제 하기
+                    .recipeIds(pkIds) // 매핑된 PK 리스트
+                    .build();
+        }).collect(Collectors.toList());
     }
 
     // 세션이 없으면 즉석에서 만들고, 바로 FastAPI로 전송
@@ -168,6 +187,15 @@ public class ChatbotService {
         // FastAPI 호출 (방금 생성한 sessionId가 즉시 넘어감)
         FastApiChatResponseDto aiResponse = callFastApi(sessionId, userQuestion);
 
+        // 매핑 키를 PK(ID)로 변환하는 로직
+        List<Long> recipePkIds = new ArrayList<>();
+        if (aiResponse.getReferenceRecipeIds() != null && !aiResponse.getReferenceRecipeIds().isEmpty()) {
+            recipePkIds = recipeRepository.findAllByMappingKeyIn(aiResponse.getReferenceRecipeIds())
+                    .stream()
+                    .map(Recipe::getId)
+                    .collect(Collectors.toList());
+        }
+
         // AI 답변 몽고DB 저장
         ChatMessage aiMessage = ChatMessage.builder()
                 .sessionId(sessionId)
@@ -190,7 +218,7 @@ public class ChatbotService {
                 .role(aiMessage.getRole())
                 .content(aiMessage.getContent())
                 .timestamp(aiMessage.getTimestamp())
-                .relatedRecipeIds(aiMessage.getRelatedRecipeIds())
+                .recipeIds(recipePkIds)
                 .build();
     }
 
