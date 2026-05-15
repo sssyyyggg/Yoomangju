@@ -20,5 +20,8 @@ public class ChatMessageResponseDto {
     private String role;
     private String content;
     private LocalDateTime timestamp;
+    // 기존: Mapping Key (예: "V3_SLGJ_007") 유지
     private List<String> relatedRecipeIds;
+
+    private List<Long> recipeIds;
 }
