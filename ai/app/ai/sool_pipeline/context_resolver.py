@@ -34,10 +34,13 @@ class ContextResolver:
         explicit_titles = self.find_titles_in_question(q)
         explicit_sources = self.find_sources_in_question(q)
         
+        q_no_space = q.replace(" ", "")
         has_current_ref = self._has_current_recipe_reference(q, session)
         is_comparison = self._is_comparison_question(q)
-        # '다른', '또', '더' 등이 포함되면 기존 결과를 제외하고 새로운 것을 찾는 확장 모드로 판단
-        is_expansion = any(k in q for k in ["다른", "또", "더"])
+        
+        expansion_pattern = r"(다른|또|더|처럼|같이|말고|외에|제외하고)"
+        refine_markers = [r"좁혀", r"골라", r"결과\s*에서", r"결과\s*내", r"결과\s*중"]
+        is_expansion = bool(re.search(expansion_pattern, q)) and not any(re.search(m, q) for m in refine_markers)
 
         if session.last_action == "WAITING_FOR_SELECTION" and self._looks_like_selection_input(q, session):
             return ContextResolution(
@@ -59,15 +62,13 @@ class ContextResolver:
                 explicit_sources=explicit_sources,
             )
 
-        # 비교 질문이거나 명시적 참조가 있으면서 새로운 술 이름이 나온 경우 (연계 비교)
+        # 2. 명시적 연계 비교 (기존 술 + 새로운 술)
         if (has_current_ref or (session.current_recipe_id and is_comparison)) and explicit_titles:
             return ContextResolution(
                 is_contextual=True,
                 context_type=ContextType.RECIPE,
                 route_question=q,
-                search_question=self._with_current_and_explicit_context(
-                    q, session, explicit_titles, explicit_sources
-                ),
+                search_question=q,  # 쿼리에 술 이름을 합치지 않고 질문만 전달 (순도 유지)
                 target_recipe_id=session.current_recipe_id,
                 target_title=session.current_title,
                 target_source=session.current_source,
@@ -92,6 +93,10 @@ class ContextResolver:
                 )
 
         if self._looks_like_result_scope_question(q, session):
+            final_expansion = is_expansion
+            if re.search(r"(둘|이|그)\s*중", q):
+                final_expansion = False
+            
             return ContextResolution(
                 is_contextual=True,
                 context_type=ContextType.RESULT_LIST,
@@ -100,7 +105,7 @@ class ContextResolver:
                 explicit_titles=explicit_titles,
                 explicit_sources=explicit_sources,
                 last_results=session.last_results,
-                is_expansion=is_expansion,
+                is_expansion=final_expansion,
             )
 
         if self._looks_like_recipe_context_question(q, session):
@@ -223,7 +228,7 @@ class ContextResolver:
         if not context.search_question:
             return refined_query, docs
 
-        retry_refined_query, retry_docs = retrieve(context.search_question, route, None)
+        retry_refined_query, retry_docs, _ = retrieve(context.search_question, route, None)
         return retry_refined_query, retry_docs or docs
 
     def context_reference_titles(self, context: ContextResolution) -> list[str]:
@@ -248,16 +253,24 @@ class ContextResolver:
 
     def find_recipe_by_title(self, title: str, sources: list[str] | None = None) -> dict | None:
         matches = [item for item in self.recipes if item.get("title") == title]
+        if not matches:
+            return None
+            
         if sources:
             source_set = set(sources)
             specific = [
                 item for item in matches
                 if (item.get("source") or item.get("book_name")) in source_set
             ]
-            if len(specific) == 1:
+            if specific:
                 return specific[0]
-            return None
+
         return matches[0] if len(matches) == 1 else None
+
+    def get_first_recipe_by_title(self, title: str) -> dict | None:
+        """중복 여부와 상관없이 해당 이름의 첫 번째 레시피를 반환함."""
+        matches = [item for item in self.recipes if item.get("title") == title]
+        return matches[0] if matches else None
 
     def question_has_known_title(self, question: str) -> bool:
         return bool(self.find_titles_in_question(question))
@@ -276,24 +289,31 @@ class ContextResolver:
         return False
 
     def _is_comparison_question(self, q: str) -> bool:
-        comp_markers = ["차이", "비교", "다른점", "다름", "비슷", "공통"]
-        return any(m in q for m in comp_markers)
+        comp_markers = r"비교|차이|다른\s*점|다름|비슷|공통|보다|더"
+        return bool(re.search(comp_markers, q))
 
     def _looks_like_recipe_context_question(self, question: str, session: SoolChatSession) -> bool:
         if not session.current_recipe_id:
             return False
-        if self.question_has_known_title(question):
+        # "소주", "청주" 등 일반 명사이면서 레시피 제목인 경우 예외 처리
+        generic_titles = ["소주", "청주", "탁주", "약주", "백주", "과하주"]
+        titles_in_q = self.find_titles_in_question(question)
+        
+        # 발견된 타이틀이 모두 일반 명사라면 새 술 검색이 아니라 이전 맥락의 속성(재료 등)일 가능성을 열어둠
+        is_only_generic = bool(titles_in_q) and all(t in generic_titles for t in titles_in_q)
+        
+        if titles_in_q and not is_only_generic:
             return False
         q = question.strip()
         
-        #  명시적인 연계 마커
+        # 명시적인 연계 마커 (정규식으로 유연하게 매칭)
         markers = [
-            "이거", "그거", "얘", "이 술", "그 술", "이 레시피", "그 레시피",
-            "여기", "해당", "앞에서", "방금", "재료", "과정", "방법", "출처",
-            "얼마나", "비율", "도수", "발효", "숙성", "이 책", "그 책", "저 책", "이 문헌", "그 문헌", "저 문헌",
-            "비교", "비슷", "공통","방금","아까", "다른", "더"
+            r"이\s*거", r"그\s*거", "얘", r"이\s*술", r"그\s*술", r"이\s*레시피", r"그\s*레시피",
+            "해당", "앞에서", r"방금\s*그", "방금", "재료", "과정", "방법", "출처",
+            "얼마나", "비율", "도수", "발효", "숙성", r"이\s*책", r"그\s*책", r"저\s*책", r"이\s*문헌", r"그\s*문헌", r"저\s*문헌",
+            "비교", "비슷", "공통", "방금", "아까", "다른", "더", "보다"
         ]
-        has_marker = any(marker in q for marker in markers)
+        has_marker = any(re.search(marker, q) for marker in markers)
 
         if has_marker:
             return True
@@ -304,10 +324,10 @@ class ContextResolver:
             "계절", "양조장", "어울리는", "가격", "용량", "도수", "지역", "음식", "안주"
         ]
         # 문장 길이를 20자로 완화하여 자연스러운 질문도 수용
-        if len(q) <= 20 and any(m in q for m in attribute_markers):
+        if len(q) <= 20 and any(re.search(m, q) for m in attribute_markers):
             # 단, 검색 의도가 명확한 키워드가 포함되면 새로운 검색으로 간주
             search_markers = ["추천", "찾아", "검색", "있음", "있나", "있어", "있나요", "알려줘", "뭐야", "뭐있"]
-            if not any(m in q for m in search_markers):
+            if not any(re.search(m, q) for m in search_markers):
                 return True
 
         if self._looks_like_new_search_question(q):
@@ -328,19 +348,20 @@ class ContextResolver:
         if not session.current_recipe_id:
             return False
         q = question.strip()
-        markers = ["이거", "그거", "얘", "이 술", "그 술", "이 레시피", "그 레시피", "해당", "방금", "이 책", "그 책", "저 책", "이 문헌", "그 문헌", "저 문헌"]
-        return any(marker in q for marker in markers)
+        markers = [r"이\s*거", r"그\s*거", "얘", r"이\s*술", r"그\s*술", r"이\s*레시피", r"그\s*레시피", "해당", r"방금\s*그", "방금", r"이\s*책", r"그\s*책", r"저\s*책", r"이\s*문헌", r"그\s*문헌", r"저\s*문헌"]
+        return any(re.search(marker, q) for marker in markers)
 
     def _looks_like_result_scope_question(self, question: str, session: SoolChatSession) -> bool:
         if not session.last_results:
             return False
             
         q = question.strip()
-        # [우선순위 상향] 명시적인 지시어 패턴 (공백 제거 후 매칭하여 유연성 확보)
-        # 지시어가 있으면 술 이름이 있더라도 연계(목록 필터링)로 볼 확률이 높음
-        markers = ["이 중", "그 중", "목록", "결과", "추천한", "위에", "앞에서", "방금", "이중", "그중", "다시", "한번더", "한번 더", "다른", "더"]
-        q_no_space = q.replace(" ", "")
-        if any(marker.replace(" ", "") in q_no_space for marker in markers):
+        # [우선순위 상향] 명시적인 지시어 패턴 (정규식 매칭으로 유연성 확보)
+        markers = [
+            r"둘\s*중", r"이\s*중", r"그\s*중", "목록", "결과", "추천한", "위에", "앞에서", "방금", 
+            r"그거\s*중에", "중에서", "다시", r"한\s*번\s*더", "다른", "더", "좁혀", "필터", "골라"
+        ]
+        if any(re.search(marker, q) for marker in markers):
             return True
 
         if self.question_has_known_title(question):
@@ -413,8 +434,8 @@ class ContextResolver:
 
     @staticmethod
     def _with_current_recipe_context(question: str, session: SoolChatSession) -> str:
-        parts = [session.last_query, session.current_source, session.current_title, question]
-        return " ".join(part for part in parts if part).strip()
+        # 술 이름을 직접 붙이지 않고 질문만 사용 (필터링은 ID로 처리됨)
+        return question.strip()
 
     @staticmethod
     def _with_current_and_explicit_context(
@@ -423,20 +444,21 @@ class ContextResolver:
         titles: list[str],
         sources: list[str],
     ) -> str:
-        parts = [session.last_query, session.current_source, session.current_title, *sources, *titles, question]
+        # 명시적으로 언급된 타이틀/출처만 포함하여 분석에 도움을 줌
+        parts = sources + titles + [question]
         return " ".join(part for part in parts if part).strip()
 
     @staticmethod
     def _with_last_results_context(question: str, session: SoolChatSession) -> str:
-        titles = [item.get("title") for item in session.last_results[:5] if item.get("title")]
-        parts = [session.last_query] + titles + [question]
-        return " ".join(part for part in parts if part).strip()
+        # 이전 목록의 이름을 주입하지 않고 깨끗한 질문만 전달
+        return question.strip()
 
     @staticmethod
     def _infer_followup_intent(question: str) -> str:
-        if any(word in question for word in ["비교", "차이", "다른 점"]):
+        q = question or ""
+        if re.search(r"비교|차이|다른\s*점|어느|더|어떤\s*게", q):
             return SoolIntent.COMPARE
-        if any(word in question for word in ["추천", "비슷", "좋은"]):
+        if re.search(r"추천|비슷|좋은|어울려", q):
             return SoolIntent.RECOMMEND
         return SoolIntent.RECIPE_DETAIL
 
@@ -451,7 +473,6 @@ class ContextResolver:
             if len(base) >= 3:
                 if base in query and value not in found:
                     found.append(value)
-            # 1-2글자는 독립 단어/조사 결합 시에만 인정
             else:
                 pattern = rf"(?:^|\s){re.escape(base)}(?:$|\s|[은는이가을를의도만])"
                 if re.search(pattern, query) and value not in found:

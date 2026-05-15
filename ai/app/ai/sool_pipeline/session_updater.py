@@ -79,14 +79,27 @@ def update_last_results_from_docs(
     domain: str | None = None,
     is_contextual: bool = False,
 ) -> None:
-    """추천/재료검색 결과 목록을 Redis 세션에 저장함."""
-    if intent not in [SoolIntent.RECOMMEND, SoolIntent.INGREDIENT_SEARCH]:
+    """추천/재료검색/비교 결과 목록을 Redis 세션에 저장함."""
+    if intent not in [SoolIntent.RECOMMEND, SoolIntent.INGREDIENT_SEARCH, SoolIntent.COMPARE]:
         return
     if not docs:
         return
 
     results = []
     seen: set = set()
+
+    # [보완] 비교 인텐트일 경우, 기존에 보고 있던 술(Current)도 목록에 포함시킴
+    if intent == SoolIntent.COMPARE and session.current_recipe_id:
+        current_item = {
+            "recipe_id": session.current_recipe_id,
+            "title": session.current_title,
+            "source": session.current_source,
+            "domain": domain,
+            "is_current": True
+        }
+        results.append(current_item)
+        seen.add((session.current_recipe_id, session.current_title, session.current_source))
+
     for rank, doc in enumerate(docs[:8], 1):
         metadata = getattr(doc, "metadata", {})
         key = (metadata.get("recipe_id"), metadata.get("title"), metadata.get("source"))

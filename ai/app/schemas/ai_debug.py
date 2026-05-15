@@ -12,6 +12,7 @@ class DebugRouteState(BaseModel):
     target_source: str | None = None
     found_titles: list[str] = Field(default_factory=list)
     found_sources: list[str] = Field(default_factory=list)
+    router_type: str | None = None
     elapsed_ms: float | None = None
 
 
@@ -119,6 +120,7 @@ class DebugDetailBatchItemResult(BaseModel):
     correct: bool | None = None
     is_followup: bool = False
     rag_called: bool = False
+    llm_called: bool = False
     reference_recipe_ids: list[str] = Field(default_factory=list)
     total_time: float | None = None
     error: str | None = None

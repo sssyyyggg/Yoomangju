@@ -37,6 +37,7 @@ class RouteResult:
     target_source: str | None = None
     found_titles: list[str] = field(default_factory=list)
     found_sources: list[str] = field(default_factory=list)
+    router_type: str = "RULE"  # "RULE" or "SEMANTIC"
 
 
 @dataclass

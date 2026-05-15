@@ -12,7 +12,7 @@ from sentence_transformers import CrossEncoder
 
 from app.ai.sool_pipeline.embedder import GmsEmbeddings
 from app.ai.sool_pipeline.query_analyzer import QueryAnalyzer
-from app.ai.sool_pipeline.types import SoolIntent
+from app.ai.sool_pipeline.types import ContextResolution, SoolIntent
 from app.core.config import settings
 
 
@@ -126,6 +126,7 @@ class RAGEngine:
         intent: str = SoolIntent.UNKNOWN,
         target_recipe_ids: list[str] | None = None,
         is_expansion: bool = False,
+        context: ContextResolution | None = None,
     ):
         """검색부터 rerank까지 실행함. 최종 후보 문서 리스트 반환함."""
         # 1. 질문 분석 (긍정/부정 조건 추출)
@@ -244,16 +245,44 @@ class RAGEngine:
 
         for i, doc in enumerate(candidates):
             score = float(scores[i])
-            if keyword_boosts and self._doc_has_any_keyword(doc, keyword_boosts):
-                score += 50.0
-            doc.metadata["rerank_score"] = score
+            # [차등 가중치 적용] 직접 언급(50) > 특징 매핑(30) > 동의어 확장(10)
+            boost = 0.0
+            pos_ing = analysis.get("positive", [])
+            features = analysis.get("features", [])
+            expanded = [t.strip() for t in expanded.split() if t.strip()] if isinstance(expanded, str) else []
+            
+            if pos_ing and self._doc_has_any_keyword(doc, pos_ing):
+                boost += 50.0
+            if features and self._doc_has_any_keyword(doc, features):
+                boost += 30.0
+            if expanded and self._doc_has_any_keyword(doc, expanded):
+                boost += 10.0
+                
+            doc.metadata["rerank_score"] = score + boost
 
         ranked = sorted(candidates, key=lambda x: x.metadata.get("rerank_score", -10.0), reverse=True)
         
-        # 리랭커 점수 임계값 (1.0으로 고정하여 검색 결과 확보)
-        # 일반 질문은 1.0 이상, 부정 질문은 -1.0 이상인 경우만 결과로 인정
-        threshold = -1.0 if is_negative_query else 1.0
-        ranked = [doc for doc in ranked if doc.metadata.get("rerank_score", -10.0) >= threshold]
+        # [품질 최적화] 상대적 임계치(Top Score Ratio) 적용
+        if ranked:
+            max_score = ranked[0].metadata.get("rerank_score", 0)
+            # [지능형 임계치] 긍정 조건 포함 여부 및 맥락에 따른 차등 필터링
+            is_mixed_or_positive = bool(pos_ing)
+            is_result_list_context = context and getattr(context, "context_type", None) == "RESULT_LIST"
+            
+            if is_result_list_context:
+                # 1. 연계 질문(목록 내 재검색)이면 필터를 대폭 완화 (이미 좁혀진 범위이므로 순위 존중)
+                rel_threshold = max(max_score * 0.05, -1.0) if max_score > 0 else -10.0
+            elif is_mixed_or_positive:
+                # 2. 긍정 조건이 하나라도 있으면 엄격하게 필터링 (30% 비율, 0.1 하한선)
+                rel_threshold = max(max_score * 0.3, 0.1)
+            elif is_negative_query:
+                # 3. 순수 부정 질문은 범위를 넓게 잡음 (10% 비율, -1.0 하한선)
+                rel_threshold = max(max_score * 0.1, -1.0) if max_score > 0 else -1.0
+            else:
+                # 4. 일반 질문 (30% 비율, 0.1 하한선)
+                rel_threshold = max(max_score * 0.3, 0.1)
+                
+            ranked = [doc for doc in ranked if doc.metadata.get("rerank_score", -10.0) >= rel_threshold]
         
         ranked = self.dedupe_docs(ranked, intent=intent)
         return ranked[:self.get_final_k(intent)]
@@ -288,6 +317,12 @@ class RAGEngine:
             content = doc.page_content.strip()[:max_chars_per_doc]
             title = doc.metadata.get("title", "제목 없음")
             source = doc.metadata.get("source", "출처 미상")
+            
+            # [개선] LLM이 계산식이나 핵심 정보(발효일 등)를 쉽게 파악할 수 있도록 index_text 포함
+            index_text = doc.metadata.get("index_text", "")
+            if index_text:
+                content = f"[{title} 핵심 요약]\n{index_text.strip()}\n\n[원문 해석본]\n{content}"
+                
             header = f"[참고 정보 {i}] {title} ({source})"
             block = f"{header}\n{content}"
             if total_len + len(block) > max_total_chars:
@@ -418,20 +453,25 @@ class RAGEngine:
         return injected[:10] + initial_docs if injected else initial_docs
 
     def _apply_negative_filter(self, docs: list, excluded_ingredients: list[str]) -> list:
-        """제외할 재료가 포함된 문서를 결과에서 제거함."""
+        """제외할 재료가 포함된 문서를 결과에서 제거함. 메타데이터와 본문을 모두 체크함."""
         if not excluded_ingredients:
             return docs
 
         filtered = []
         for doc in docs:
+            # 1. 본문 텍스트(page_content) 내 키워드 포함 여부 체크
+            content = doc.page_content
+            if any(neg in content for neg in excluded_ingredients):
+                continue
+
+            # 2. 메타데이터(ingredients_flat) 체크
             recipe_id = doc.metadata.get("recipe_id")
-            if not recipe_id or recipe_id not in self._ingredients_by_recipe_id:
-                filtered.append(doc)
-                continue
-            real_ingredients = self._ingredients_by_recipe_id[recipe_id]
-            # 제외할 단어(예: 멥쌀)가 실제 재료명(예: 멥쌀가루)의 일부인 경우에도 필터링함
-            if any(any(ex in ing for ing in real_ingredients) for ex in excluded_ingredients):
-                continue
+            if recipe_id and recipe_id in self._ingredients_by_recipe_id:
+                real_ingredients = self._ingredients_by_recipe_id[recipe_id]
+                # 제외할 단어(예: 멥쌀)가 실제 재료명(예: 멥쌀가루)의 일부인 경우에도 필터링함
+                if any(any(ex in ing for ing in real_ingredients) for ex in excluded_ingredients):
+                    continue
+            
             filtered.append(doc)
         return filtered
 

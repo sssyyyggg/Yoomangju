@@ -5,6 +5,7 @@ import copy
 import logging
 import time
 from dataclasses import dataclass
+from langchain_core.documents import Document
 
 from app.ai.sool_pipeline.context_resolver import ContextResolver
 from app.ai.sool_pipeline.data_repository import PipelineData, load_pipeline_data, recipe_collection_name
@@ -103,6 +104,18 @@ class SoolMasterEngine:
             if source:
                 ids_by_source.setdefault(source, set()).add(recipe_id)
 
+        import json
+        from app.core.config import settings
+        
+        mapping_data = {}
+        mapping_path = settings.mapping_map_path()
+        if mapping_path and mapping_path.exists():
+            try:
+                with open(mapping_path, "r", encoding="utf-8") as f:
+                    mapping_data = json.load(f)
+            except Exception:
+                pass
+
         semantic_router = SemanticRouter(domain=domain)
 
         return DomainResources(
@@ -114,6 +127,7 @@ class SoolMasterEngine:
                 recipe_titles=recipe_titles,
                 sources=sources,
                 semantic_router=semantic_router,
+                mapping_data=mapping_data,
             ),
             direct_lookup=DirectLookupService(raw_data),
             context_resolver=ContextResolver(raw_data, recipe_titles, sources, domain=domain),
@@ -160,9 +174,12 @@ class SoolMasterEngine:
             if context.is_contextual:
                 return SoolDomain.MODERN
             
-            # 전통주 도메인 전용 술 이름이 있는지 확인
-            traditional_titles = self.get_context_resolver(SoolDomain.TRADITIONAL).find_titles_in_question(question)
-            if not traditional_titles:
+            # 전통주 도메인 전용 술 이름이나 출처가 있는지 확인
+            traditional_resolver = self.get_context_resolver(SoolDomain.TRADITIONAL)
+            traditional_titles = traditional_resolver.find_titles_in_question(question)
+            traditional_sources = traditional_resolver.find_sources_in_question(question)
+            
+            if not traditional_titles and not traditional_sources:
                 return SoolDomain.MODERN
 
         # 4. 그 외 모든 경우(새로운 전통주 질문 등)는 전통주로 분류
@@ -255,11 +272,18 @@ class SoolMasterEngine:
         question: str,
         session: SoolChatSession | None = None,
         domain: str | None = None,
+        is_followup: bool = False,
+        use_semantic: bool = True,
     ) -> RouteResult:
         """룰 라우터 후 필요하면 시멘틱 라우터까지 실행함."""
         target_domain = domain or self.resolve_domain(question, session)
         resources = self._get_resources(target_domain)
-        return resources.router.route(question, session=session, use_semantic=True)
+        return resources.router.route(
+            question, 
+            session=session, 
+            is_followup=is_followup,
+            use_semantic=use_semantic
+        )
 
     def retrieve(
         self,
@@ -288,31 +312,59 @@ class SoolMasterEngine:
         found_sources = route.found_sources if route else None
 
         # 역인덱스 O(1) 조회로 title/source → recipe_id 매핑
-        if found_titles and found_sources:
-            title_ids = set()
-            for t in found_titles:
-                title_ids |= resources.ids_by_title.get(t, set())
-            source_ids = set()
+        source_ids = set()
+        if found_sources:
             for s in found_sources:
                 source_ids |= resources.ids_by_source.get(s, set())
-            target_recipe_ids |= title_ids & source_ids
-        elif found_titles:
+
+        if found_titles:
             for t in found_titles:
-                target_recipe_ids |= resources.ids_by_title.get(t, set())
+                # 이미 확정된 타겟과 동일한 이름이면 전체 ID를 풀지 않음 (쏠림 방지)
+                if context and context.target_recipe_id and t == context.target_title:
+                    continue
+                
+                t_ids = resources.ids_by_title.get(t, set())
+                if not t_ids:
+                    continue
+                    
+                # 연계 질문이면서 비교가 아니라면, 문장에 섞인 다른 이름(일반 명사 등)의 레시피를 무작정 가져오지 않음
+                if context and context.is_contextual and intent != SoolIntent.COMPARE:
+                    continue
+                    
+                # 비교 질문일 때는 제목당 하나의 대표 레시피만 가져옴 (후보 쏠림 방지)
+                if intent == SoolIntent.COMPARE:
+                    recipe = resources.context_resolver.get_first_recipe_by_title(t)
+                    if recipe:
+                        target_recipe_ids.add(str(recipe.get("recipe_id")))
+                else:
+                    # 출처가 언급되었다면 교집합을 우선 시도, 없으면 타이틀 전체 IDs (비교 질문 시 누락 방지)
+                    if source_ids:
+                        intersection = t_ids & source_ids
+                        target_recipe_ids |= intersection if intersection else t_ids
+                    else:
+                        target_recipe_ids |= t_ids
         elif found_sources:
-            for s in found_sources:
-                target_recipe_ids |= resources.ids_by_source.get(s, set())
+            target_recipe_ids |= source_ids
 
         # 아무 조건도 없었다면 None, 조건이 있었는데 매칭 없다면 빈 리스트
         target_ids_list = list(target_recipe_ids) if (target_recipe_ids or found_titles or found_sources or (context and context.target_recipe_id)) else None
-
+        
+        # [최적화] 이미 특정 술을 알고 있는 경우 RAG 검색 생략 (단, 비교/추천은 제외)
+        if target_ids_list and len(target_ids_list) == 1 and intent not in [SoolIntent.RECOMMEND, SoolIntent.COMPARE]:
+            rag_engine = self._get_rag_engine(domain)
+            recipe = rag_engine.recipe_map.get(target_ids_list[0])
+            if recipe:
+                full_content = recipe.get("raw_text", {}).get("trs_text", "")
+                return question, [Document(page_content=full_content, metadata=recipe)], False
+        
         docs = rag_engine.retrieve_and_rerank(
             question,
             intent=intent,
             target_recipe_ids=target_ids_list,
             is_expansion=context.is_expansion if context else False,
+            context=context,
         )
-        return question, docs
+        return question, docs, True
 
     def answer_from_docs(
         self,
@@ -335,10 +387,23 @@ class SoolMasterEngine:
             return self.template_service.fallback_answer(docs, route.intent, domain=domain)
 
         rag_engine = self._get_rag_engine(domain)
+        resources = self._get_resources(domain)
         context = rag_engine.build_context(docs, intent=route.intent)
         llm_result = generate_answer(refined_query, context, intent=route.intent, domain=domain)
+        
+        answer = llm_result.answer
+        # [개선] 다중 레시피가 있는 경우 안내 문구 추가 (Step 1-3)
+        if route.target_title:
+            all_ids = resources.ids_by_title.get(route.target_title, set())
+            if len(all_ids) > 1:
+                # 첫 번째 문서의 출처 확인 (대개 이게 대표 문헌)
+                first_meta = getattr(docs[0], "metadata", {})
+                src = first_meta.get("source") or first_meta.get("book_name") or "대표 문헌"
+                other_count = len(all_ids) - 1
+                answer += f"\n\n(참고: 현재 [{src}] 문헌을 바탕으로 답변드렸으며, 다른 문헌에도 {other_count}개의 '{route.target_title}' 제조법이 더 있습니다.)"
+
         return AnswerResult(
-            answer=llm_result.answer,
+            answer=answer,
             answer_type="llm",
             llm_called=True,
             token_usage=llm_result.token_usage,
@@ -379,10 +444,18 @@ class SoolMasterEngine:
         routing_question = context.route_question or question
 
         t0 = time.perf_counter()
-        route = self.route(routing_question, session=scoped_session, domain=domain)
+        route = self.route(routing_question, session=scoped_session, domain=domain, is_followup=context.is_contextual)
         route = resources.context_resolver.adjust_context_route(question, route, context)
         route = resources.context_resolver.merge_context_matches(route, context)
         timings["route_ms"] = self._elapsed_ms(t0)
+
+        # [개선] 복합 질문(비교/상세)인 경우 중복이 있더라도 첫 번째 레시피를 자동으로 선택 (Step 1-3)
+        if route.intent in (SoolIntent.COMPARE, SoolIntent.RECIPE_DETAIL) and not context.target_recipe_id:
+            if route.target_title:
+                recipe = resources.context_resolver.get_first_recipe_by_title(route.target_title)
+                if recipe:
+                    context.target_recipe_id = str(recipe.get("recipe_id"))
+                    log.info("Implicitly selected first recipe for complex intent: %s", context.target_recipe_id)
 
         # [최적화] 확신도가 너무 낮거나 의도가 불분명하면 RAG 검색 전 조기 종료
         if route.intent == SoolIntent.UNKNOWN and route.confidence < 0.3:
@@ -398,15 +471,6 @@ class SoolMasterEngine:
             session.update(question, answer)
             return PipelineResult(question, answer, route, False, "greeting", timings=timings)
 
-        # # [지름길] 레시피 상세 요청이고 이미 타겟이 명확하다면 RAG/LLM 없이 직접 조회
-        # if route.intent == SoolIntent.RECIPE_DETAIL and context.target_recipe_id:
-        #     recipe = resources.direct_lookup.recipes_by_id.get(str(context.target_recipe_id))
-        #     if recipe:
-        #         answer = self.formatter.direct_recipe(recipe) # 상세 정보용 포맷터 사용
-        #         timings["total_ms"] = self._elapsed_ms(total_start)
-        #         update_current_from_recipe(session, recipe, route.intent, question, domain=domain)
-        #         session.update(question, answer)
-        #         return PipelineResult(question, answer, route, False, "direct_lookup_detail", timings=timings)
 
         if route.intent == SoolIntent.HELP:
             answer = self.formatter.help(domain=domain)
@@ -441,18 +505,39 @@ class SoolMasterEngine:
         search_question = strip_domain_keyword(context.search_question or routing_question, domain)
 
         t1 = time.perf_counter()
-        refined_query, docs = self.retrieve(search_question, route, session=None, context=context, domain=domain)
-        refined_query, docs = resources.context_resolver.realign_context_docs(
-            refined_query=refined_query,
-            docs=docs,
-            route=route,
-            context=context,
-            retrieve=lambda q, r, s: self.retrieve(q, r, s, domain=domain),
-        )
+        
+        # [구조적 개선] 이미 특정 술을 보고 있는 상태에서의 연계 질문(상세, 비교 등)이라면 RAG 검색을 생략함
+        is_direct_fetch = (context.target_recipe_id is not None and 
+                          (route.intent in [SoolIntent.RECIPE_DETAIL, SoolIntent.COMPARE] or context.is_contextual))
+        
+        rag_used = False
+        if is_direct_fetch:
+            refined_query = search_question
+            rag_engine = self._get_rag_engine(domain)
+            recipe = rag_engine.recipe_map.get(context.target_recipe_id)
+            if recipe:
+                # DB 원본 텍스트를 바로 주입
+                full_content = recipe.get("raw_text", {}).get("trs_text", "")
+                docs = [Document(page_content=full_content, metadata=recipe)]
+            else:
+                docs = []
+        else:
+            # retrieve 결과에서 실제 RAG 사용 여부를 받아옴
+            refined_query, docs, rag_used = self.retrieve(search_question, route, session=None, context=context, domain=domain)
+            # 일반 검색일 때만 문맥 보강 실행
+            refined_query, docs = resources.context_resolver.realign_context_docs(
+                refined_query=refined_query,
+                docs=docs,
+                route=route,
+                context=context,
+                retrieve=lambda q, r, s: self.retrieve(q, r, s, domain=domain),
+            )
         timings["retrieve_ms"] = self._elapsed_ms(t1)
 
         t2 = time.perf_counter()
         answer_result = self.answer_from_docs(question, route, refined_query, docs, run_llm=run_llm, domain=domain)
+        # 실제 RAG 호출 여부 강제 주입
+        answer_result.rag_called = rag_used
         timings["answer_ms"] = self._elapsed_ms(t2)
         timings["total_ms"] = self._elapsed_ms(total_start)
 
@@ -472,7 +557,7 @@ class SoolMasterEngine:
             "is_followup": context.is_contextual,
             "domain": domain,
             "collection": recipe_collection_name(domain),
-            "rag_used": True,
+            "rag_used": not is_direct_fetch,
             "selected_index": settings.modern_faiss_index_name if domain == SoolDomain.MODERN else "index",
             "context_type": context.context_type,
             "followup_reason": followup_reason(context, session),

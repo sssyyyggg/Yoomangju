@@ -5,59 +5,92 @@ from app.ai.sool_pipeline.types import RouteResult, SoolIntent
 
 
 class SoolRouter:
-    def __init__(self, recipe_titles: list[str], sources: list[str], semantic_router=None):
+    def __init__(self, recipe_titles: list[str], sources: list[str], semantic_router=None, mapping_data: dict = None):
         self.recipe_titles = [t for t in recipe_titles if t]
         self.sources = [s for s in sources if s]
         self.semantic_router = semantic_router
+        self.mapping_data = mapping_data or {}
 
         # _base_name 결과 미리 캐싱. _find_matches 시 매 요청 re.sub() 반복 제거용.
         all_candidates = self.recipe_titles + self.sources
         self._base_cache: dict[str, str] = {
             v: re.sub(r"\(.*?\)", "", v).strip() for v in all_candidates
         }
-
-    def route(self, query: str, session=None, use_semantic: bool = True) -> RouteResult:
-        q = query.replace(" ", "")
         
-        # 0. 인사 및 도움말 (GREETING / HELP)
-        if any(k in q for k in ["안녕", "하이", "반가워", "누구", "이름", "뭐하는"]):
-            return RouteResult(intent=SoolIntent.GREETING, confidence=0.99)
-            
-        if any(k in q for k in ["도움", "도와줘", "기능", "질문", "어떻게", "뭐물어", "사용법", "방법"]):
-            return RouteResult(intent=SoolIntent.HELP, confidence=0.99)
+        # 매핑 데이터의 모든 유의어를 평탄화하여 추천/특징 키워드로 활용
+        self._mapping_keywords = []
+        for category, mappings in self.mapping_data.items():
+            for key, syns in mappings.items():
+                self._mapping_keywords.append(key)
+                if isinstance(syns, list):
+                    self._mapping_keywords.extend(syns)
+                elif isinstance(syns, dict):
+                    for sub_syns in syns.values():
+                        self._mapping_keywords.extend(sub_syns)
+        self._mapping_keywords = list(set(self._mapping_keywords))
 
-        # 타이틀 및 출처 추출
+    def route(
+        self,
+        query: str,
+        session = None,
+        is_followup: bool = False,
+        use_semantic: bool = True
+    ) -> RouteResult:
+        """질문의 의도를 분류함. (RULE-BASED + SEMANTIC)"""
+        q_no_space = re.sub(r"\s+", "", query)
         found_titles = self._find_matches(query, self.recipe_titles)
         found_sources = self._find_matches(query, self.sources)
-        actual_titles = [t for t in found_titles if t not in found_sources]
+        actual_titles = found_titles # 별칭 매핑 전 원본 이름
 
-        # 도메인 외 질문 (OUT_OF_DOMAIN)
-        if self.is_out_of_domain(q, found_titles):
+        # 0. 인사 및 도움말 (GREETING / HELP)
+        if any(k in q_no_space for k in ["안녕", "하이", "반가워", "누구", "이름", "뭐하는"]):
+            return RouteResult(intent=SoolIntent.GREETING, confidence=0.99)
+            
+        if any(k in q_no_space for k in ["도움", "도와줘", "기능", "질문", "어떻게", "뭐물어", "사용법", "방법"]):
+            return RouteResult(intent=SoolIntent.HELP, confidence=0.99)
+
+        if self.is_out_of_domain(q_no_space, found_titles):
             return RouteResult(intent=SoolIntent.OUT_OF_DOMAIN, confidence=0.95, found_titles=found_titles)
 
-        # 의도 판별 키워드
-        has_compare = any(k in q for k in ["비교", "차이", "공통점", "다른점", "다름", "다르"])
-        has_recommend = any(k in q for k in ["추천", "맛", "향", "뭐가", "어떤", "뭐있", "알려줘", "좁혀", "골라", "필터", "정렬", "다른", "더있", "또있"])
-        has_detail = any(k in q for k in ["특징", "과정", "이유", "상세", "비율", "기간", "방법", "제조법", "설명", "계절", "양조장", "어울리는"])
+        # [개선] 점수제 인텐트 분류 (Scoring System)
+        scores = {
+            SoolIntent.INGREDIENT_SEARCH: 0,
+            SoolIntent.RECOMMEND: 0,
+            SoolIntent.RECIPE_DETAIL: 0,
+            SoolIntent.COMPARE: 0
+        }
 
-        # 1. 비교 질문 (COMPARE)
-        if has_compare or len(actual_titles) >= 2:
-            return RouteResult(
-                intent=SoolIntent.COMPARE,
-                confidence=0.99,
-                found_titles=found_titles,
-                found_sources=found_sources,
-            )
-
-        # 2. 상세 정보 / 단순 조회 (RECIPE_DETAIL / SIMPLE_LOOKUP)
-        if len(actual_titles) == 1:
-            hard_keywords = [
-                "맛", "향", "어때", "비교", "차이", "특징", "이유", "상세", "제조법", "과정", 
-                "계절", "양조장", "어울리는", "추천", "알려줘", "뭐있", "뭐가", "좁혀", "골라", "필터", "정렬"
-            ]
-            has_hard_request = any(k in q for k in hard_keywords)
+        # 1. 재료 검색 (INGREDIENT_SEARCH) - 부긍정 핵심 마커
+        ing_markers = [
+            r"안\s*들어", r"제외", r"빼고", r"말고", r"없는", r"않은", r"넣지", r"못\s*먹", r"빼줘",
+            r"들어간", r"들어가는", r"넣은", r"포함된", r"함유", r"재료"  
+        ]
+        for marker in ing_markers:
+            if re.search(marker, query):
+                scores[SoolIntent.INGREDIENT_SEARCH] += 10
+        
+        # 2. 추천 (RECOMMEND) - 명확한 탐색성 키워드
+        if re.search(r"추천|어울", query):
+            scores[SoolIntent.RECOMMEND] += 10
             
-            if not has_hard_request:
+        # 3. 상세 정보 (RECIPE_DETAIL) - 핵심 정보 구조 키워드
+        if re.search(r"방법|제조법|과정|순서|단계|비율|시간|며칠|오래|걸려", query):
+            scores[SoolIntent.RECIPE_DETAIL] += 10
+            
+        # 4. 비교 (COMPARE) - 명확한 비교 어휘
+        if re.search(r"비교|차이|다른\s*점|공통|보다|더", query) or len(actual_titles) >= 2:
+            scores[SoolIntent.COMPARE] += 10
+            # [개선] 연계 질문이면서 확실한 비교/차이 마커가 있으면 강제 부스트
+            if is_followup and re.search(r"비교|차이|다른\s*점|보다", query):
+                scores[SoolIntent.COMPARE] += 50
+
+        best_intent = max(scores, key=scores.get)
+        max_score = scores[best_intent]
+
+        # [핵심 로직] 
+        if len(actual_titles) == 1:
+            # 연계 질문이 아니고 마커 점수가 아예 없을 때만 SIMPLE_LOOKUP
+            if max_score == 0 and not is_followup:
                 return RouteResult(
                     intent=SoolIntent.SIMPLE_LOOKUP,
                     confidence=0.95,
@@ -65,39 +98,61 @@ class SoolRouter:
                     target_source=found_sources[0] if found_sources else None,
                     found_titles=found_titles,
                     found_sources=found_sources,
+                    router_type="RULE"
+                )
+            
+            # 연계 질문인데 마커가 부족한 경우 (강제로 상세나 비교로 유도)
+            if is_followup and max_score == 0:
+                best_intent = SoolIntent.COMPARE if ("보다" in query or "더" in query) else SoolIntent.RECIPE_DETAIL
+                max_score = 10
+            
+            # 점수가 있더라도 낮으면 상세 정보로 유도
+            if max_score <= 10 and best_intent not in [SoolIntent.COMPARE, SoolIntent.INGREDIENT_SEARCH]:
+                 return RouteResult(
+                    intent=SoolIntent.RECIPE_DETAIL,
+                    confidence=0.90,
+                    target_title=actual_titles[0],
+                    found_titles=found_titles,
+                    router_type="RULE"
                 )
 
-        # 3. 재료 필터 검색 (INGREDIENT_SEARCH)
-        neg_markers = ["안들어", "안든", "제외", "빼고", "말고", "없는", "않은", "넣지", "못먹"]
-        if any(m in q for m in neg_markers):
+        # 일반 라우팅 결정
+        # 1. 룰 엔진이 매우 확신하는 경우 (20점 이상)
+        if max_score >= 20:
             return RouteResult(
-                intent=SoolIntent.INGREDIENT_SEARCH,
-                confidence=0.95,
-                found_titles=found_titles,
-                found_sources=found_sources,
-            )
-
-        # 4. 추천 질문 (RECOMMEND)
-        if has_recommend and not actual_titles:
-            return RouteResult(
-                intent=SoolIntent.RECOMMEND,
+                intent=best_intent,
                 confidence=0.90,
                 found_titles=found_titles,
                 found_sources=found_sources,
+                router_type="RULE"
             )
 
-        # 5. 시멘틱 라우터 폴백
+        # 2. 점수가 낮으면(20점 미만) 시멘틱 라우터에게 물어봄
         if use_semantic and self.semantic_router:
-            semantic = self.semantic_router.route(query)
-            semantic.found_titles = found_titles
-            semantic.found_sources = found_sources
-            return semantic
+            semantic_res = self.semantic_router.route(query)
+            # 시멘틱 라우터가 답을 알면 그 결과를 우선 채택
+            if semantic_res.intent != SoolIntent.UNKNOWN:
+                semantic_res.found_titles = found_titles
+                semantic_res.found_sources = found_sources
+                return semantic_res
 
+        # 3. 시멘틱도 모른다면 룰 엔진의 차선책 사용 (점수가 0보다 크면)
+        if max_score > 0:
+            return RouteResult(
+                intent=best_intent,
+                confidence=0.6, # 낮은 확신도
+                found_titles=found_titles,
+                found_sources=found_sources,
+                router_type="RULE"
+            )
+
+        # 4. 최후의 수단 UNKNOWN
         return RouteResult(
             SoolIntent.UNKNOWN,
             0.1,
             found_titles=found_titles,
             found_sources=found_sources,
+            router_type="RULE"
         )
 
     def is_out_of_domain(self, q: str, found_titles: list[str] | None = None):
