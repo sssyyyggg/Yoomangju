@@ -1,4 +1,5 @@
 def ENABLE_NOTIFY = true
+def SHOULD_BUILD = true
 
 def notify = { msg ->
     if (!ENABLE_NOTIFY) {
@@ -125,14 +126,19 @@ pipeline {
             steps {
                 script {
                     if (!hasAiChanges()) {
+                        SHOULD_BUILD = false
                         currentBuild.result = 'NOT_BUILT'
-                        error('No AI changes detected')
+                        echo 'No AI changes detected'
                     }
                 }
             }
         }
 
         stage('Inject Env') {
+            when {
+                expression { SHOULD_BUILD }
+            }
+
             steps {
                 withCredentials([file(credentialsId: 'yoomang-env-ai', variable: 'ENV_FILE')]) {
                     sh """
@@ -143,6 +149,10 @@ pipeline {
         }
 
         stage('Build & Push Images') {
+            when {
+                expression { SHOULD_BUILD }
+            }
+
             steps {
                 script {
                     try {
@@ -166,6 +176,10 @@ pipeline {
         }
 
         stage('Deploy to EC2') {
+            when {
+                expression { SHOULD_BUILD }
+            }
+
             steps {
                 script {
                     try {
@@ -197,6 +211,10 @@ pipeline {
         }
 
         stage('Run Data Scripts') {
+            when {
+                expression { SHOULD_BUILD }
+            }
+
             steps {
                 sshagent(['ec2-ssh-key']) {
                     sh '''
@@ -220,6 +238,10 @@ pipeline {
         }
 
         stage('Health Check') {
+            when {
+                expression { SHOULD_BUILD }
+            }
+
             steps {
                 script {
                     try {

@@ -1,4 +1,5 @@
 def ENABLE_NOTIFY = true
+def SHOULD_BUILD = true
 
 def notify = { msg ->
     if (!ENABLE_NOTIFY) {
@@ -126,14 +127,19 @@ pipeline {
             steps {
                 script {
                     if (!hasAppChanges()) {
+                        SHOULD_BUILD = false
                         currentBuild.result = 'NOT_BUILT'
-                        error('No app changes detected')
+                        echo 'No app changes detected'
                     }
                 }
             }
         }
 
         stage('Inject Env') {
+            when {
+                expression { SHOULD_BUILD }
+            }
+
             steps {
                 withCredentials([file(credentialsId: 'yoomang-env', variable: 'ENV_FILE')]) {
                     sh """
@@ -144,6 +150,10 @@ pipeline {
         }
 
         stage('Build & Push Images') {
+            when {
+                expression { SHOULD_BUILD }
+            }
+
             steps {
                 script {
                     try {
@@ -172,6 +182,10 @@ pipeline {
         }
 
         stage('Deploy to EC2') {
+            when {
+                expression { SHOULD_BUILD }
+            }
+
             steps {
                 script {
                     try {
@@ -208,6 +222,10 @@ pipeline {
         }
 
         stage('Health Check') {
+            when {
+                expression { SHOULD_BUILD }
+            }
+
             steps {
                 script {
                     try {
