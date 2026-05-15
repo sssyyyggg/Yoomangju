@@ -109,6 +109,8 @@ class AnalysisService:
         "이 문헌",
         "그 문헌",
         "저 문헌",
+        "그런",
+        "이런",
     )
 
     RESULT_LIST_MARKERS = ("이 중", "그 중", "이중", "그중", "목록", "결과", "그 결과", "이 결과", "추천한", "위에", "앞에서", "방금")
@@ -309,6 +311,9 @@ class AnalysisService:
         entities = self._build_entities(knowledge, titles, sources, scope)
         constraints = self._extract_constraints(normalized, knowledge, titles)
         query_type = self._resolve_query_type(normalized, domain, scope, entities, constraints)
+        constraints = self._backfill_contextual_ingredient_constraints(normalized, scoped_session, scope, knowledge, constraints)
+        if query_type == QueryType.COMPARE:
+            entities = self._refine_compare_entities(domain, knowledge, entities, constraints, titles, sources)
         search_query = self.strip_domain_keyword(scope.search_question or normalized, domain)
 
         return (
@@ -683,6 +688,105 @@ class AnalysisService:
             meta_features=self._extract_valid_meta_features(question, knowledge),
         )
 
+    def _backfill_contextual_ingredient_constraints(
+        self,
+        question: str,
+        session: SoolChatSessionV2,
+        scope: ScopeResolution,
+        knowledge: DomainKnowledge,
+        constraints: QueryConstraints,
+    ) -> QueryConstraints:
+        if constraints.include_ingredients or constraints.exclude_ingredients or constraints.include_ingredient_categories:
+            return constraints
+        if scope.scope_type not in [ScopeType.CURRENT_RECIPE, ScopeType.LAST_RESULTS]:
+            return constraints
+        if not self._has_ingredient_query_marker(question):
+            return constraints
+        if not any(marker in question for marker in ("그런", "이런", "같은")):
+            return constraints
+
+        include_ingredients = list(constraints.include_ingredients)
+        candidate_texts = []
+        if session.history:
+            candidate_texts.append((session.history[-1] or {}).get("q") or "")
+        if session.last_query:
+            candidate_texts.append(session.last_query)
+
+        alias_items = sorted((knowledge.ingredient_aliases or {}).items(), key=lambda item: len(item[0]), reverse=True)
+        for text in candidate_texts:
+            for alias, canonical in alias_items:
+                if alias and canonical and alias in text and canonical not in include_ingredients:
+                    include_ingredients.append(canonical)
+
+        if not include_ingredients:
+            for text in candidate_texts:
+                for ingredient in knowledge.ingredients:
+                    if ingredient and ingredient in text and ingredient not in include_ingredients:
+                        include_ingredients.append(ingredient)
+
+        return QueryConstraints(
+            include_ingredients=self._dedupe(include_ingredients),
+            exclude_ingredients=list(constraints.exclude_ingredients),
+            include_ingredient_categories=list(constraints.include_ingredient_categories),
+            attribute_keys=list(constraints.attribute_keys),
+            compare_targets=list(constraints.compare_targets),
+            meta_features=list(constraints.meta_features),
+        )
+
+    def _refine_compare_entities(
+        self,
+        domain: str,
+        knowledge: DomainKnowledge,
+        entities: EntityMatch,
+        constraints: QueryConstraints,
+        titles: list[str],
+        sources: list[str],
+    ) -> EntityMatch:
+        compare_recipe_ids: list[str] = []
+        compare_titles: list[str] = []
+        compare_sources: list[str] = []
+
+        target_phrases = constraints.compare_targets or titles
+        for phrase in target_phrases[:2]:
+            phrase_titles = self._find_matches_fast(phrase, knowledge.recipe_titles)
+            phrase_sources = self._find_matches_fast(phrase, knowledge.sources)
+            if not phrase_titles:
+                continue
+            recipe = self._find_recipe_by_title(domain, phrase_titles[0], phrase_sources or sources)
+            if not recipe:
+                continue
+            recipe_id = str(recipe.get("recipe_id"))
+            if recipe_id not in compare_recipe_ids:
+                compare_recipe_ids.append(recipe_id)
+            title = recipe.get("title")
+            source = recipe.get("source") or recipe.get("book_name")
+            if title and title not in compare_titles:
+                compare_titles.append(title)
+            if source and source not in compare_sources:
+                compare_sources.append(source)
+
+        if len(compare_recipe_ids) < 2 and len(titles) >= 2:
+            for title in titles[:2]:
+                recipe = self._find_recipe_by_title(domain, title, sources)
+                if not recipe:
+                    continue
+                recipe_id = str(recipe.get("recipe_id"))
+                if recipe_id not in compare_recipe_ids:
+                    compare_recipe_ids.append(recipe_id)
+                source = recipe.get("source") or recipe.get("book_name")
+                if title and title not in compare_titles:
+                    compare_titles.append(title)
+                if source and source not in compare_sources:
+                    compare_sources.append(source)
+
+        if len(compare_recipe_ids) >= 2:
+            return EntityMatch(
+                recipe_ids=compare_recipe_ids[:2],
+                titles=compare_titles or list(entities.titles),
+                sources=compare_sources or list(entities.sources),
+            )
+        return entities
+
     def _resolve_query_type(
         self,
         question: str,
@@ -878,6 +982,8 @@ class AnalysisService:
             return False
         if any(marker in question for marker in self.CURRENT_RECIPE_MARKERS):
             return True
+        if self._has_ingredient_query_marker(question) and any(marker in question for marker in ("그런", "이런")):
+            return True
         if self._has_attribute_marker(question) or any(marker in question for marker in self.PROCEDURE_MARKERS + self.COMPARE_MARKERS):
             return True
         if domain == SoolDomain.MODERN:
@@ -891,7 +997,9 @@ class AnalysisService:
             marker in question for marker in ("그러면", "그럼", "그중", "둘 중", "둘중", "다시")
         ):
             return True
-        if self._looks_like_fresh_lookup_request(question):
+        if self._looks_like_fresh_lookup_request(question) and not any(
+            marker in question for marker in self.CURRENT_RECIPE_MARKERS + self.RESULT_LIST_MARKERS
+        ):
             return True
         if any(marker in question for marker in ("그러면", "그럼", "그중", "둘 중", "둘중")):
             return False
@@ -926,6 +1034,8 @@ class AnalysisService:
         if any(marker in question for marker in self.CURRENT_RECIPE_MARKERS):
             return True
         if self._has_compare_marker(question):
+            return True
+        if self._has_ingredient_query_marker(question) and any(marker in question for marker in ("그런", "이런")):
             return True
         if self._looks_like_entity_explanation_request(question):
             return True
