@@ -6,7 +6,7 @@ services:
     ports:
       - "8000:8000"
     env_file:
-      - .env
+      - .env.ai
     environment:
       MONGO_HOST: yoomang-mongodb
       HF_HOME: /cache/huggingface

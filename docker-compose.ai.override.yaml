@@ -1,0 +1,13 @@
+services:
+  yoomang-fastapi:
+    build:
+      context: .
+      dockerfile: ai/Dockerfile
+    image: yoomang-ai-local
+    volumes:
+      - yoomang-hf-cache:/cache/huggingface
+    env_file:
+      - .env
+
+volumes:
+  yoomang-hf-cache:

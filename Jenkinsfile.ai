@@ -58,7 +58,7 @@ def rollback = {
     }
 }
 
-def hasAppChanges() {
+def hasAiChanges() {
 
     if (!env.GIT_PREVIOUS_SUCCESSFUL_COMMIT) {
         echo "No previous successful commit found"
@@ -136,7 +136,7 @@ pipeline {
             steps {
                 withCredentials([file(credentialsId: 'yoomang-env-ai', variable: 'ENV_FILE')]) {
                     sh """
-                    cp $ENV_FILE .env
+                    cp $ENV_FILE .env.ai
                     """
                 }
             }
@@ -171,7 +171,7 @@ pipeline {
                     try {
                         sshagent(['ec2-ssh-key']) {
                             sh """
-                            scp -o StrictHostKeyChecking=no .env ubuntu@3.34.131.12:~/S14P31S102/.env
+                            scp -o StrictHostKeyChecking=no .env.ai ubuntu@3.34.131.12:~/S14P31S102/.env.ai
                             scp -o StrictHostKeyChecking=no docker-compose.ai.yaml \
                             ubuntu@3.34.131.12:~/S14P31S102/docker-compose.ai.yaml
 
