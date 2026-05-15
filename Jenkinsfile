@@ -7,11 +7,11 @@ def notify = { msg ->
     }
 
     withCredentials([string(credentialsId: 'mattermost-webhook', variable: 'MM_WEBHOOK')]) {
-        sh """
-        curl -X POST -H 'Content-Type: application/json' \
-        --data '{"text":"${msg.replace('"','\\"').replace('\n','\\n')}"}' \
-        ${MM_WEBHOOK}
-        """
+        sh '''
+        curl -X POST -H "Content-Type: application/json" \
+        --data "{\"text\":\"''' + msg.replace('"','\\"').replace('\n','\\n') + '''\"}" \
+        $MM_WEBHOOK
+        '''
     }
 }
 
@@ -19,7 +19,7 @@ def rollback = {
     sshagent(['ec2-ssh-key']) {
         sh """
         ssh -o StrictHostKeyChecking=no ubuntu@3.34.131.12 '
-            set -e
+            set -euxo pipefail
 
             if [ ! -f ~/S14P31S102/.deploy_version ]; then
                 echo 'No deploy history found'
@@ -38,15 +38,16 @@ def rollback = {
             cd ~/S14P31S102 &&
 
             TAG=\$PREV_TAG docker compose -f docker-compose.yaml --profile prod pull &&
-            TAG=\$PREV_TAG docker compose -f docker-compose.yaml --profile prod up -d --force-recreate --remove-orphans
+            TAG=\$PREV_TAG docker compose -f docker-compose.yaml --profile prod up -d --force-recreate --remove-orphans yoomang-backend nginx
         '
 
         ssh -o StrictHostKeyChecking=no ubuntu@3.34.131.12 '
-            sleep 20 &&
-            curl -k -f https://yoomangju.kr/api/health || {
+            STATUS=$(docker inspect --format='{{.State.Health.Status}}' yoomang_backend)
+
+            if [ "$STATUS" != "healthy" ]; then
                 echo 'Rollback health check failed'
                 exit 1
-            }
+            fi
         '
         """
     }
@@ -55,7 +56,9 @@ def rollback = {
 def hasAppChanges() {
     def changedFiles = sh(
         script: """
-            git diff --name-only HEAD~1 HEAD
+            git diff --name-only \
+            ${env.GIT_PREVIOUS_SUCCESSFUL_COMMIT} \
+            ${env.GIT_COMMIT}
         """,
         returnStdout: true
     ).trim()
@@ -74,6 +77,10 @@ def hasAppChanges() {
 
 pipeline {
     agent any
+
+    options {
+        disableConcurrentBuilds()
+    }
 
     environment {
         REGISTRY = 'jylee102'
@@ -167,11 +174,16 @@ pipeline {
                                 cd ~/S14P31S102 &&
 
                                 TAG=${env.TAG} docker compose -f docker-compose.yaml --profile prod pull &&
-                                TAG=${env.TAG} docker compose -f docker-compose.yaml --profile prod up -d --force-recreate --remove-orphans
+                                TAG=${env.TAG} docker compose -f docker-compose.yaml --profile prod up -d --force-recreate --remove-orphans yoomang-backend nginx
                             "
                             """
                         }
                     } catch (e) {
+                        sh """
+                            ssh -o StrictHostKeyChecking=no ubuntu@3.34.131.12 "
+                                docker logs --tail 100 yoomang_backend || true
+                            "
+                        """
                         try {
                             rollback()
                             notify("🔴 배포 실패 → 자동 롤백 수행")
@@ -191,20 +203,22 @@ pipeline {
                         sshagent(['ec2-ssh-key']) {
                             sh """
                             ssh -o StrictHostKeyChecking=no ubuntu@3.34.131.12 '
-                                set -e
+                                set -euxo pipefail
 
                                 echo "Checking Backend Health..."
 
                                 BE_OK=false
 
                                 for i in {1..30}; do
-                                  if curl -k -f https://yoomangju.kr/api/health; then
+                                  STATUS=$(docker inspect --format='{{.State.Health.Status}}' yoomang_backend)
+
+                                  if [ "$STATUS" = "healthy" ]; then
                                     echo "BE healthy"
                                     BE_OK=true
                                     break
                                   fi
 
-                                  echo "Waiting for BE..."
+                                  echo "Current status: $STATUS"
                                   sleep 10
                                 done
 

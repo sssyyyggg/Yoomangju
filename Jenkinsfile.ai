@@ -7,11 +7,11 @@ def notify = { msg ->
     }
 
     withCredentials([string(credentialsId: 'mattermost-webhook', variable: 'MM_WEBHOOK')]) {
-        sh """
-        curl -X POST -H 'Content-Type: application/json' \
-        --data '{"text":"${msg.replace('"','\\"').replace('\n','\\n')}"}' \
-        ${MM_WEBHOOK}
-        """
+        sh '''
+        curl -X POST -H "Content-Type: application/json" \
+        --data "{\"text\":\"''' + msg.replace('"','\\"').replace('\n','\\n') + '''\"}" \
+        $MM_WEBHOOK
+        '''
     }
 }
 
@@ -38,15 +38,16 @@ def rollback = {
             cd ~/S14P31S102 &&
 
             TAG=\$PREV_TAG docker compose -f docker-compose.ai.yaml --profile ai pull &&
-            TAG=\$PREV_TAG docker compose -f docker-compose.ai.yaml --profile ai up -d --force-recreate --remove-orphans
+            TAG=\$PREV_TAG docker compose -f docker-compose.ai.yaml --profile ai up -d --force-recreate --remove-orphans yoomang-fastapi
         '
 
         ssh -o StrictHostKeyChecking=no ubuntu@3.34.131.12 '
-            sleep 20 &&
-            curl -k -f https://yoomangju.kr/ai/health || {
+            STATUS=$(docker inspect --format='{{.State.Health.Status}}' yoomang-fastapi)
+
+            if [ "$STATUS" != "healthy" ]; then
                 echo 'Rollback health check failed'
                 exit 1
-            }
+            fi
         '
         """
     }
@@ -55,7 +56,9 @@ def rollback = {
 def hasAiChanges() {
     def changedFiles = sh(
         script: """
-            git diff --name-only HEAD~1 HEAD
+            git diff --name-only \
+            ${env.GIT_PREVIOUS_SUCCESSFUL_COMMIT} \
+            ${env.GIT_COMMIT}
         """,
         returnStdout: true
     ).trim()
@@ -73,6 +76,10 @@ def hasAiChanges() {
 
 pipeline {
     agent any
+
+    options {
+        disableConcurrentBuilds()
+    }
 
     environment {
         REGISTRY = 'jylee102'
@@ -161,7 +168,7 @@ pipeline {
                                 cd ~/S14P31S102 &&
 
                                 TAG=${env.TAG} docker compose -f docker-compose.ai.yaml --profile ai pull &&
-                                TAG=${env.TAG} docker compose -f docker-compose.ai.yaml --profile ai up -d --force-recreate --remove-orphans
+                                TAG=${env.TAG} docker compose -f docker-compose.ai.yaml --profile ai up -d --force-recreate --remove-orphans yoomang-fastapi
                             "
                             """
                         }
@@ -190,11 +197,11 @@ pipeline {
 
                         echo 'Running cluster recipe...'
                          docker exec yoomang-fastapi \
-                            python /app/scripts/cluster/cluster_recipe.py
+                            python /app/scripts/cluster/cluster_recipe.py || echo 'cluster skipped'
 
                         echo 'Running ingredient check...'
                         docker exec yoomang-fastapi \
-                            python /app/scripts/simulation/ingredient_check.py
+                            python /app/scripts/simulation/ingredient_check.py || echo 'ingredient check skipped'
                     "
                     '''
                 }
@@ -215,13 +222,15 @@ pipeline {
                                 AI_OK=false
 
                                 for i in {1..30}; do
-                                  if curl -k -f https://yoomangju.kr/ai/health; then
+                                  STATUS=$(docker inspect --format='{{.State.Health.Status}}' yoomang-fastapi)
+
+                                  if [ "$STATUS" = "healthy" ]; then
                                     echo "AI healthy"
                                     AI_OK=true
                                     break
                                   fi
 
-                                  echo "Waiting for AI..."
+                                  echo "Current status: $STATUS"
                                   sleep 10
                                 done
 

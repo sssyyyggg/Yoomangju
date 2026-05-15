@@ -101,6 +101,12 @@ services:
         condition: service_healthy
     networks:
       - yoomang-net
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/api/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 40s
     profiles: [ "prod" ]
 
   nginx:
