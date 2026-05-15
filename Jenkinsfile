@@ -43,8 +43,7 @@ def rollback = {
 
         ssh -o StrictHostKeyChecking=no ubuntu@3.34.131.12 '
             sleep 20 &&
-            curl -k -f https://yoomangju.kr/api/health &&
-            curl -k -f https://yoomangju.kr/ai/health || {
+            curl -k -f https://yoomangju.kr/api/health || {
                 echo 'Rollback health check failed'
                 exit 1
             }
@@ -111,14 +110,9 @@ pipeline {
                                 "${REGISTRY}/yoomang-fe:${env.TAG}",
                                 "--no-cache --pull ./fe"
                             )
-                            def ai = docker.build(
-                                "${REGISTRY}/yoomang-ai:${env.TAG}",
-                                "--no-cache --pull -f ./ai/Dockerfile ."
-                            )
 
                             be.push("${env.TAG}")
                             fe.push("${env.TAG}")
-                            ai.push("${env.TAG}")
                         }
                     } catch (e) {
                         notify("❌ Build 실패\n```" + e.toString() + "```")
@@ -142,9 +136,7 @@ pipeline {
                                 cd ~/S14P31S102 &&
 
                                 TAG=${env.TAG} docker compose -f docker-compose.yaml --profile prod pull &&
-                                TAG=${env.TAG} docker compose -f docker-compose.yaml --profile prod up -d --force-recreate --remove-orphans &&
-
-                                docker image prune -f
+                                TAG=${env.TAG} docker compose -f docker-compose.yaml --profile prod up -d --force-recreate --remove-orphans
                             "
                             """
                         }
@@ -157,41 +149,6 @@ pipeline {
                         }
                         error("Deploy failed")
                     }
-                }
-            }
-        }
-
-        stage('Run Data Scripts') {
-            steps {
-                sshagent(['ec2-ssh-key']) {
-                    sh '''
-                    ssh -o StrictHostKeyChecking=no ubuntu@3.34.131.12 "
-                        set -e
-
-                        echo 'Waiting for FastAPI container...'
-                        sleep 15
-
-                        echo 'Running cluster recipe...'
-                         docker exec yoomang-fastapi \
-                            python /app/scripts/cluster/cluster_recipe.py
-
-                        echo 'Running ingredient check...'
-                        docker exec yoomang-fastapi \
-                            python /app/scripts/simulation/ingredient_check.py
-                    "
-                    '''
-                }
-            }
-        }
-
-        stage('Warmup AI Model') {
-            steps {
-                sshagent(['ec2-ssh-key']) {
-                    sh '''
-                    ssh -o StrictHostKeyChecking=no ubuntu@3.34.131.12 "
-                        docker exec yoomang-fastapi python -c \\"from sentence_transformers import CrossEncoder; CrossEncoder('BAAI/bge-reranker-v2-m3')\\"
-                    "
-                    '''
                 }
             }
         }
@@ -222,26 +179,6 @@ pipeline {
 
                                 if [ "\$BE_OK" = false ]; then
                                   echo "BE health check failed"
-                                  exit 1
-                                fi
-
-                                echo "Checking AI Health..."
-
-                                AI_OK=false
-
-                                for i in {1..30}; do
-                                  if curl -k -f https://yoomangju.kr/ai/health; then
-                                    echo "AI healthy"
-                                    AI_OK=true
-                                    break
-                                  fi
-
-                                  echo "Waiting for AI..."
-                                  sleep 10
-                                done
-
-                                if [ "\$AI_OK" = false ]; then
-                                  echo "AI health check failed"
                                   exit 1
                                 fi
                             '
@@ -306,7 +243,7 @@ pipeline {
                         ${icon} **[Yoomangju CI/CD] 배포 ${statusText}**
 
                         ${emoji} 배포 결과: **${statusText}**
-                        📦 서비스: yoomangju (BE / FE / AI)
+                        📦 서비스: yoomangju (BE / FE)
 
                         🌿 브랜치: `${branch}`
                         🔖 커밋: `${commit}`
