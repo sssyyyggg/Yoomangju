@@ -15,6 +15,7 @@ export type ChatMessageResponse = {
   content: string;
   timestamp: string;
   relatedRecipeIds: string[] | null;
+  recipeIds?: number[] | null;
 };
 
 export type ChatRoomResponse = {
@@ -31,6 +32,7 @@ export type ChatMessage = {
   content: string;
   timestamp: string;
   relatedRecipeIds: string[];
+  recipeIds: number[];
   isPending?: boolean;
   status?: ChatMessageStatus;
 };
@@ -45,3 +47,8 @@ export type ChatRoom = {
 export type AskChatResponse = ApiResponse<ChatMessageResponse>;
 export type ChatRoomsResponse = ApiResponse<ChatRoomResponse[]>;
 export type ChatMessagesResponse = ApiResponse<ChatMessageResponse[]>;
+export type UpdateChatRoomTitleRequest = {
+  title: string;
+};
+export type UpdateChatRoomTitleResponse = ApiResponse<ChatRoomResponse>;
+export type DeleteChatRoomResponse = ApiResponse<Record<string, never>>;

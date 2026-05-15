@@ -23,7 +23,7 @@ export const simulationApi = {
 
   runSimulation: async (payload: RunSimulationRequest) => {
     const response = await api.post<RunSimulationResponse>("/api/simulations", payload, {
-      timeout: 45000,
+      timeout: 50000,
     });
     return response.data;
   },

@@ -5,7 +5,6 @@ import {
   getOldestMessageIdFromPages,
   mergeMessagePages,
 } from "@/features/ai-chat/utils/chatMessage";
-import { debugAiChat } from "@/features/ai-chat/utils/chatDebug";
 import { isValidChatSessionId } from "@/features/ai-chat/utils/chatSession";
 import { QUERY_KEYS } from "@/shared/constants/queryKeys";
 
@@ -27,23 +26,10 @@ export function useChatMessages(sessionId: string | null) {
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (lastPage, allPages) => {
       if (lastPage.length === 0 || lastPage.length < CHAT_MESSAGE_PAGE_SIZE) {
-        debugAiChat("next cursor stopped: last page reached", {
-          lastPageCount: lastPage.length,
-          loadedPageCount: allPages.length,
-        });
         return undefined;
       }
 
-      const cursorId = getOldestMessageIdFromPages(allPages);
-
-      debugAiChat("next cursor calculated", {
-        cursorId,
-        lastPageCount: lastPage.length,
-        loadedPageCount: allPages.length,
-        loadedMessageCount: allPages.flat().length,
-      });
-
-      return cursorId;
+      return getOldestMessageIdFromPages(allPages);
     },
     select: (data) => ({
       ...data,
