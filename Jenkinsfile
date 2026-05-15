@@ -10,7 +10,7 @@ def notify = { msg ->
         sh '''
         curl -X POST -H "Content-Type: application/json" \
         --data "{\"text\":\"''' + msg.replace('"','\\"').replace('\n','\\n') + '''\"}" \
-        $MM_WEBHOOK
+        \$MM_WEBHOOK
         '''
     }
 }
@@ -42,9 +42,9 @@ def rollback = {
         '
 
         ssh -o StrictHostKeyChecking=no ubuntu@3.34.131.12 '
-            STATUS=$(docker inspect --format='{{.State.Health.Status}}' yoomang_backend)
+            STATUS=\$(docker inspect --format='{{.State.Health.Status}}' yoomang_backend)
 
-            if [ "$STATUS" != "healthy" ]; then
+            if [ "\$STATUS" != "healthy" ]; then
                 echo 'Rollback health check failed'
                 exit 1
             fi
@@ -210,15 +210,15 @@ pipeline {
                                 BE_OK=false
 
                                 for i in {1..30}; do
-                                  STATUS=$(docker inspect --format='{{.State.Health.Status}}' yoomang_backend)
+                                  STATUS=\$(docker inspect --format='{{.State.Health.Status}}' yoomang_backend)
 
-                                  if [ "$STATUS" = "healthy" ]; then
+                                  if [ "\$STATUS" = "healthy" ]; then
                                     echo "BE healthy"
                                     BE_OK=true
                                     break
                                   fi
 
-                                  echo "Current status: $STATUS"
+                                  echo "Current status: \$STATUS"
                                   sleep 10
                                 done
 
