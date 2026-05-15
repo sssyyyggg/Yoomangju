@@ -7,10 +7,15 @@ def notify = { msg ->
     }
 
     withCredentials([string(credentialsId: 'mattermost-webhook', variable: 'MM_WEBHOOK')]) {
+        writeFile file: 'mattermost.json', text: groovy.json.JsonOutput.toJson([
+            text: msg
+        ])
+
         sh '''
-        curl -X POST -H "Content-Type: application/json" \
-        --data "{\"text\":\"''' + msg.replace('"','\\"').replace('\n','\\n') + '''\"}" \
-        \$MM_WEBHOOK
+        curl -X POST \
+          -H "Content-Type: application/json" \
+          --data @mattermost.json \
+          $MM_WEBHOOK
         '''
     }
 }
