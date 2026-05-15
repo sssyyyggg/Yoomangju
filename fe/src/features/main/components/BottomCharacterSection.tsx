@@ -7,7 +7,7 @@ import { useAuthUser } from '@/features/auth/hooks';
 const BottomCharacterSection: React.FC = () => {
   const [isHovered, setIsHovered] = useState(false);
   const navigate = useNavigate();
-  const { data: user } = useAuthUser();
+  const { data: user } = useAuthUser({ enabled: false });
 
   const handleCharacterClick = () => {
     if (user) {
