@@ -195,6 +195,9 @@ class TemplateAnswerServiceV2:
         if query_type == QueryType.INGREDIENT_SEARCH and domain == SoolDomain.MODERN:
             return self._modern_ingredient_answer(docs)
 
+        if domain == SoolDomain.MODERN and query_type == QueryType.RECOMMEND:
+            return self._modern_recommend_answer(docs)
+
         if query_type in [QueryType.RECOMMEND, QueryType.INGREDIENT_SEARCH]:
             subject = "현대주 후보" if domain == SoolDomain.MODERN else "전통주 후보"
             lines = [f"조건에 맞는 {subject}를 정리했습니다."]
@@ -221,6 +224,8 @@ class TemplateAnswerServiceV2:
         )
 
     def _compare_fallback(self, docs: list, domain: str) -> AnswerResult:
+        if domain == SoolDomain.MODERN:
+            return self._modern_compare_answer(docs)
         normalized_docs = self._normalize_compare_docs(docs)
         if len(normalized_docs) < 2:
             return self._compare_insufficient_answer(normalized_docs or docs, domain)
@@ -280,6 +285,8 @@ class TemplateAnswerServiceV2:
         )
 
     def _detail_fallback(self, docs: list, domain: str) -> AnswerResult:
+        if domain == SoolDomain.MODERN:
+            return self._modern_detail_answer(docs)
         top_doc = docs[0]
         top_meta = getattr(top_doc, "metadata", {})
         top_title = top_meta.get("title", "제목 없음")
@@ -309,6 +316,8 @@ class TemplateAnswerServiceV2:
         )
 
     def _abv_list_answer(self, docs: list, domain: str) -> AnswerResult:
+        if domain == SoolDomain.MODERN:
+            return self._modern_abv_list_answer(docs)
         subject = "현대주 후보" if domain == SoolDomain.MODERN else "전통주 후보"
         lines = [f"도수 기준으로 볼 수 있는 {subject}를 정리했습니다."]
         ranked = [doc for doc in docs[:5] if self._extract_abv(doc) is not None]
@@ -337,6 +346,8 @@ class TemplateAnswerServiceV2:
         )
 
     def _abv_detail_answer(self, docs: list, domain: str) -> AnswerResult:
+        if domain == SoolDomain.MODERN:
+            return self._modern_abv_detail_answer(docs)
         doc = docs[0]
         metadata = getattr(doc, "metadata", {})
         title = metadata.get("title", "제목 없음")
@@ -355,6 +366,8 @@ class TemplateAnswerServiceV2:
         )
 
     def _abv_compare_answer(self, question: str, docs: list, domain: str) -> AnswerResult:
+        if domain == SoolDomain.MODERN:
+            return self._modern_abv_compare_answer(question, docs)
         ranked = [doc for doc in docs[:4] if self._extract_abv(doc) is not None]
         if not ranked:
             return AnswerResult(
@@ -461,13 +474,14 @@ class TemplateAnswerServiceV2:
     def _modern_ingredient_answer(self, docs: list) -> AnswerResult:
         lines = ["조건에 맞는 현대주 후보를 정리했습니다."]
         for doc in docs[:4]:
-            metadata = getattr(doc, "metadata", {}) or {}
-            title = metadata.get("title", "제목 없음")
-            source = metadata.get("source", "출처 미상")
-            ingredients = self._extract_ingredient_text(doc) or "성분 정보 없음"
+            profile = self._modern_profile(doc)
             lines.append("")
-            lines.append(f"- **{title} ({source})**")
-            lines.append(f"- 성분: {ingredients}")
+            lines.append(f"- **{profile['title']} ({profile['source']})**")
+            lines.append(f"- 성분: {profile['ingredients_text']}")
+            if profile["description"]:
+                lines.append(f"- 제품 정보: {profile['description']}")
+            if profile["special_note"]:
+                lines.append(f"- 참고할 점: {profile['special_note']}")
         return AnswerResult(
             answer="\n".join(lines),
             answer_type="modern_ingredient_template",
@@ -475,6 +489,248 @@ class TemplateAnswerServiceV2:
             evidence=self.formatter.evidence(docs[:4]),
             timings={},
         )
+
+    def _modern_detail_answer(self, docs: list) -> AnswerResult:
+        profile = self._modern_profile(docs[0])
+        direct = self._modern_detail_direct_answer(profile)
+        lines = [direct, "", "### 제품 정보"]
+        lines.append(f"- 제품명: {profile['title']}")
+        lines.append(f"- 양조장: {profile['source']}")
+        if profile["description"]:
+            lines.append(f"- 설명: {profile['description']}")
+        lines.append("")
+        lines.append("### 확인된 정보")
+        lines.append(f"- 도수: {profile['abv_text']}")
+        lines.append(f"- 성분: {profile['ingredients_text']}")
+        if profile["style"]:
+            lines.append(f"- 스타일: {profile['style']}")
+        if profile["pairing"]:
+            lines.append(f"- 페어링: {profile['pairing']}")
+        if profile["special_note"]:
+            lines.append(f"- 특징: {profile['special_note']}")
+        return AnswerResult(
+            answer="\n".join(lines),
+            answer_type="modern_detail_template",
+            llm_called=False,
+            evidence=self.formatter.evidence(docs[:1]),
+            timings={},
+        )
+
+    def _modern_recommend_answer(self, docs: list) -> AnswerResult:
+        lines = ["조건에 맞는 현대주 후보를 추천 이유와 함께 정리했습니다."]
+        for doc in docs[:4]:
+            profile = self._modern_profile(doc)
+            reason = self._modern_recommend_reason(profile)
+            lines.append("")
+            lines.append(f"- **{profile['title']} ({profile['source']})**")
+            lines.append(f"- 제품 정보: {profile['description']}")
+            lines.append(f"- 추천 이유: {reason}")
+            lines.append(f"- 확인된 정보: 도수 {profile['abv_text']}, 성분 {profile['ingredients_text']}")
+            if profile["special_note"]:
+                lines.append(f"- 참고할 점: {profile['special_note']}")
+        return AnswerResult(
+            answer="\n".join(lines),
+            answer_type="modern_recommend_template",
+            llm_called=False,
+            evidence=self.formatter.evidence(docs[:4]),
+            timings={},
+        )
+
+    def _modern_compare_answer(self, docs: list) -> AnswerResult:
+        normalized_docs = self._normalize_compare_docs(docs)
+        if len(normalized_docs) < 2:
+            return self._compare_insufficient_answer(normalized_docs or docs, SoolDomain.MODERN)
+
+        left = self._modern_profile(normalized_docs[0])
+        right = self._modern_profile(normalized_docs[1])
+        lines = [
+            f"{left['title']} ({left['source']})와 {right['title']} ({right['source']})의 공통점과 차이점을 정리했습니다.",
+            "",
+            "### 비교 대상",
+            f"- A: {left['title']} ({left['source']})",
+            f"- B: {right['title']} ({right['source']})",
+            "",
+            "### 공통점",
+        ]
+        common_points = self._modern_common_points(left, right)
+        lines.extend(f"- {item}" for item in common_points)
+        lines.append("")
+        lines.append("### 차이점")
+        diff_points = self._modern_difference_points(left, right)
+        lines.extend(f"- {item}" for item in diff_points)
+        return AnswerResult(
+            answer="\n".join(lines),
+            answer_type="modern_compare_template",
+            llm_called=False,
+            evidence=self.formatter.evidence(normalized_docs[:2]),
+            timings={},
+        )
+
+    def _modern_abv_detail_answer(self, docs: list) -> AnswerResult:
+        profile = self._modern_profile(docs[0])
+        lines = [f"{profile['title']} ({profile['source']})의 도수는 {profile['abv_text']}입니다.", "", "### 제품 정보"]
+        lines.append(f"- 설명: {profile['description']}")
+        lines.append(f"- 성분: {profile['ingredients_text']}")
+        if profile["special_note"]:
+            lines.append(f"- 특징: {profile['special_note']}")
+        return AnswerResult(
+            answer="\n".join(lines),
+            answer_type="modern_abv_detail_template",
+            llm_called=False,
+            evidence=self.formatter.evidence(docs[:1]),
+            timings={},
+        )
+
+    def _modern_abv_list_answer(self, docs: list) -> AnswerResult:
+        ranked = [doc for doc in docs[:5] if self._extract_abv(doc) is not None]
+        if not ranked:
+            return AnswerResult(
+                answer="검색된 후보들에서는 도수 정보를 확인할 수 없었습니다.",
+                answer_type="modern_abv_template",
+                llm_called=False,
+                evidence=self.formatter.evidence(docs[:5]),
+                timings={},
+            )
+        lines = ["도수 기준으로 볼 수 있는 현대주 후보를 정리했습니다."]
+        for doc in ranked:
+            profile = self._modern_profile(doc)
+            lines.append("")
+            lines.append(f"- **{profile['title']} ({profile['source']})**")
+            lines.append(f"- 도수: {profile['abv_text']}")
+            lines.append(f"- 제품 정보: {profile['description']}")
+            lines.append(f"- 성분/특징: {self._modern_signature(profile)}")
+        return AnswerResult(
+            answer="\n".join(lines),
+            answer_type="modern_abv_template",
+            llm_called=False,
+            evidence=self.formatter.evidence(ranked),
+            timings={},
+        )
+
+    def _modern_abv_compare_answer(self, question: str, docs: list) -> AnswerResult:
+        ranked = [doc for doc in docs[:4] if self._extract_abv(doc) is not None]
+        if not ranked:
+            return AnswerResult(
+                answer="비교 대상들에서 도수 정보를 확인할 수 없어 도수 기준 비교를 진행하지 못했습니다.",
+                answer_type="modern_abv_compare_template",
+                llm_called=False,
+                evidence=self.formatter.evidence(docs[:4]),
+                timings={},
+            )
+        profiles = [self._modern_profile(doc) for doc in ranked[:2]]
+        if "낮은" in question:
+            summary = f"{profiles[0]['title']} 쪽이 더 낮은 도수입니다."
+        elif "높은" in question:
+            summary = f"{profiles[0]['title']} 쪽이 더 높은 도수입니다."
+        else:
+            summary = "비교 대상의 도수 정보를 정리했습니다."
+        lines = [summary, "", "### 도수 비교"]
+        for profile in profiles:
+            lines.append(f"- {profile['title']} ({profile['source']}): {profile['abv_text']}")
+            lines.append(f"- 제품 정보: {profile['description']}")
+            if profile["special_note"]:
+                lines.append(f"- 특징: {profile['special_note']}")
+        return AnswerResult(
+            answer="\n".join(lines),
+            answer_type="modern_abv_compare_template",
+            llm_called=False,
+            evidence=self.formatter.evidence(ranked[:2]),
+            timings={},
+        )
+
+    def _modern_profile(self, doc) -> dict[str, str]:
+        metadata = getattr(doc, "metadata", {}) or {}
+        content = getattr(doc, "page_content", "") or ""
+        title = metadata.get("title", "제목 없음")
+        source = metadata.get("source", "출처 미상")
+        description = self._extract_labeled_text(content, ["제품 설명"]) or content.replace("\n", " ").strip()[:180]
+        ingredients_text = self._extract_ingredient_text(doc) or metadata.get("ingredients") or "성분 정보 없음"
+        abv = self._extract_abv(doc)
+        abv_text = f"{abv:g}도" if abv is not None else "도수 정보 없음"
+        style = self._extract_labeled_text(content, ["스타일", "타입"])
+        pairing = self._extract_labeled_text(content, ["페어링", "안주", "어울리는 음식"])
+        special_note = self._extract_labeled_text(content, ["특이 사항", "특징"])
+        return {
+            "title": str(title),
+            "source": str(source),
+            "description": description.strip() or "제품 설명이 확인되지 않습니다.",
+            "ingredients_text": str(ingredients_text).strip() or "성분 정보 없음",
+            "abv_text": abv_text,
+            "style": (style or "").strip(),
+            "pairing": (pairing or "").strip(),
+            "special_note": (special_note or "").strip(),
+        }
+
+    @staticmethod
+    def _extract_labeled_text(content: str, labels: list[str]) -> str | None:
+        for label in labels:
+            match = re.search(rf"{re.escape(label)}[:\s]*([^\n]+)", content)
+            if match:
+                value = match.group(1).strip(" -")
+                if value:
+                    return value
+        return None
+
+    def _modern_detail_direct_answer(self, profile: dict[str, str]) -> str:
+        detail_parts = [f"도수는 {profile['abv_text']}입니다.", f"양조장은 {profile['source']}입니다."]
+        if profile["special_note"]:
+            detail_parts.append(f"특징으로는 {profile['special_note']}가 확인됩니다.")
+        return f"{profile['title']}에 대해 확인된 핵심 정보는 다음과 같습니다. " + " ".join(detail_parts)
+
+    def _modern_recommend_reason(self, profile: dict[str, str]) -> str:
+        reasons = []
+        if profile["description"] and profile["description"] != "제품 설명이 확인되지 않습니다.":
+            reasons.append(profile["description"])
+        if profile["style"]:
+            reasons.append(f"스타일은 {profile['style']}입니다.")
+        if profile["pairing"]:
+            reasons.append(f"페어링 정보로는 {profile['pairing']}가 확인됩니다.")
+        if not reasons:
+            reasons.append(f"도수는 {profile['abv_text']}이고, 성분 정보는 {profile['ingredients_text']}입니다.")
+        return " ".join(reasons[:3])
+
+    def _modern_common_points(self, left: dict[str, str], right: dict[str, str]) -> list[str]:
+        points: list[str] = []
+        if left["source"] == right["source"]:
+            points.append(f"두 제품 모두 `{left['source']}`에서 만든 현대주입니다.")
+        else:
+            points.append("두 제품 모두 현대주 데이터셋에서 확인된 제품입니다.")
+        if left["ingredients_text"] == right["ingredients_text"] and left["ingredients_text"] != "성분 정보 없음":
+            points.append(f"성분 정보는 둘 다 `{left['ingredients_text']}`로 같습니다.")
+        if left["style"] and right["style"] and left["style"] == right["style"]:
+            points.append(f"스타일은 둘 다 `{left['style']}`로 확인됩니다.")
+        if not points:
+            points.append("두 제품 모두 도수, 성분, 제품 설명을 기준으로 비교할 수 있습니다.")
+        return points
+
+    def _modern_difference_points(self, left: dict[str, str], right: dict[str, str]) -> list[str]:
+        points: list[str] = []
+        if left["source"] != right["source"]:
+            points.append(f"양조장은 각각 `{left['source']}`와 `{right['source']}`로 다릅니다.")
+        if left["abv_text"] != right["abv_text"]:
+            points.append(f"도수는 A가 {left['abv_text']}, B가 {right['abv_text']}입니다.")
+        if left["ingredients_text"] != right["ingredients_text"]:
+            points.append(f"성분 정보는 A가 `{left['ingredients_text']}`, B가 `{right['ingredients_text']}`입니다.")
+        if left["special_note"] or right["special_note"]:
+            points.append(
+                f"특징은 A가 `{left['special_note'] or '정보 없음'}`, "
+                f"B가 `{right['special_note'] or '정보 없음'}`으로 구분됩니다."
+            )
+        if left["description"] != right["description"]:
+            points.append(f"제품 설명도 서로 달라 마시는 느낌과 추천 상황이 다를 수 있습니다.")
+        if not points:
+            points.append("현재 확인된 요약 정보만으로는 뚜렷한 차이가 적습니다.")
+        return points
+
+    def _modern_signature(self, profile: dict[str, str]) -> str:
+        parts = []
+        if profile["ingredients_text"] != "성분 정보 없음":
+            parts.append(profile["ingredients_text"])
+        if profile["special_note"]:
+            parts.append(profile["special_note"])
+        if profile["style"]:
+            parts.append(f"스타일 {profile['style']}")
+        return ", ".join(parts[:3]) if parts else "확인 가능한 부가 정보가 많지 않습니다."
 
     @staticmethod
     def _doc_lines(docs: list, preview_len: int) -> list[str]:
@@ -955,15 +1211,22 @@ def generate_answer_v2(
         QueryType.ATTRIBUTE_DETAIL: "도수, 양조장, 출처, 계절, 맛과 향 같은 속성 중심으로 답변합니다.",
         QueryType.PROCEDURE_DETAIL: "재료, 제조 순서, 발효와 숙성 정보 중심으로 답변합니다.",
         QueryType.COMPARE: "차이점과 공통점을 구분해서 답변합니다.",
+        QueryType.RECOMMEND: "후보별 추천 이유와 확인된 제품 정보를 함께 답변합니다.",
         QueryType.UNKNOWN: "질문과 가장 관련 있는 정보만 사용해 답변합니다.",
     }.get(query_type, "질문과 가장 관련 있는 정보만 사용해 답변합니다.")
 
     if domain == SoolDomain.MODERN:
         system_prompt = "You are a helpful assistant specialized in modern Korean liquor products."
         domain_expert = "현대주 제품 정보와 비교, 추천 질문에 답변하는 전문가"
+        structure_guide = """
+- 현대주 상세 질문이면 `### 제품 정보`, `### 확인된 정보` 순서로 정리합니다.
+- 현대주 추천 질문이면 후보마다 제품 정보, 추천 이유, 확인된 정보를 함께 적습니다.
+- 현대주 비교 질문이면 `### 비교 대상`, `### 공통점`, `### 차이점` 순서로 정리합니다.
+""".strip()
     else:
         system_prompt = "You are a helpful assistant specialized in traditional Korean liquor."
         domain_expert = "전통주 레시피와 비교, 설명 질문에 답변하는 전문가"
+        structure_guide = "질문에 맞는 핵심 정보만 간결하게 정리합니다."
 
     prompt = f"""
 당신은 {domain_expert}입니다.
@@ -978,8 +1241,11 @@ def generate_answer_v2(
 - 번호 목록을 사용하지 않습니다.
 - 필요하면 `###` 소제목과 `-` 불릿만 사용합니다.
 - 디버그 문구(예: confidence, 응답 방식, 검색 근거, 질문 분류)를 출력하지 않습니다.
+- 현대주 질문이면 가능할 때 제품 정보, 성분, 도수, 특징, 비교 포인트 또는 추천 이유를 함께 정리합니다.
 - 현재 질문 유형: {query_type}
 - 답변 방향: {query_guide}
+- 출력 구조 지침:
+{structure_guide}
 
 [정보]
 {context}
@@ -1107,6 +1373,8 @@ def build_answer_plan(analysis: QuestionAnalysis, docs: list) -> AnswerPlan:
     if query_type == QueryType.RATIO_CALCULATION:
         return AnswerPlan(query_type=query_type, requires_llm=False, answer_strategy="ratio", context_limit=0)
     if query_type in [QueryType.RECOMMEND, QueryType.INGREDIENT_SEARCH]:
+        if analysis.domain == SoolDomain.MODERN and query_type == QueryType.RECOMMEND:
+            return AnswerPlan(query_type=query_type, requires_llm=bool(docs), answer_strategy="llm", context_limit=4)
         return AnswerPlan(query_type=query_type, requires_llm=False, answer_strategy="template", context_limit=4)
     if query_type == QueryType.SIMPLE_LOOKUP:
         return AnswerPlan(query_type=query_type, requires_llm=False, answer_strategy="detail_template", context_limit=3)
@@ -1176,10 +1444,21 @@ class AnsweringService:
         max_total_chars = 2800
         max_chars_per_doc = 850
         for index, doc in enumerate(docs[:context_limit], 1):
-            content = doc.page_content.strip()[:max_chars_per_doc]
             title = doc.metadata.get("title", "제목 없음")
             source = doc.metadata.get("source", "출처 미상")
-            block = f"[참고 정보 {index}] {title} ({source})\n{content}"
+            dataset_type = doc.metadata.get("dataset_type")
+            content = doc.page_content.strip()[:max_chars_per_doc]
+            if dataset_type == "modern":
+                extra_lines = []
+                for key in ("alcohol", "ingredients", "brewery", "style", "pairing", "special_note"):
+                    value = doc.metadata.get(key)
+                    if value:
+                        extra_lines.append(f"{key}: {value}")
+                block = f"[참고 정보 {index}] {title} ({source})\n{content}"
+                if extra_lines:
+                    block = f"{block}\n" + "\n".join(extra_lines)
+            else:
+                block = f"[참고 정보 {index}] {title} ({source})\n{content}"
             if total_len + len(block) > max_total_chars:
                 break
             context_blocks.append(block)
