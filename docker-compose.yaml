@@ -90,7 +90,7 @@ services:
 
   yoomang-backend:
     image: jylee102/yoomang-be:${TAG:-latest}
-    container_name: yoomang_backend
+    container_name: yoomang-backend
     restart: unless-stopped
     ports:
       - "8080:8080"
