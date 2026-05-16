@@ -89,7 +89,7 @@ services:
     profiles: [ "dev" ]
 
   yoomang-backend:
-    image: jylee102/yoomang-be:${TAG}
+    image: jylee102/yoomang-be:${TAG:-latest}
     container_name: yoomang_backend
     restart: unless-stopped
     ports:
@@ -110,7 +110,7 @@ services:
     profiles: [ "prod" ]
 
   nginx:
-    image: jylee102/yoomang-fe:${TAG}
+    image: jylee102/yoomang-fe:${TAG:-latest}
     container_name: yoomang_nginx
     restart: unless-stopped
     ports:
@@ -125,10 +125,39 @@ services:
       - yoomang-net
     profiles: [ "prod" ]
 
+  yoomang-fastapi:
+    build:
+      context: .
+      dockerfile: ai/Dockerfile
+    image: yoomang-ai-local
+    volumes:
+      - yoomang-hf-cache:/app/.cache/huggingface
+      - ./ai/data:/app/data
+    container_name: yoomang-fastapi
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    environment:
+      MONGO_HOST: yoomang-mongodb
+      HF_HOME: /app/.cache/huggingface
+    depends_on:
+      - yoomang-mongodb
+      - yoomang-redis
+    networks:
+      - yoomang-net
+    healthcheck:
+      test: [ "CMD", "curl", "-f", "http://localhost:8000/health" ]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 120s
+
 volumes:
   yoomang-mysql-data:
   yoomang-redis-data:
   yoomang-mongodb-data:
+  yoomang-hf-cache:
 
 networks:
   yoomang-net:
