@@ -44,7 +44,7 @@ def rollback = {
             cd ~/S14P31S102 &&
 
             TAG=\$PREV_TAG docker compose -f docker-compose.ai.yaml --profile ai pull &&
-            TAG=\$PREV_TAG docker compose -f docker-compose.ai.yaml --profile ai up -d --force-recreate --remove-orphans yoomang-fastapi
+            TAG=\$PREV_TAG docker compose -f docker-compose.ai.yaml --profile ai up -d --force-recreate yoomang-fastapi
         '
 
         ssh -o StrictHostKeyChecking=no ubuntu@3.34.131.12 '
@@ -193,7 +193,7 @@ pipeline {
                                 cd ~/S14P31S102 &&
 
                                 TAG=${env.TAG} docker compose -f docker-compose.ai.yaml --profile ai pull &&
-                                TAG=${env.TAG} docker compose -f docker-compose.ai.yaml --profile ai up -d --force-recreate --remove-orphans yoomang-fastapi
+                                TAG=${env.TAG} docker compose -f docker-compose.ai.yaml --profile ai up -d --force-recreate yoomang-fastapi
                             "
                             """
                         }

@@ -44,7 +44,7 @@ def rollback = {
             cd ~/S14P31S102 &&
 
             TAG=\$PREV_TAG docker compose -f docker-compose.yaml --profile prod pull &&
-            TAG=\$PREV_TAG docker compose -f docker-compose.yaml --profile prod up -d --force-recreate --remove-orphans yoomang-backend nginx
+            TAG=\$PREV_TAG docker compose -f docker-compose.yaml --profile prod up -d --force-recreate
         '
 
         ssh -o StrictHostKeyChecking=no ubuntu@3.34.131.12 '
@@ -199,7 +199,7 @@ pipeline {
                                 cd ~/S14P31S102 &&
 
                                 TAG=${env.TAG} docker compose -f docker-compose.yaml --profile prod pull &&
-                                TAG=${env.TAG} docker compose -f docker-compose.yaml --profile prod up -d --force-recreate --remove-orphans yoomang-backend nginx
+                                TAG=${env.TAG} docker compose -f docker-compose.yaml --profile prod up -d --force-recreate
                             "
                             """
                         }
@@ -211,7 +211,7 @@ pipeline {
                                 "
                             """
                         }
-                        
+
                         try {
                             rollback()
                             notify("🔴 배포 실패 → 자동 롤백 수행")
