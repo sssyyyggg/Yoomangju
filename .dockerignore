@@ -7,3 +7,9 @@ docker-compose.yml
 dist
 build
 *.log
+.venv
+__pycache__
+*.pyc
+data
+logs
+.cache
