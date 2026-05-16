@@ -43,12 +43,12 @@ def rollback = {
 
             cd ~/S14P31S102 &&
 
-            TAG=\$PREV_TAG docker compose -f docker-compose.yaml --profile prod pull &&
-            TAG=\$PREV_TAG docker compose -f docker-compose.yaml --profile prod up -d --force-recreate
+            TAG=\$PREV_TAG docker compose -f docker-compose.yaml --profile prod pull yoomang-backend nginx &&
+            TAG=\$PREV_TAG docker compose -f docker-compose.yaml --profile prod up -d --force-recreate yoomang-backend nginx
         '
 
         ssh -o StrictHostKeyChecking=no ubuntu@3.34.131.12 '
-            STATUS=\$(docker inspect --format='{{.State.Health.Status}}' yoomang_backend)
+            STATUS=\$(docker inspect --format='{{.State.Health.Status}}' yoomang-backend)
 
             if [ "\$STATUS" != "healthy" ]; then
                 echo 'Rollback health check failed'
@@ -198,8 +198,8 @@ pipeline {
                             ssh -o StrictHostKeyChecking=no ubuntu@3.34.131.12 "
                                 cd ~/S14P31S102 &&
 
-                                TAG=${env.TAG} docker compose -f docker-compose.yaml --profile prod pull &&
-                                TAG=${env.TAG} docker compose -f docker-compose.yaml --profile prod up -d --force-recreate
+                                TAG=${env.TAG} docker compose -f docker-compose.yaml --profile prod pull yoomang-backend nginx &&
+                                TAG=${env.TAG} docker compose -f docker-compose.yaml --profile prod up -d --force-recreate  yoomang-backend nginx
                             "
                             """
                         }
@@ -207,7 +207,7 @@ pipeline {
                         sshagent(['ec2-ssh-key']) {
                             sh """
                                 ssh -o StrictHostKeyChecking=no ubuntu@3.34.131.12 "
-                                    docker logs --tail 100 yoomang_backend || true
+                                    docker logs --tail 100 yoomang-backend || true
                                 "
                             """
                         }
@@ -242,7 +242,7 @@ pipeline {
                                 BE_OK=false
 
                                 for i in {1..30}; do
-                                  STATUS=\$(docker inspect --format='{{.State.Health.Status}}' yoomang_backend)
+                                  STATUS=\$(docker inspect --format='{{.State.Health.Status}}' yoomang-backend)
 
                                   if [ "\$STATUS" = "healthy" ]; then
                                     echo "BE healthy"
@@ -299,6 +299,11 @@ pipeline {
 
         always {
             script {
+                if (currentBuild.currentResult == 'NOT_BUILT') {
+                    echo "Skipping notification for NOT_BUILT"
+                    return
+                }
+
                 if (ENABLE_NOTIFY) {
 
                     withCredentials([string(credentialsId: 'mattermost-webhook', variable: 'MM_WEBHOOK')]) {
