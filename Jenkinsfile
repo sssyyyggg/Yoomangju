@@ -204,11 +204,14 @@ pipeline {
                             """
                         }
                     } catch (e) {
-                        sh """
-                            ssh -o StrictHostKeyChecking=no ubuntu@3.34.131.12 "
-                                docker logs --tail 100 yoomang_backend || true
-                            "
-                        """
+                        sshagent(['ec2-ssh-key']) {
+                            sh """
+                                ssh -o StrictHostKeyChecking=no ubuntu@3.34.131.12 "
+                                    docker logs --tail 100 yoomang_backend || true
+                                "
+                            """
+                        }
+                        
                         try {
                             rollback()
                             notify("🔴 배포 실패 → 자동 롤백 수행")
