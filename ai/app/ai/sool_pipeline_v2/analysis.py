@@ -1451,8 +1451,6 @@ class AnalysisService:
                 return QueryType.COMPARE
             return QueryType.RECOMMEND
         if "비슷한 술" in question and self._is_recommend_question(question, followup_only=True):
-            if self._is_ingredient_search(question, constraints):
-                return QueryType.INGREDIENT_SEARCH
             return QueryType.RECOMMEND
         if self._has_abv_signal(question) and self._looks_like_relative_choice(question):
             return QueryType.COMPARE

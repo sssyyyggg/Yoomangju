@@ -116,6 +116,26 @@ class ResponseFormatterV2:
     def ratio_anchor_required() -> str:
         return "어떤 술의 비율을 계산할까요? 기준이 될 술 이름을 먼저 알려주세요."
 
+    @staticmethod
+    def sanitize_user_answer(answer: str) -> str:
+        sanitized = answer.strip()
+        forbidden_prefixes = ("응답 방식:", "검색 근거:", "질문 분류:")
+        cleaned_lines: list[str] = []
+        for line in sanitized.splitlines():
+            stripped = line.strip()
+            if not stripped:
+                cleaned_lines.append("")
+                continue
+            if stripped.startswith(forbidden_prefixes) or "confidence=" in stripped:
+                continue
+            if re.match(r"^\d+\.\s+", stripped):
+                cleaned_lines.append(re.sub(r"^\d+\.\s+", "- ", stripped))
+                continue
+            cleaned_lines.append(line.rstrip())
+        sanitized = "\n".join(cleaned_lines)
+        sanitized = re.sub(r"\n{3,}", "\n\n", sanitized)
+        return sanitized.strip()
+
 
 # --------------------
 # 템플릿 답변
@@ -177,7 +197,7 @@ class TemplateAnswerServiceV2:
 
         if query_type in [QueryType.RECOMMEND, QueryType.INGREDIENT_SEARCH]:
             subject = "현대주 후보" if domain == SoolDomain.MODERN else "전통주 후보"
-            lines = [f"조건에 맞는 {subject}는 아래와 같습니다."]
+            lines = [f"조건에 맞는 {subject}를 정리했습니다."]
             lines.extend(self._doc_lines(docs[:4], preview_len=160))
             return AnswerResult(
                 answer="\n".join(lines),
@@ -207,26 +227,25 @@ class TemplateAnswerServiceV2:
 
         left = self._doc_features(normalized_docs[0], domain)
         right = self._doc_features(normalized_docs[1], domain)
-        lines = ["비교 대상"]
-        lines.append(f"- A: {left['title']} ({left['source']})")
-        lines.append(f"- B: {right['title']} ({right['source']})")
+        conclusion = (
+            f"{left['title']} ({left['source']})와 {right['title']} ({right['source']})는 "
+            f"{'같은 이름 계열이지만' if left['title'] == right['title'] else '서로 다른 술이지만'} "
+            "출처, 재료, 공정 정보를 함께 봐야 차이를 정확히 구분할 수 있습니다."
+        )
+        lines = [conclusion, "", "### 비교 대상", f"- A: {left['title']} ({left['source']})", f"- B: {right['title']} ({right['source']})"]
 
         common_points = self._common_points(left, right, domain)
         diff_points = self._difference_points(left, right, domain)
 
         if common_points:
             lines.append("")
-            lines.append("공통점")
+            lines.append("### 공통점")
             lines.extend(f"- {item}" for item in common_points)
 
         if diff_points:
             lines.append("")
-            lines.append("차이점")
+            lines.append("### 차이점")
             lines.extend(f"- {item}" for item in diff_points)
-
-        lines.append("")
-        lines.append("결론")
-        lines.append(f"- 두 술은 {'같은 이름 계열이지만' if left['title'] == right['title'] else '서로 다른 술이지만'} 출처, 재료, 공정 정보를 함께 봐야 차이를 정확히 구분할 수 있습니다.")
         return AnswerResult(
             answer="\n".join(lines),
             answer_type="compare_template",
@@ -261,18 +280,26 @@ class TemplateAnswerServiceV2:
         )
 
     def _detail_fallback(self, docs: list, domain: str) -> AnswerResult:
-        intro = "관련성이 높은 현대주 정보를 찾았습니다." if domain == SoolDomain.MODERN else "관련성이 높은 정보를 찾았습니다."
-        lines = [intro]
-        for index, doc in enumerate(docs[:3], 1):
+        top_doc = docs[0]
+        top_meta = getattr(top_doc, "metadata", {})
+        top_title = top_meta.get("title", "제목 없음")
+        top_source = top_meta.get("source", "출처 미상")
+        intro = (
+            f"{top_title} ({top_source}) 기준으로 확인된 내용을 정리했습니다."
+            if domain == SoolDomain.MODERN
+            else f"{top_title} ({top_source}) 기준으로 질문과 관련된 내용을 정리했습니다."
+        )
+        lines = [intro, "", "### 확인된 정보"]
+        for doc in docs[:3]:
             metadata = getattr(doc, "metadata", {})
             title = metadata.get("title", "제목 없음")
             source = metadata.get("source", "출처 미상")
             dropped = metadata.get("dropped_duplicates", 0)
             suffix = f" 외 {dropped}건 문헌 존재" if dropped > 0 else ""
             preview = getattr(doc, "page_content", "").replace("\n", " ").strip()[:220]
-            lines.append(f"{index}. {title} ({source}{suffix})")
+            lines.append(f"- **{title} ({source}{suffix})**")
             if preview:
-                lines.append(f"   - {preview}")
+                lines.append(f"- 설명: {preview}")
         return AnswerResult(
             answer="\n".join(lines),
             answer_type="detail_template",
@@ -283,7 +310,7 @@ class TemplateAnswerServiceV2:
 
     def _abv_list_answer(self, docs: list, domain: str) -> AnswerResult:
         subject = "현대주 후보" if domain == SoolDomain.MODERN else "전통주 후보"
-        lines = [f"도수 기준으로 볼 수 있는 {subject}는 아래와 같습니다."]
+        lines = [f"도수 기준으로 볼 수 있는 {subject}를 정리했습니다."]
         ranked = [doc for doc in docs[:5] if self._extract_abv(doc) is not None]
         if not ranked:
             return AnswerResult(
@@ -293,13 +320,14 @@ class TemplateAnswerServiceV2:
                 evidence=self.formatter.evidence(docs[:5]),
                 timings={},
             )
-        for index, doc in enumerate(ranked, 1):
+        for doc in ranked:
             metadata = getattr(doc, "metadata", {})
             title = metadata.get("title", "제목 없음")
             source = metadata.get("source", "출처 미상")
             abv = self._extract_abv(doc)
             abv_text = f"{abv:g}도" if abv is not None else "도수 정보 없음"
-            lines.append(f"{index}. {title} ({source}) - {abv_text}")
+            lines.append(f"- {title} ({source})")
+            lines.append(f"- 도수: {abv_text}")
         return AnswerResult(
             answer="\n".join(lines),
             answer_type="abv_template",
@@ -336,21 +364,21 @@ class TemplateAnswerServiceV2:
                 evidence=self.formatter.evidence(docs[:4]),
                 timings={},
             )
-        lines = ["도수 기준 비교 결과입니다."]
-        for index, doc in enumerate(ranked, 1):
+        winner = ranked[0]
+        winner_meta = getattr(winner, "metadata", {})
+        if "낮은" in question:
+            summary = f"{winner_meta.get('title', '제목 없음')} 쪽이 더 낮은 도수입니다."
+        elif "높은" in question:
+            summary = f"{winner_meta.get('title', '제목 없음')} 쪽이 더 높은 도수입니다."
+        else:
+            summary = "비교 대상의 도수 정보를 정리했습니다."
+        lines = [summary, "", "### 도수 비교"]
+        for doc in ranked:
             metadata = getattr(doc, "metadata", {})
             title = metadata.get("title", "제목 없음")
             source = metadata.get("source", "출처 미상")
             abv = self._extract_abv(doc)
-            lines.append(f"{index}. {title} ({source}) - {abv:g}도")
-        if "낮은" in question:
-            winner = ranked[0]
-            winner_meta = getattr(winner, "metadata", {})
-            lines.append(f"\n결론: {winner_meta.get('title', '제목 없음')} 쪽이 더 낮은 도수입니다.")
-        elif "높은" in question:
-            winner = ranked[0]
-            winner_meta = getattr(winner, "metadata", {})
-            lines.append(f"\n결론: {winner_meta.get('title', '제목 없음')} 쪽이 더 높은 도수입니다.")
+            lines.append(f"- {title} ({source}): {abv:g}도")
         return AnswerResult(
             answer="\n".join(lines),
             answer_type="abv_compare_template",
@@ -361,7 +389,7 @@ class TemplateAnswerServiceV2:
 
     def _fermentation_list_answer(self, docs: list, domain: str) -> AnswerResult:
         subject = "현대주 후보" if domain == SoolDomain.MODERN else "전통주 후보"
-        lines = [f"발효 기간 기준으로 볼 수 있는 {subject}는 아래와 같습니다."]
+        lines = [f"발효 기간 기준으로 볼 수 있는 {subject}를 정리했습니다."]
         ranked = []
         for doc in docs[:5]:
             total_days = self._extract_total_fermentation_days(doc)
@@ -376,11 +404,12 @@ class TemplateAnswerServiceV2:
                 evidence=self.formatter.evidence(docs[:5]),
                 timings={},
             )
-        for index, (doc, total_days) in enumerate(ranked, 1):
+        for doc, total_days in ranked:
             metadata = getattr(doc, "metadata", {})
             title = metadata.get("title", "제목 없음")
             source = metadata.get("source", "출처 미상")
-            lines.append(f"{index}. {title} ({source}) - 총 발효 {total_days}일")
+            lines.append(f"- {title} ({source})")
+            lines.append(f"- 총 발효 기간: {total_days}일")
         return AnswerResult(
             answer="\n".join(lines),
             answer_type="fermentation_template",
@@ -430,14 +459,15 @@ class TemplateAnswerServiceV2:
         )
 
     def _modern_ingredient_answer(self, docs: list) -> AnswerResult:
-        lines = ["조건에 맞는 현대주 후보는 아래와 같습니다."]
-        for index, doc in enumerate(docs[:4], 1):
+        lines = ["조건에 맞는 현대주 후보를 정리했습니다."]
+        for doc in docs[:4]:
             metadata = getattr(doc, "metadata", {}) or {}
             title = metadata.get("title", "제목 없음")
             source = metadata.get("source", "출처 미상")
             ingredients = self._extract_ingredient_text(doc) or "성분 정보 없음"
-            lines.append(f"\n{index}. **{title} ({source})**")
-            lines.append(f"   - 성분: {ingredients}")
+            lines.append("")
+            lines.append(f"- **{title} ({source})**")
+            lines.append(f"- 성분: {ingredients}")
         return AnswerResult(
             answer="\n".join(lines),
             answer_type="modern_ingredient_template",
@@ -449,7 +479,7 @@ class TemplateAnswerServiceV2:
     @staticmethod
     def _doc_lines(docs: list, preview_len: int) -> list[str]:
         lines = []
-        for index, doc in enumerate(docs, 1):
+        for doc in docs:
             metadata = getattr(doc, "metadata", {})
             title = metadata.get("title", "제목 없음")
             source = metadata.get("source", "출처 미상")
@@ -457,9 +487,10 @@ class TemplateAnswerServiceV2:
             suffix = f" 외 {dropped}건 문헌 존재" if dropped > 0 else ""
             preview = getattr(doc, "page_content", "").replace("\n", " ").strip()
             preview = preview[:preview_len] + "..." if len(preview) > preview_len else preview
-            lines.append(f"\n{index}. **{title} ({source}{suffix})**")
+            lines.append("")
+            lines.append(f"- **{title} ({source}{suffix})**")
             if preview:
-                lines.append(f"   - {preview}")
+                lines.append(f"- 설명: {preview}")
         return lines
 
     @staticmethod
@@ -942,6 +973,11 @@ def generate_answer_v2(
 - 정보에 없는 내용은 추측하지 말고 정보가 없다고 답변합니다.
 - 같은 이름의 술이라도 출처가 다르면 구분해서 설명합니다.
 - 가능하면 술 이름과 출처를 함께 표시합니다.
+- 첫 문장에서 사용자 질문에 대한 직접 답을 먼저 말합니다.
+- 마크다운 표를 사용하지 않습니다.
+- 번호 목록을 사용하지 않습니다.
+- 필요하면 `###` 소제목과 `-` 불릿만 사용합니다.
+- 디버그 문구(예: confidence, 응답 방식, 검색 근거, 질문 분류)를 출력하지 않습니다.
 - 현재 질문 유형: {query_type}
 - 답변 방향: {query_guide}
 
@@ -1124,7 +1160,7 @@ class AnsweringService:
         )
         llm_ms = round((time.perf_counter() - llm_started_at) * 1000, 2)
         return AnswerResult(
-            answer=llm_result.answer,
+            answer=self.formatter.sanitize_user_answer(llm_result.answer),
             answer_type="llm",
             llm_called=True,
             token_usage=llm_result.token_usage,

@@ -192,6 +192,8 @@ class SoolMasterEngineV2:
             if recipe:
                 update_current_from_recipe(session, recipe, legacy_intent, question, domain=analysis.domain)
             session.current_domain = analysis.domain
+            if recipe:
+                answer = self.answering_service.formatter.sanitize_user_answer(answer)
             session.update(question, answer)
             timings["total_ms"] = self._elapsed_ms(total_start)
             log.info(
@@ -252,6 +254,7 @@ class SoolMasterEngineV2:
                     recipe,
                     alternate_sources=(lookup_meta or {}).get("alternate_sources"),
                 )
+                answer = self.answering_service.formatter.sanitize_user_answer(answer)
                 update_current_from_recipe(session, recipe, legacy_intent, question, domain=analysis.domain)
                 session.current_domain = analysis.domain
                 session.update(question, answer)
@@ -301,6 +304,7 @@ class SoolMasterEngineV2:
             )
             session.current_domain = analysis.domain
             session.invalidate_non_recipe_context()
+            answer_text = self.answering_service.formatter.sanitize_user_answer(answer_text)
             session.update(question, answer_text)
             timings["answer_ms"] = 0.0
             timings["total_ms"] = self._elapsed_ms(total_start)
@@ -347,7 +351,7 @@ class SoolMasterEngineV2:
                 timings.update(answer_result.timings)
                 answer_text = answer_result.answer
             timings["answer_ms"] = self._elapsed_ms(t1)
-            final_answer = f"{answer_text}\n\n---\n질문 분류: {route.intent} (confidence={route.confidence:.2f})"
+            final_answer = self.answering_service.formatter.sanitize_user_answer(answer_text)
             if answer_recipe:
                 update_current_from_scope(session, scope, analysis.query_type, analysis.search_query or question, domain=analysis.domain)
             session.current_domain = analysis.domain
@@ -388,6 +392,7 @@ class SoolMasterEngineV2:
                 found_sources=list(analysis.entities.sources),
             )
             session.current_domain = analysis.domain
+            clarification_message = self.answering_service.formatter.sanitize_user_answer(clarification_message)
             session.update(question, clarification_message)
             timings["answer_ms"] = 0.0
             timings["total_ms"] = self._elapsed_ms(total_start)
@@ -474,10 +479,7 @@ class SoolMasterEngineV2:
             found_sources=list(analysis.entities.sources),
         )
 
-        final_answer = answer_result.answer
-        if answer_result.evidence:
-            final_answer = f"{final_answer}\n\n---\n응답 방식: {answer_result.answer_type}\n{answer_result.evidence}"
-        final_answer = f"{final_answer}\n\n---\n질문 분류: {route.intent} (confidence={route.confidence:.2f})"
+        final_answer = self.answering_service.formatter.sanitize_user_answer(answer_result.answer)
 
         preserve_result_set = scope.scope_type == ScopeType.LAST_RESULTS and analysis.query_type not in [QueryType.RECOMMEND, QueryType.INGREDIENT_SEARCH, QueryType.COMPARE]
         update_current_from_scope(session, scope, analysis.query_type, refined_query, domain=analysis.domain)
