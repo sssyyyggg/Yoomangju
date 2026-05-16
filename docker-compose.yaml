@@ -152,6 +152,7 @@ services:
       timeout: 10s
       retries: 10
       start_period: 120s
+    profiles: [ "dev" ]
 
 volumes:
   yoomang-mysql-data:
