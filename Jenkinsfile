@@ -299,6 +299,11 @@ pipeline {
 
         always {
             script {
+                if (currentBuild.currentResult == 'NOT_BUILT') {
+                    echo "Skipping notification for NOT_BUILT"
+                    return
+                }
+
                 if (ENABLE_NOTIFY) {
 
                     withCredentials([string(credentialsId: 'mattermost-webhook', variable: 'MM_WEBHOOK')]) {
