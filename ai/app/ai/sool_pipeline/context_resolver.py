@@ -50,6 +50,15 @@ class ContextResolver:
     def resolve_context(self, question: str, session: SoolChatSession) -> ContextResolution:
         q = question.strip()
         
+        # 무의미한 감탄사/대답/온점 가득한 질문 방어선 (e.g. "음...", "ㅋㅋㅋ", "...")
+        if self.is_meaningless_query(q):
+            return ContextResolution(
+                is_contextual=False,
+                context_type=ContextType.NONE,
+                route_question=q,
+                search_question=q,
+            )
+            
         # Aho-Corasick 기반 Pseudo-NER 엔진 가동 
         explicit_titles = self.find_titles_in_question(q)
         explicit_sources = self.find_sources_in_question(q)
@@ -74,8 +83,8 @@ class ContextResolver:
             )
 
         # 2. 명시적 새 검색 판단 (의도가 확실한 독립 질문 리셋)
-        # 명시적으로 술 이름을 2개 이상 언급했거나, 강력한 새 검색 종결어가 있다면 무조건 새 검색
-        if len(explicit_titles) >= 2 or self._has_explicit_search_intent(q):
+        # 명시적으로 술 이름을 2개 이상 언급했거나, 강력한 새 검색 종결어가 있으면서 (새로운 술 이름이 명시되었거나 기존 컨텍스트가 없는 경우) 무조건 새 검색
+        if len(explicit_titles) >= 2 or (self._has_explicit_search_intent(q) and (bool(explicit_titles) or not session.current_recipe_id)):
             return ContextResolution(
                 is_contextual=False,
                 context_type=ContextType.RECIPE,
@@ -104,7 +113,7 @@ class ContextResolver:
         # 단일 술 이름이 명시되었고 컨텍스트 전환일 때 독립 검색으로 안전하게 라우팅
         if explicit_titles and not has_current_ref:
             target_title = explicit_titles[0]
-            # 백설주'처럼', 백설주'말고', 백설주'같은' 등 조사/지시어가 붙어 있으면 단일 타겟 조회(SIMPLE_LOOKUP/RECIPE_DETAIL)가 아니라 확장/제외 검색임
+            # 확장 검색 
             ref_pattern = rf"{re.escape(target_title)}\s*(?:처럼|말고|같은|외에|외의|이외의?)"
             is_referential = bool(re.search(ref_pattern, q))
             
@@ -336,11 +345,12 @@ class ContextResolver:
         q_no_space = re.sub(r"\s+", "", q)
         
         # 방어선 1: 완전히 새로운 술 이름(엔티티)이 감지되었을 때 맥락 강제 초기화
+        # 단, 질문에 '들어가', '넣어', '포함', '재료' 등 재료 확인 마커가 있으면 재료명으로 해석하여 연계 구제!
         titles_in_q = self.find_titles_in_question(question)
         if titles_in_q:
-            # 단, "소주", "청주", "막걸리" 같은 재료성 제네릭 주류 공정 질문은 제외 (과하주 연계 구제용)
+            ingredient_check = r"(들어가|넣어|포함|재료|성분|쓰나|사용)"
             if session.current_title and titles_in_q[0] != session.current_title:
-                if titles_in_q[0] not in ["소주", "청주", "막걸리", "탁주", "누룩"]:
+                if not re.search(ingredient_check, q):
                     return False
                     
             # 새로운 술 이름이 명시되었으면서 검색 의도까지 확실하다면 완전히 대화 리셋
@@ -365,8 +375,8 @@ class ContextResolver:
         if re.search(attr_markers, q):
             context_score += 2
 
-        # 독립 검색 유도 단어 감지 시 강력 감점 (-3점)
-        if self._has_explicit_search_intent(q) or self._looks_like_new_search_question(q):
+        # 독립 검색 유도 단어 감지 시 강력 감점 (-3점) (단, 기존 술에 대한 지시대명사가 있는 경우는 제외)
+        if (self._has_explicit_search_intent(q) or self._looks_like_new_search_question(q)) and not self._has_current_recipe_reference(q, session):
             context_score -= 3
 
         # 도메인 세부 조정
@@ -479,3 +489,18 @@ class ContextResolver:
         if re.search(r"추천|비슷|좋은|어울려|페어링", q):
             return SoolIntent.RECOMMEND
         return SoolIntent.RECIPE_DETAIL
+
+    def is_meaningless_query(self, q: str) -> bool:
+        """무의미한 감탄사, 단문 대답, 온점/물음표 가득한 무의미 질문 감지"""
+        cleaned = re.sub(r"[~…\.\!\?\s\^;\-_]", "", q)
+        if not cleaned:
+            return True
+        meaningless_words = {
+            "음", "어", "아", "흠", "네", "예", "응", "넵", "오", "와", "야", "저", "그", 
+            "글쎄", "글쎄요", "에휴", "하하", "호호", "허허", "큭큭", "헤헤", "히히"
+        }
+        if re.match(r"^[ㄱ-ㅎㅏ-ㅣ]+$", cleaned):
+            return True
+        if cleaned in meaningless_words:
+            return True
+        return False

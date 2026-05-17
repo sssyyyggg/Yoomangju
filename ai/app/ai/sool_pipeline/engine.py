@@ -146,7 +146,7 @@ class SoolMasterEngine:
                 sources=sources,
                 semantic_router=semantic_router,
                 mapping_data=mapping_data,
-                automaton=automaton  # 오토마톤 주입
+                automaton=automaton 
             ),
             direct_lookup=DirectLookupService(raw_data),
             context_resolver=ContextResolver(
@@ -154,7 +154,7 @@ class SoolMasterEngine:
                 recipe_titles=recipe_titles, 
                 sources=sources, 
                 domain=domain, 
-                automaton=automaton  # 오토마톤 주입
+                automaton=automaton 
             ),
             ids_by_title=ids_by_title,
             ids_by_source=ids_by_source,
@@ -328,7 +328,10 @@ class SoolMasterEngine:
             for s in found_sources:
                 source_ids |= resources.ids_by_source.get(s, set())
 
-        if found_titles:
+        # 확장 검색 모드(예: ~처럼, ~말고) 상태인지 판별
+        is_expansion_mode = context and context.is_expansion
+
+        if found_titles and not is_expansion_mode:
             for t in found_titles:
                 if context and context.target_recipe_id and t == context.target_title:
                     if not source_ids:
@@ -369,13 +372,17 @@ class SoolMasterEngine:
                         target_recipe_ids |= intersection if intersection else t_ids
                     else:
                         target_recipe_ids |= t_ids
-        elif found_sources:
+        elif found_sources and not is_expansion_mode:
             target_recipe_ids |= source_ids
 
-        target_ids_list = list(target_recipe_ids) if (target_recipe_ids or found_titles or found_sources or (context and context.target_recipe_id)) else None
+        if is_expansion_mode:
+            target_ids_list = None
+        else:
+            target_ids_list = list(target_recipe_ids) if (target_recipe_ids or found_titles or found_sources or (context and context.target_recipe_id)) else None
         
         # [최적화 Bypass] 단일 타겟 조회 시 벡터서칭 바이패스하여 지연시간 단축
-        if target_ids_list and len(target_ids_list) == 1 and intent not in [SoolIntent.RECOMMEND, SoolIntent.COMPARE]:
+        # 단, 재료 검색(INGREDIENT_SEARCH)은 특정 성분이 있는/없는 다른 술들도 광범위하게 뒤져야 하므로 RAG를 타야 함
+        if target_ids_list and len(target_ids_list) == 1 and intent not in [SoolIntent.RECOMMEND, SoolIntent.COMPARE, SoolIntent.INGREDIENT_SEARCH]:
             rag_engine = self._get_rag_engine(domain)
             recipe = rag_engine.recipe_map.get(target_ids_list[0])
             if recipe:

@@ -56,6 +56,11 @@ class SoolRouter:
         found_sources = self._find_matches_fast(query, "SOURCE")
         actual_titles = found_titles 
 
+        # 룰 키워드 매칭용 clean_query 생성 (매칭된 술 이름 제거하여 오해 차단)
+        clean_query = query
+        for t in actual_titles:
+            clean_query = clean_query.replace(t, "")
+
         # 0. 인사 및 도움말 (GREETING / HELP)
         if any(k in q_no_space for k in ["안녕", "하이", "반가워", "누구", "이름", "뭐하는"]):
             return RouteResult(intent=SoolIntent.GREETING, confidence=0.99)
@@ -77,26 +82,26 @@ class SoolRouter:
         # 1. 재료 검색 (INGREDIENT_SEARCH)
         ing_markers = [
             r"안\s*들어", r"제외", r"빼고", r"말고", r"없는", r"않은", r"넣지", r"못\s*먹", r"빼줘",
-            r"들어간", r"들어가는", r"넣은", r"포함된", r"함유", r"재료"  
+            r"들어간", r"들어가는", r"넣은", r"포함된", r"함유"
         ]
         for marker in ing_markers:
-            if re.search(marker, query):
-                scores[SoolIntent.INGREDIENT_SEARCH] += 10
+            if re.search(marker, clean_query):
+                scores[SoolIntent.INGREDIENT_SEARCH] += 15
         
         # 2. 추천 (RECOMMEND)
-        if re.search(r"추천|어울|좋은|페어링|마시기\s*좋은", query):
-            scores[SoolIntent.RECOMMEND] += 10
+        if re.search(r"추천|어울|좋은|페어링|마시기\s*좋은|선물", clean_query):
+            scores[SoolIntent.RECOMMEND] += 15
             
         # 3. 상세 정보 (RECIPE_DETAIL)
-        if re.search(r"방법|제조법|과정|순서|단계|비율|시간|며칠|오래|걸려|온도|습도|숙성|발효", query):
-            scores[SoolIntent.RECIPE_DETAIL] += 10
+        if re.search(r"방법|제조법|과정|순서|단계|비율|시간|며칠|오래|걸려|온도|습도|숙성|발효|도수|재료|성분|출처|맛|향|안주|특징|유통기한|보관|제조|빚는", clean_query):
+            scores[SoolIntent.RECIPE_DETAIL] += 15
             
         # 4. 비교 (COMPARE) 
         unique_bases = list(set(self._base_cache[t] for t in actual_titles))
-        if re.search(r"비교|차이|다른|다르|달라|다름|비슷|공통|보다|더|둘\s*중|랑은|고는", query) or len(unique_bases) >= 2:
+        if re.search(r"비교|차이|다른|다르|달라|다름|비슷|공통|보다|둘\s*중|\b더\s+(?!찾|알|보|추|있|해|주|드|넣|제|빼|가|나)", clean_query) or len(unique_bases) >= 2:
             scores[SoolIntent.COMPARE] += 15  
             # 연계 질문이면서 명확한 비교 어휘가 있으면 확실한 부스트 적용
-            if is_followup and re.search(r"비교|차이|다른|다르|달라|다름|비슷|보다|둘\s*중|더|랑은", query):
+            if is_followup and re.search(r"비교|차이|다른|다르|달라|다름|비슷|보다|둘\s*중|\b더\s+(?!찾|알|보|추|있|해|주|드|넣|제|빼|가|나)", clean_query):
                 scores[SoolIntent.COMPARE] += 50
 
         best_intent = max(scores, key=scores.get)
@@ -107,7 +112,6 @@ class SoolRouter:
             base_title = unique_bases[0]
             
             # 1. 질문에서 술 이름을 제외한 나머지 텍스트에서 재료 검색 마커를 감지함
-            # 술 이름 자체에 "넣은", "섞은" 등이 포함되어 오분류되는 현상 차단
             clean_query = query.replace(base_title, "")
             ingredient_search_markers = r"(없는|말고|제외|들어간|넣은|포함|섞은)"
             if re.search(ingredient_search_markers, clean_query):
@@ -155,8 +159,8 @@ class SoolRouter:
                 )
 
         # 최종 의도 결정 분기
-        # 1. 룰 엔진 확신 조건 (20점 이상)
-        if max_score >= 20:
+        # 1. 룰 엔진 확신 조건 (15점 이상)
+        if max_score >= 15:
             return RouteResult(
                 intent=best_intent,
                 confidence=0.90,

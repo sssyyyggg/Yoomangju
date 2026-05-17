@@ -133,6 +133,13 @@ class RAGEngine:
         analysis = self.analyzer.analyze(refined_query)
         is_negative_query = bool(analysis["negative"])
         
+        # 긍정 재료 검색 의도인데 매칭되는 재료나 보강 피처가 아예 없는 경우 조기 차단
+        # (예: "라면이 들어가는 술" -> 라면이 우리 db에 없는 재료이므로 엉뚱한 술 추천 차단)
+        is_positive_ing_search = (intent == SoolIntent.INGREDIENT_SEARCH and 
+                                  any(re.search(p, refined_query) for p in [r"(?<!안\s)들어간", r"(?<!안\s)들어가는", r"(?<!안\s)넣은", r"포함된", r"함유"]))
+        if is_positive_ing_search and not analysis.get("positive") and not analysis.get("features") and not analysis.get("expanded_terms"):
+            return []
+        
         # 2. 부정 조건이 있다면 제외할 레시피 ID 세트 생성 
         forbidden_ids = set()
         # 확장 모드(다른 거 알려줘 등)일 경우 기존 타겟 ID들을 제외 목록에 추가하여 중복 방지
@@ -238,12 +245,7 @@ class RAGEngine:
         # 중복 제거 후 리랭크 후보 추출함.
         initial_docs = self._unique_by_content(initial_docs)
         
-        if is_negative_query or intent == SoolIntent.INGREDIENT_SEARCH:
-            rerank_k = 10
-        elif intent == SoolIntent.RECOMMEND:
-            rerank_k = 8
-        else:
-            rerank_k = 6
+        rerank_k = 6
             
         candidates = initial_docs[:rerank_k]
 
@@ -281,8 +283,8 @@ class RAGEngine:
             is_result_list_context = context and getattr(context, "context_type", None) == "RESULT_LIST"
             is_mixed_or_positive = bool(pos_ing)
             
-            # 1. 재료 제외 검색(부정 질문)이거나 목록 내 재검색/추천인 경우 다른 후보 보호를 위해 장벽 파괴
-            if is_negative_query or intent == SoolIntent.INGREDIENT_SEARCH or is_result_list_context or intent == SoolIntent.RECOMMEND:
+            # 1. 재료 제외 검색(부정 질문)이거나 목록 내 재검색/추천인 경우 다른 후보 보호를 위해 장벽 파괴 (단, 긍정 조건이 포함된 경우는 제외)
+            if (is_negative_query or intent == SoolIntent.INGREDIENT_SEARCH or is_result_list_context or intent == SoolIntent.RECOMMEND) and not is_mixed_or_positive:
                 rel_threshold = -10.0
                 
             # 2. UNKNOWN(의도 불명)인 경우, 쓰레기 문서가 LLM에 들어가 환각을 일으키는 것을 막기 위해 하한선 대폭 상향
@@ -306,6 +308,10 @@ class RAGEngine:
                 ]
             else:
                 ranked = [doc for doc in ranked if doc.metadata.get("rerank_score", -10.0) >= rel_threshold]
+        # 5. 긍정 재료 조건이 있을 때, 해당 재료가 하나도 없는 문서는 강제 탈락 (단, 기존 특정 술에 대해 묻는 연계 질문인 경우는 제외하되 재료 검색 의도인 경우는 필터링 강제 적용)
+        if pos_ing and (not target_recipe_ids or is_expansion or intent == SoolIntent.INGREDIENT_SEARCH):
+            ranked = [doc for doc in ranked if self._doc_has_any_keyword(doc, pos_ing)]
+
         ranked = self.dedupe_docs(ranked, intent=intent)
         return ranked[:self.get_final_k(intent)]
 
