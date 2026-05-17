@@ -60,7 +60,7 @@ class SoolRouter:
             SoolIntent.COMPARE: 0
         }
 
-        # 1. 재료 검색 (INGREDIENT_SEARCH) - 부긍정 핵심 마커
+        # 1. 재료 검색 (INGREDIENT_SEARCH)
         ing_markers = [
             r"안\s*들어", r"제외", r"빼고", r"말고", r"없는", r"않은", r"넣지", r"못\s*먹", r"빼줘",
             r"들어간", r"들어가는", r"넣은", r"포함된", r"함유", r"재료"  
@@ -78,23 +78,38 @@ class SoolRouter:
             scores[SoolIntent.RECIPE_DETAIL] += 10
             
         # 4. 비교 (COMPARE) - 명확한 비교 어휘
-        if re.search(r"비교|차이|다른\s*점|공통|보다|더", query) or len(actual_titles) >= 2:
+        unique_bases = list(set(self._base_cache[t] for t in actual_titles))
+        if re.search(r"비교|차이|다른|다르|달라|다름|비슷|공통|보다|더|둘\s*중", query) or len(unique_bases) >= 2:
             scores[SoolIntent.COMPARE] += 10
             # [개선] 연계 질문이면서 확실한 비교/차이 마커가 있으면 강제 부스트
-            if is_followup and re.search(r"비교|차이|다른\s*점|보다", query):
+            if is_followup and re.search(r"비교|차이|다른|다르|달라|다름|비슷|보다|둘\s*중|더", query):
                 scores[SoolIntent.COMPARE] += 50
 
         best_intent = max(scores, key=scores.get)
         max_score = scores[best_intent]
 
-        # [핵심 로직] 
-        if len(actual_titles) == 1:
+        if len(unique_bases) == 1:
+            base_title = unique_bases[0]
+            # 다른 마커 점수가 낮을 때(명확한 의도가 없을 때)만 타이틀 기반 강제 매칭 발동
+            if max_score < 10:
+                search_markers = ["알려줘", "검색", "레시피", "정보", "찾아줘", "어떻게", "뭐야", "뭐임"]
+                if q_no_space == base_title or any(q_no_space == f"{base_title}{m}" for m in search_markers):
+                    return RouteResult(
+                        intent=SoolIntent.SIMPLE_LOOKUP,
+                        confidence=0.98,
+                        target_title=base_title,
+                        target_source=found_sources[0] if found_sources else None,
+                        found_titles=found_titles,
+                        found_sources=found_sources,
+                        router_type="RULE"
+                    )
+                
             # 연계 질문이 아니고 마커 점수가 아예 없을 때만 SIMPLE_LOOKUP
             if max_score == 0 and not is_followup:
                 return RouteResult(
                     intent=SoolIntent.SIMPLE_LOOKUP,
                     confidence=0.95,
-                    target_title=actual_titles[0],
+                    target_title=base_title,
                     target_source=found_sources[0] if found_sources else None,
                     found_titles=found_titles,
                     found_sources=found_sources,
@@ -103,15 +118,15 @@ class SoolRouter:
             
             # 연계 질문인데 마커가 부족한 경우 (강제로 상세나 비교로 유도)
             if is_followup and max_score == 0:
-                best_intent = SoolIntent.COMPARE if ("보다" in query or "더" in query) else SoolIntent.RECIPE_DETAIL
+                best_intent = SoolIntent.COMPARE if ("보다" in query or "더" in query or "둘 중" in query) else SoolIntent.RECIPE_DETAIL
                 max_score = 10
             
             # 점수가 있더라도 낮으면 상세 정보로 유도
             if max_score <= 10 and best_intent not in [SoolIntent.COMPARE, SoolIntent.INGREDIENT_SEARCH]:
-                 return RouteResult(
+                return RouteResult(
                     intent=SoolIntent.RECIPE_DETAIL,
                     confidence=0.90,
-                    target_title=actual_titles[0],
+                    target_title=base_title,
                     found_titles=found_titles,
                     router_type="RULE"
                 )

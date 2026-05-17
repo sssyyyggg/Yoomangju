@@ -62,12 +62,12 @@ class TemplateAnswerService:
             return False
         if intent in [SoolIntent.COMPARE, SoolIntent.UNKNOWN, SoolIntent.RECIPE_DETAIL]:
             return True
-        if intent in [SoolIntent.RECOMMEND, SoolIntent.INGREDIENT_SEARCH]:
+        if intent in [SoolIntent.RECOMMEND, SoolIntent.INGREDIENT_SEARCH, SoolIntent.SIMPLE_LOOKUP]:
             return False
         return True
 
     def _is_list_style_intent(self, query: str, intent: str) -> bool:
-        if intent in [SoolIntent.RECOMMEND, SoolIntent.INGREDIENT_SEARCH]:
+        if intent in [SoolIntent.RECOMMEND, SoolIntent.INGREDIENT_SEARCH, SoolIntent.SIMPLE_LOOKUP]:
             return True
         return intent == SoolIntent.UNKNOWN and self._looks_like_list_request(query)
 

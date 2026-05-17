@@ -321,22 +321,47 @@ class SoolMasterEngine:
             for t in found_titles:
                 # 이미 확정된 타겟과 동일한 이름이면 전체 ID를 풀지 않음 (쏠림 방지)
                 if context and context.target_recipe_id and t == context.target_title:
-                    continue
+                    # 단, 새로운 출처(source_ids)가 명시적으로 언급되었다면 다른 레시피를 지칭하는 것이므로 통과
+                    if not source_ids:
+                        continue
                 
+                import re
+                clean_t = re.sub(r"\(.*?\)", "", t).strip()
+                
+                # [개선] 타이틀 매핑 조회 (풀네임 우선, 실패 시 대표 레시피 조회)
                 t_ids = resources.ids_by_title.get(t, set())
                 if not t_ids:
-                    continue
+                    # clean_t로 대표 레시피 하나라도 찾아봄 (이화주 등 명시적 타이틀 대응)
+                    recipe = resources.context_resolver.get_first_recipe_by_title(clean_t)
+                    if recipe:
+                        target_recipe_ids.add(str(recipe.get("recipe_id")))
+                        continue
+                    else:
+                        continue
                     
                 # 연계 질문이면서 비교가 아니라면, 문장에 섞인 다른 이름(일반 명사 등)의 레시피를 무작정 가져오지 않음
                 if context and context.is_contextual and intent != SoolIntent.COMPARE:
                     continue
-                    
+                
                 # 비교 질문일 때는 제목당 하나의 대표 레시피만 가져옴 (후보 쏠림 방지)
                 if intent == SoolIntent.COMPARE:
-                    recipe = resources.context_resolver.get_first_recipe_by_title(t)
-                    if recipe:
-                        target_recipe_ids.add(str(recipe.get("recipe_id")))
+                    if source_ids:
+                        intersection = t_ids & source_ids
+                        if intersection:
+                            target_recipe_ids.add(list(intersection)[0])
+                        else:
+                            recipe = resources.context_resolver.get_first_recipe_by_title(clean_t)
+                            if recipe:
+                                target_recipe_ids.add(str(recipe.get("recipe_id")))
+                    else:
+                        recipe = resources.context_resolver.get_first_recipe_by_title(clean_t)
+                        if recipe:
+                            target_recipe_ids.add(str(recipe.get("recipe_id")))
                 else:
+                    # 상세 연계 질문인 경우, 텍스트에 포함된 다른 술 이름(재료 등)을 타겟으로 덮어씌우지 않음
+                    if context and context.is_contextual and intent == SoolIntent.RECIPE_DETAIL:
+                        continue
+                        
                     # 출처가 언급되었다면 교집합을 우선 시도, 없으면 타이틀 전체 IDs (비교 질문 시 누락 방지)
                     if source_ids:
                         intersection = t_ids & source_ids
@@ -449,14 +474,6 @@ class SoolMasterEngine:
         route = resources.context_resolver.merge_context_matches(route, context)
         timings["route_ms"] = self._elapsed_ms(t0)
 
-        # [개선] 복합 질문(비교/상세)인 경우 중복이 있더라도 첫 번째 레시피를 자동으로 선택 (Step 1-3)
-        if route.intent in (SoolIntent.COMPARE, SoolIntent.RECIPE_DETAIL) and not context.target_recipe_id:
-            if route.target_title:
-                recipe = resources.context_resolver.get_first_recipe_by_title(route.target_title)
-                if recipe:
-                    context.target_recipe_id = str(recipe.get("recipe_id"))
-                    log.info("Implicitly selected first recipe for complex intent: %s", context.target_recipe_id)
-
         # [최적화] 확신도가 너무 낮거나 의도가 불분명하면 RAG 검색 전 조기 종료
         if route.intent == SoolIntent.UNKNOWN and route.confidence < 0.3:
             answer = "관련 정보를 찾지 못했습니다."
@@ -506,9 +523,10 @@ class SoolMasterEngine:
 
         t1 = time.perf_counter()
         
-        # [구조적 개선] 이미 특정 술을 보고 있는 상태에서의 연계 질문(상세, 비교 등)이라면 RAG 검색을 생략함
+        # [구조적 개선] 이미 특정 술을 보고 있는 상태에서의 연계 질문(상세 등)이라면 RAG 검색을 생략함 (비교 제외)
         is_direct_fetch = (context.target_recipe_id is not None and 
-                          (route.intent in [SoolIntent.RECIPE_DETAIL, SoolIntent.COMPARE] or context.is_contextual))
+                           route.intent != SoolIntent.COMPARE and
+                          (route.intent == SoolIntent.RECIPE_DETAIL or context.is_contextual))
         
         rag_used = False
         if is_direct_fetch:

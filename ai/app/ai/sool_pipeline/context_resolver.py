@@ -150,6 +150,10 @@ class ContextResolver:
             return route
 
         if context.context_type == ContextType.RECIPE and context.is_contextual:
+            # [개선] 라우터가 매우 높은 확신도로 잡은 SIMPLE_LOOKUP(규칙 기반 등)은 덮어씌우지 않고 존중함
+            if route.intent == SoolIntent.SIMPLE_LOOKUP and route.confidence >= 0.95:
+                return route
+
             if route.intent in [
                 SoolIntent.UNKNOWN,
                 SoolIntent.SIMPLE_LOOKUP,

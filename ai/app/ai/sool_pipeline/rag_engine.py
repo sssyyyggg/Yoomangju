@@ -282,7 +282,15 @@ class RAGEngine:
                 # 4. 일반 질문 (30% 비율, 0.1 하한선)
                 rel_threshold = max(max_score * 0.3, 0.1)
                 
-            ranked = [doc for doc in ranked if doc.metadata.get("rerank_score", -10.0) >= rel_threshold]
+            # [수정] 명시적 타겟 ID(기존 문맥 포함)가 주어진 경우, 해당 문서들은 임계값 필터링 생략
+            if target_recipe_ids and not is_expansion:
+                ranked = [
+                    doc for doc in ranked 
+                    if doc.metadata.get("rerank_score", -10.0) >= rel_threshold 
+                    or doc.metadata.get("recipe_id") in target_recipe_ids
+                ]
+            else:
+                ranked = [doc for doc in ranked if doc.metadata.get("rerank_score", -10.0) >= rel_threshold]
         
         ranked = self.dedupe_docs(ranked, intent=intent)
         return ranked[:self.get_final_k(intent)]
