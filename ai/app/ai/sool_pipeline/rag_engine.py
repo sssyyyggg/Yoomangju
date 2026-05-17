@@ -274,11 +274,15 @@ class RAGEngine:
             if is_negative_query or intent == SoolIntent.INGREDIENT_SEARCH or is_result_list_context or intent == SoolIntent.RECOMMEND:
                 rel_threshold = -10.0
                 
-            # 2. 긍정 조건이 하나라도 포함되어 있는 일반 검색 (엄격 필터링)
+            # 2. UNKNOWN(의도 불명)인 경우, 쓰레기 문서가 LLM에 들어가 환각을 일으키는 것을 막기 위해 하한선 대폭 상향
+            elif intent == SoolIntent.UNKNOWN:
+                rel_threshold = max(max_score * 0.5, 2.0)
+
+            # 3. 긍정 조건이 하나라도 포함되어 있는 일반 검색 (엄격 필터링)
             elif is_mixed_or_positive:
                 rel_threshold = max(max_score * 0.3, 0.1)
                 
-            # 3. 기타 일반 질문 (30% 비율, 0.1 하한선)
+            # 4. 기타 일반 질문 (30% 비율, 0.1 하한선)
             else:
                 rel_threshold = max(max_score * 0.3, 0.1)
                 

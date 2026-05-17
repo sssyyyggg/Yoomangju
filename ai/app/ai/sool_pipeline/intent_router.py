@@ -102,23 +102,30 @@ class SoolRouter:
         best_intent = max(scores, key=scores.get)
         max_score = scores[best_intent]
 
-        # 단일 레시피 감지 시의 예외 휴리스틱 로직 처리 
+        # 단일 레시피 감지 시의 예외 휴리스틱 로직 처리
         if len(unique_bases) == 1:
             base_title = unique_bases[0]
             
-            search_markers = ["알려줘", "설명", "검색", "레시피", "정보", "찾아줘", "어떻게", "뭐야", "뭐임"]
-            
-            if max_score <= 10:
-                if q_no_space == base_title or any(m in query for m in search_markers):
-                    return RouteResult(
-                        intent=SoolIntent.SIMPLE_LOOKUP,
-                        confidence=0.98,
-                        target_title=base_title,
-                        target_source=found_sources[0] if found_sources else None,
-                        found_titles=found_titles,
-                        found_sources=found_sources,
-                        router_type="RULE"
-                    )
+            # 1.  질문에 제외/포함 등 강력한 재료 검색 마커가 발견되는 경우
+            # 즉시 확정 짓지 않고, 인텐트 점수판에 보너스 점수만 얹어줌
+            ingredient_search_markers = r"(없는|말고|제외|들어간|넣은|포함|섞은)"
+            if re.search(ingredient_search_markers, query):
+                scores[SoolIntent.INGREDIENT_SEARCH] += 15
+                
+            else:
+                # 2. 재료 제외 마커가 없는 순수 단일 레시피 조회 시
+                search_markers = ["알려줘", "설명", "검색", "레시피", "정보", "찾아줘", "어떻게", "뭐야", "뭐임", "상세"]
+                if max_score <= 10:
+                    if q_no_space == base_title or any(m in query for m in search_markers):
+                        return RouteResult(
+                            intent=SoolIntent.SIMPLE_LOOKUP,
+                            confidence=0.98,
+                            target_title=base_title,
+                            target_source=found_sources[0] if found_sources else None,
+                            found_titles=found_titles,
+                            found_sources=found_sources,
+                            router_type="RULE"
+                        )
                 
             # 연계 질문이 아니고 마커 점수가 아예 없을 때만 SIMPLE_LOOKUP 
             if max_score == 0 and not is_followup:
@@ -165,7 +172,34 @@ class SoolRouter:
                 semantic_res.found_sources = found_sources
                 return semantic_res
 
-        # 3. 시멘틱도 모르면 룰 엔진 차선책 채택
+        # 3. [1단계 방어선] 시멘틱도 실패했으나, 연계 질문(is_followup)인 경우 구제 금융
+        # 유저가 맥락 속에서 지시어(그럼, 그중 등)와 함께 의도를 던진 것이므로 강제 인텐트 배정
+        if is_followup and max_score == 0:
+            if re.search(r"(추천|찾아|제품|비슷|좋은|입문|뭐가|뭘|어떤)", query):
+                return RouteResult(
+                    intent=SoolIntent.RECOMMEND, 
+                    confidence=0.75, 
+                    found_titles=found_titles, 
+                    found_sources=found_sources, 
+                    router_type="RULE"
+                )
+            if re.search(r"(비교|차이|달라|다름|보다|더|어느|어디가)", query):
+                return RouteResult(
+                    intent=SoolIntent.COMPARE, 
+                    confidence=0.75, 
+                    found_titles=found_titles, 
+                    found_sources=found_sources, 
+                    router_type="RULE"
+                )
+            return RouteResult(
+                intent=SoolIntent.RECIPE_DETAIL, 
+                confidence=0.75, 
+                found_titles=found_titles, 
+                found_sources=found_sources, 
+                router_type="RULE"
+            )
+
+        # 4. 시멘틱도 모르면 룰 엔진 차선책 채택
         if max_score > 0:
             return RouteResult(
                 intent=best_intent,

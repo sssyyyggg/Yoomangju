@@ -321,22 +321,36 @@ class ContextResolver:
         comp_markers = r"비교|차이|다른\s*점|다름|비슷|공통|보다|더|랑은|고는"
         return bool(re.search(comp_markers, q))
 
-    # 스코어링 시스템 + 단문 형태소 분석 결합 패턴
+    #  스코어링 시스템 + 맥락 리셋 + 단문 형태소 분석 결합 패턴
     def _looks_like_recipe_context_question(self, question: str, session: SoolChatSession) -> bool:
         if not session.current_recipe_id:
             return False
             
         q = question.strip()
-        titles_in_q = self.find_titles_in_question(question)
+        q_no_space = re.sub(r"\s+", "", q)
         
-        if titles_in_q and self._has_explicit_search_intent(q):
-            return False
+        # 방어선 1: 완전히 새로운 술 이름(엔티티)이 감지되었을 때 맥락 강제 초기화
+        titles_in_q = self.find_titles_in_question(question)
+        if titles_in_q:
+            # 단, "소주", "청주", "막걸리" 같은 재료성 제네릭 주류 공정 질문은 제외 (과하주 연계 구제용)
+            if session.current_title and titles_in_q[0] != session.current_title:
+                if titles_in_q[0] not in ["소주", "청주", "막걸리", "탁주", "누룩"]:
+                    return False
+                    
+            # 새로운 술 이름이 명시되었으면서 검색 의도까지 확실하다면 완전히 대화 리셋
+            if self._has_explicit_search_intent(q):
+                return False
 
         # 연속 대화 인텐트 판단용 스코어 가중치 시스템
         context_score = 0
 
-        # 지시어 마커 판별 (+3점)
-        ref_markers = r"(이\s*거|그\s*거|이\s*술|그\s*술|방금|아까|해당|문헌|레시피)"
+        # 방어선 2: 강력한 지시어 마커 판별 
+        strong_ref_markers = r"^(이\s*거|그\s*거|저\s*거|이\s*술|그\s*술|앞의|방금)"
+        if re.search(strong_ref_markers, q):
+            context_score += 15
+
+        # 일반 지시어 마커 판별 (+3점)
+        ref_markers = r"(해당|문헌|레시피)"
         if re.search(ref_markers, q):
             context_score += 3
 
@@ -376,7 +390,7 @@ class ContextResolver:
         q = question.strip()
         markers = [
             r"둘\s*중", r"이\s*중", r"그\s*중", "목록", "결과", "추천한", "위에", "앞에서", "방금", 
-            r"그거\s*중에", "중에서", "다시", r"한\s*번\s*더", "다른", "더", "좁혀", "필터", "골라"
+            r"그거\s*중에", "중에서", "다시", r"한\s*번\s*더", "다른","이거", "더", "좁혀", "필터", "골라"
         ]
         if any(re.search(marker, q) for marker in markers):
             return True

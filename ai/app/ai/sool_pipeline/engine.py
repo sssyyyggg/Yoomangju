@@ -472,29 +472,12 @@ class SoolMasterEngine:
         route = resources.context_resolver.merge_context_matches(route, context)
         timings["route_ms"] = self._elapsed_ms(t0)
 
-        # -------------------------------------------------------------------------
-        # 🚨 [UNKNOWN 구제 금융 로직 주입] 인텐트 실패 시 쿼리 재작성 후 라우팅 재시도
-        # -------------------------------------------------------------------------
-        if route.intent == SoolIntent.UNKNOWN:
-            from app.ai.sool_pipeline.query_analyzer import LLMQueryRewriter
-            rewriter = LLMQueryRewriter()
-            
-            # 히스토리를 융합한 깨끗한 질문으로 세탁
-            rewritten_question = rewriter.rewrite_unknown_query(routing_question, session)
-            log.info("Query rewritten due to UNKNOWN: %s -> %s", routing_question, rewritten_question)
-            
-            # 세탁된 질문으로 의도 및 매칭 라우팅 재실행
-            route = self.route(rewritten_question, session=scoped_session, domain=domain, is_followup=context.is_contextual)
-            route = resources.context_resolver.adjust_context_route(rewritten_question, route, context)
-            route = resources.context_resolver.merge_context_matches(route, context)
-            
-            # 검색 질문도 세탁된 질문으로 교체하여 RAG 퀄리티 확보
-            search_question = rewritten_question
-        else:
-            search_question = strip_domain_keyword(context.search_question or routing_question, domain)
+        # RAG 검색용 쿼리는 불필요한 도메인 키워드(전통주, 술 등)를 제거하여 검색 품질 확보
+        search_question = strip_domain_keyword(context.search_question or routing_question, domain)
 
-        # 확신도 최하위 조기 종료 방어선
-        if route.intent == SoolIntent.UNKNOWN and route.confidence < 0.3:
+        # 2단계 방어선: 확신도 최하위 조기 종료 방어선 완화 (0.1)
+        # UNKNOWN이더라도 RAG가 원본 질문을 통해 해결할 가능성을 열어둠
+        if route.intent == SoolIntent.UNKNOWN and route.confidence < 0.1:
             answer = "관련 정보를 찾지 못했습니다."
             final_answer = f"{answer}\n\n---\n질문 분류: {route.intent} (confidence={route.confidence:.2f})"
             timings["total_ms"] = self._elapsed_ms(total_start)
