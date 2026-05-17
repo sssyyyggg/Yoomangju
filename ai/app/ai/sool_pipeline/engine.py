@@ -328,7 +328,7 @@ class SoolMasterEngine:
                 import re
                 clean_t = re.sub(r"\(.*?\)", "", t).strip()
                 
-                # [개선] 타이틀 매핑 조회 (풀네임 우선, 실패 시 대표 레시피 조회)
+                #  타이틀 매핑 조회 (풀네임 우선, 실패 시 대표 레시피 조회)
                 t_ids = resources.ids_by_title.get(t, set())
                 if not t_ids:
                     # clean_t로 대표 레시피 하나라도 찾아봄 (이화주 등 명시적 타이틀 대응)
@@ -348,7 +348,7 @@ class SoolMasterEngine:
                     if source_ids:
                         intersection = t_ids & source_ids
                         if intersection:
-                            target_recipe_ids.add(list(intersection)[0])
+                            target_recipe_ids |= intersection
                         else:
                             recipe = resources.context_resolver.get_first_recipe_by_title(clean_t)
                             if recipe:
