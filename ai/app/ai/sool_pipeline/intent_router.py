@@ -106,10 +106,11 @@ class SoolRouter:
         if len(unique_bases) == 1:
             base_title = unique_bases[0]
             
-            # 1.  질문에 제외/포함 등 강력한 재료 검색 마커가 발견되는 경우
-            # 즉시 확정 짓지 않고, 인텐트 점수판에 보너스 점수만 얹어줌
+            # 1. 질문에서 술 이름을 제외한 나머지 텍스트에서 재료 검색 마커를 감지함
+            # 술 이름 자체에 "넣은", "섞은" 등이 포함되어 오분류되는 현상 차단
+            clean_query = query.replace(base_title, "")
             ingredient_search_markers = r"(없는|말고|제외|들어간|넣은|포함|섞은)"
-            if re.search(ingredient_search_markers, query):
+            if re.search(ingredient_search_markers, clean_query):
                 scores[SoolIntent.INGREDIENT_SEARCH] += 15
                 
             else:

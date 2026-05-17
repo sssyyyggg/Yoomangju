@@ -447,12 +447,31 @@ class SoolMasterEngine:
         resources = self._get_resources(domain)
         scoped_session = self._scoped_session(session, domain)
         context = resources.context_resolver.resolve_context(question, scoped_session)
+        routing_question = context.route_question or question
         log.info("Dataset domain resolved: domain=%s question=%s", domain, question)
         
         if context.context_type == ContextType.SELECTION:
             recipe, message = resources.direct_lookup.handle_selection(session, question)
             answer = message or self.formatter.direct_recipe(recipe)
             timings["total_ms"] = self._elapsed_ms(total_start)
+            
+            recipe_id = recipe.get("recipe_id") if recipe else None
+            retrieval = {
+                "refined_query": question,
+                "is_followup": context.is_contextual,
+                "domain": domain,
+                "collection": recipe_collection_name(domain),
+                "rag_used": False,
+                "selected_index": None,
+                "context_type": context.context_type,
+                "followup_reason": followup_reason(context, session),
+                "route_question": routing_question,
+                "search_question": question,
+                "reference_recipe_ids": [recipe_id] if recipe_id else [],
+                "target_recipe_id": recipe_id,
+                "docs": [],
+            }
+            
             if recipe:
                 update_current_from_recipe(
                     session,
@@ -462,9 +481,7 @@ class SoolMasterEngine:
                     domain=domain,
                 )
             session.update(question, answer)
-            return PipelineResult(question, answer, RouteResult(SoolIntent.SIMPLE_LOOKUP, 1.0), False, "direct_lookup", timings=timings)
-
-        routing_question = context.route_question or question
+            return PipelineResult(question, answer, RouteResult(SoolIntent.SIMPLE_LOOKUP, 1.0), False, "direct_lookup", timings=timings, retrieval=retrieval)
 
         t0 = time.perf_counter()
         route = self.route(routing_question, session=scoped_session, domain=domain, is_followup=context.is_contextual)
@@ -478,8 +495,7 @@ class SoolMasterEngine:
         # 2단계 방어선: 확신도 최하위 조기 종료 방어선 완화 (0.1)
         # UNKNOWN이더라도 RAG가 원본 질문을 통해 해결할 가능성을 열어둠
         if route.intent == SoolIntent.UNKNOWN and route.confidence < 0.1:
-            answer = "관련 정보를 찾지 못했습니다."
-            final_answer = f"{answer}\n\n---\n질문 분류: {route.intent} (confidence={route.confidence:.2f})"
+            final_answer = "관련 정보를 찾지 못했습니다."
             timings["total_ms"] = self._elapsed_ms(total_start)
             session.update(question, final_answer)
             return PipelineResult(question, final_answer, route, False, "low_confidence", timings=timings)
@@ -517,8 +533,25 @@ class SoolMasterEngine:
                 answer = self.formatter.direct_recipe(recipe)
                 timings["total_ms"] = self._elapsed_ms(total_start)
                 update_current_from_recipe(session, recipe, route.intent, question, domain=domain)
+                
+                recipe_id = recipe.get("recipe_id")
+                retrieval = {
+                    "refined_query": question,
+                    "is_followup": context.is_contextual,
+                    "domain": domain,
+                    "collection": recipe_collection_name(domain),
+                    "rag_used": False,
+                    "selected_index": None,
+                    "context_type": context.context_type,
+                    "followup_reason": followup_reason(context, session),
+                    "route_question": routing_question,
+                    "search_question": question,
+                    "reference_recipe_ids": [recipe_id] if recipe_id else [],
+                    "target_recipe_id": recipe_id,
+                    "docs": [],
+                }
                 session.update(question, answer)
-                return PipelineResult(question, answer, route, False, "direct_lookup", timings=timings)
+                return PipelineResult(question, answer, route, False, "direct_lookup", timings=timings, retrieval=retrieval)
 
         search_question = strip_domain_keyword(context.search_question or routing_question, domain)
 
@@ -557,9 +590,6 @@ class SoolMasterEngine:
         timings["total_ms"] = self._elapsed_ms(total_start)
 
         final_answer = answer_result.answer
-        if answer_result.evidence:
-            final_answer = f"{final_answer}\n\n---\n응답 방식: {answer_result.answer_type}\n{answer_result.evidence}"
-        final_answer = f"{final_answer}\n\n---\n질문 분류: {route.intent} (confidence={route.confidence:.2f})"
 
         update_current_from_context(session, context, route.intent, refined_query, domain=domain)
         update_current_from_docs(session, docs, route.intent, refined_query, domain=domain, is_contextual=context.is_contextual)

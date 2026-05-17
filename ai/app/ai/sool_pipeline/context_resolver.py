@@ -103,18 +103,24 @@ class ContextResolver:
 
         # 단일 술 이름이 명시되었고 컨텍스트 전환일 때 독립 검색으로 안전하게 라우팅
         if explicit_titles and not has_current_ref:
-            recipe = self.find_recipe_by_title(explicit_titles[0], explicit_sources)
+            target_title = explicit_titles[0]
+            # 백설주'처럼', 백설주'말고', 백설주'같은' 등 조사/지시어가 붙어 있으면 단일 타겟 조회(SIMPLE_LOOKUP/RECIPE_DETAIL)가 아니라 확장/제외 검색임
+            ref_pattern = rf"{re.escape(target_title)}\s*(?:처럼|말고|같은|외에|외의|이외의?)"
+            is_referential = bool(re.search(ref_pattern, q))
+            
+            recipe = self.find_recipe_by_title(target_title, explicit_sources)
             if recipe:
                 return ContextResolution(
                     is_contextual=False,
                     context_type=ContextType.RECIPE,
                     route_question=q,
-                    search_question=q,
-                    target_recipe_id=recipe.get("recipe_id"),
+                    search_question=q, # 검색어 자체는 온전히 유지하여 유사도 검색의 중심점(Semantic Anchor) 역할을 하도록 함
+                    target_recipe_id=None if is_referential else recipe.get("recipe_id"),
                     target_title=recipe.get("title"),
                     target_source=recipe.get("source") or recipe.get("book_name"),
                     explicit_titles=explicit_titles,
                     explicit_sources=explicit_sources,
+                    is_expansion=is_referential or is_expansion,
                 )
 
         # 4. 목록 기반 스코프 질문 판단 (결과 리스트 내 재검색/필터)
