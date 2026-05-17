@@ -55,7 +55,7 @@ class RAGEngine:
             device = "cuda" if torch.cuda.is_available() else "cpu"
         self.reranker = CrossEncoder(settings.RERANKER_MODEL, device=device)
         
-        # [최적화] 보충 로직(all_allowed)에서 매번 리스트를 생성하지 않도록 미리 캐싱
+        # 보충 로직(all_allowed)에서 매번 리스트를 생성하지 않도록 미리 캐싱
         self._all_recipe_ids = [r_id for r_id in recipes if r_id.get("recipe_id")]
 
         # recipe_id 기준 원본 데이터 조회용 map 구성함.
@@ -133,7 +133,7 @@ class RAGEngine:
         analysis = self.analyzer.analyze(refined_query)
         is_negative_query = bool(analysis["negative"])
         
-        # 2. 부정 조건이 있다면 '제외할 레시피 ID' 세트 생성 (Forbidden List)
+        # 2. 부정 조건이 있다면 제외할 레시피 ID 세트 생성 
         forbidden_ids = set()
         # 확장 모드(다른 거 알려줘 등)일 경우 기존 타겟 ID들을 제외 목록에 추가하여 중복 방지
         if is_expansion and target_recipe_ids:
@@ -161,17 +161,17 @@ class RAGEngine:
             search_query += " " + " ".join(analysis["features"])
 
         # 4. 검색 실행 (부정 질문일 경우 검색 범위를 대폭 늘려 후보군 확보)
-        # [최적화] 이미 타겟 ID를 알고 있는 경우 고속 경로 사용 
+        #  이미 타겟 ID를 알고 있는 경우 고속 경로 사용 
         is_narrow_search = target_recipe_ids and len(target_recipe_ids) <= 3 and not is_expansion
         
         if is_narrow_search:
             initial_docs = []
         else:
             retriever = self.get_dynamic_retriever(intent)
-            # 부정 질문은 필터링 후 남는 게 적으므로 100개 확보 (보충 로직 실행 방지)
+            # 부정 질문은 필터링 후 남는 게 적으므로 100개 확보 
             search_k = 100 if is_negative_query else settings.FAISS_K
             
-            # 리트리버 k값 동적 설정 (Ensemble 내부 검색기들 조정)
+            # 리트리버 k값 동적 설정 
             for r in retriever.retrievers:
                 if hasattr(r, "k"):
                     r.k = search_k
@@ -187,14 +187,14 @@ class RAGEngine:
                 if doc.metadata.get("recipe_id") not in forbidden_ids
             ]
             
-            # 필터링 후 결과가 너무 적으면 보충 (캐싱된 ID 리스트 사용으로 O(1)에 가깝게 처리)
+            # 필터링 후 결과가 너무 적으면 보충 
             # 단, 타겟 ID가 지정된 연계 질문(Contextual)일 때는 엉뚱한 술이 섞이지 않도록 보충하지 않음
             if not target_recipe_ids and not is_narrow_search and len(initial_docs) < 10:
                 safe_ids = [r["recipe_id"] for r in self._all_recipe_ids[:50] if r["recipe_id"] not in forbidden_ids]
                 initial_docs = self._inject_exact_matches(initial_docs, safe_ids[:20])
 
         # 6. 키워드 보강 검색 및 주입
-        # 질문 속 재료명 및 매핑맵에서 확장된 키워드들을 추출하여 가산점(부스트) 대상으로 선정
+        # 질문 속 재료명 및 매핑맵에서 확장된 키워드들을 추출하여 가산점 대상으로 선정
         keyword_boosts = list(analysis.get("positive", []))
         expanded = analysis.get("expanded_terms", "")
         if expanded:
@@ -205,7 +205,7 @@ class RAGEngine:
         
         if keyword_boosts:
             try:
-                # [최적화] 보충되는 키워드 문서들도 금지 목록(부정 조건)은 피해가야 함
+                # 보충되는 키워드 문서들도 금지 목록(부정 조건)은 피해가야 함
                 keyword_only_docs = self.bm25.invoke(" ".join(keyword_boosts))
                 if forbidden_ids:
                     keyword_only_docs = [d for d in keyword_only_docs if d.metadata.get("recipe_id") not in forbidden_ids]
@@ -213,22 +213,22 @@ class RAGEngine:
             except Exception:
                 pass
 
-        # 7. 타겟 ID 필터링 (엄격 적용)
-        # 연계 질문 등에서 특정 ID들만 대상으로 해야 하는 경우, 위에서 수집된 모든 문서들을 해당 ID들로 제한함
-        # 단, 확장 모드(is_expansion)인 경우에는 이미 제외 필터가 적용되었으므로 여기서 다시 제한하지 않음
+        # 7. 타겟 ID 필터링 (비교/연계 질문 시 후보군 유실 방지 보정)
         if target_recipe_ids and not is_expansion:
             safe_targets = set(target_recipe_ids) - forbidden_ids
-            # 타겟 ID에 해당하는 문서들만 확보 (우선순위 주입)
-            target_docs = self._inject_exact_matches([], list(safe_targets))
             
-            # 수집된 모든 문서(검색+키워드) 중 타겟에 포함되는 것만 남김
-            initial_docs = [
+            # 검색 및 키워드 주입 결과 중 타겟에 포함되는 알짜배기 문서만 필터링
+            filtered_initial = [
                 doc for doc in initial_docs 
                 if doc.metadata.get("recipe_id") in safe_targets
             ]
             
-            # 타겟 문서 우선 주입 (기존 검색 결과와 합침)
-            initial_docs = target_docs + initial_docs
+            #  검색 엔진이 타겟 술의 청크를 충분히 찾아내지 못했다면 강제 보충
+            if len(filtered_initial) < settings.FAISS_K:
+                target_docs = self._inject_exact_matches([], list(safe_targets))
+                initial_docs = filtered_initial + target_docs
+            else:
+                initial_docs = filtered_initial
 
         # 중복 제거 후 리랭크 후보 추출함.
         initial_docs = self._unique_by_content(initial_docs)
@@ -262,27 +262,27 @@ class RAGEngine:
 
         ranked = sorted(candidates, key=lambda x: x.metadata.get("rerank_score", -10.0), reverse=True)
         
-        # [품질 최적화] 상대적 임계치(Top Score Ratio) 적용
+        # [품질 최적화] 상대적 임계치(Top Score Ratio) 적용 및 제외 검색 보정
         if ranked:
             max_score = ranked[0].metadata.get("rerank_score", 0)
-            # [지능형 임계치] 긍정 조건 포함 여부 및 맥락에 따른 차등 필터링
-            is_mixed_or_positive = bool(pos_ing)
-            is_result_list_context = context and getattr(context, "context_type", None) == "RESULT_LIST"
             
-            if is_result_list_context:
-                # 1. 연계 질문(목록 내 재검색)이면 필터를 대폭 완화 (이미 좁혀진 범위이므로 순위 존중)
-                rel_threshold = max(max_score * 0.05, -1.0) if max_score > 0 else -10.0
+            # [지능형 임계치 보정] 순수 부정 질문이거나 재료 제외 인텐트인 경우 장벽 전면 완화
+            is_result_list_context = context and getattr(context, "context_type", None) == "RESULT_LIST"
+            is_mixed_or_positive = bool(pos_ing)
+            
+            # 1. 재료 제외 검색(부정 질문)이거나 목록 내 재검색/추천인 경우 다른 후보 보호를 위해 장벽 파괴
+            if is_negative_query or intent == SoolIntent.INGREDIENT_SEARCH or is_result_list_context or intent == SoolIntent.RECOMMEND:
+                rel_threshold = -10.0
+                
+            # 2. 긍정 조건이 하나라도 포함되어 있는 일반 검색 (엄격 필터링)
             elif is_mixed_or_positive:
-                # 2. 긍정 조건이 하나라도 있으면 엄격하게 필터링 (30% 비율, 0.1 하한선)
-                rel_threshold = max(max_score * 0.3, 0.1)
-            elif is_negative_query:
-                # 3. 순수 부정 질문은 범위를 넓게 잡음 (10% 비율, -1.0 하한선)
-                rel_threshold = max(max_score * 0.1, -1.0) if max_score > 0 else -1.0
-            else:
-                # 4. 일반 질문 (30% 비율, 0.1 하한선)
                 rel_threshold = max(max_score * 0.3, 0.1)
                 
-            # [수정] 명시적 타겟 ID(기존 문맥 포함)가 주어진 경우, 해당 문서들은 임계값 필터링 생략
+            # 3. 기타 일반 질문 (30% 비율, 0.1 하한선)
+            else:
+                rel_threshold = max(max_score * 0.3, 0.1)
+                
+            # 명시적 타겟 ID(기존 문맥 포함)가 주어진 경우, 해당 문서들은 임계값 필터링 생략
             if target_recipe_ids and not is_expansion:
                 ranked = [
                     doc for doc in ranked 
@@ -291,7 +291,6 @@ class RAGEngine:
                 ]
             else:
                 ranked = [doc for doc in ranked if doc.metadata.get("rerank_score", -10.0) >= rel_threshold]
-        
         ranked = self.dedupe_docs(ranked, intent=intent)
         return ranked[:self.get_final_k(intent)]
 

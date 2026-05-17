@@ -1,6 +1,9 @@
 import re
 import json
 from pathlib import Path
+from openai import OpenAI
+from app.ai.sool_pipeline.session import SoolChatSession
+from app.core.config import settings
 
 class QueryAnalyzer:
     """질문을 분석하여 검색 조건(긍정/부정) 및 메타 특징을 추출하는 클래스."""
@@ -86,7 +89,7 @@ class QueryAnalyzer:
             matches = re.finditer(pattern, query)
             for match in matches:
                 raw_ing = match.group("ingredient")
-                # 콤마, 슬래시, 공백, 조사 등으로 구분된 재료 분리 (정규표현식 수정)
+                # 콤마, 슬래시, 공백, 조사 등으로 구분된 재료 분리 
                 parts = [p.strip() for p in re.split(r"[,/\s]|와|과|이랑|및", raw_ing) if p.strip()]
                 for part in parts:
                     for ing in self.all_ingredients:
@@ -112,10 +115,60 @@ class QueryAnalyzer:
             elif ing_no_space in query_no_space:
                 found.append(ing)
                 
-        # 중복 포함 관계 제거  ('찹쌀가루'가 있으면 '찹쌀'은 제거)
+        # 중복 포함 관계 제거  
         filtered = []
         for f in found:
             if not any(f != sf and f in sf for sf in found):
                 filtered.append(f)
         
         return filtered
+class LLMQueryRewriter:
+    def __init__(self):
+        self.client = OpenAI(
+            api_key=settings.OPENAI_API_KEY,
+            base_url=settings.OPENAI_BASE_URL,
+        )
+        self.model = settings.OPENAI_CHAT_MODEL
+
+    def rewrite_unknown_query(self, question: str, session: SoolChatSession) -> str:
+        """UNKNOWN 질문을 이전 대화 맥락(History)과 결합하여 명확한 RAG용 검색어로 재작성함."""
+        # 최근 대화 내역 3개만 추출하여 문맥 주입
+        recent_history = session.history[-6:] if session.history else []
+        history_str = ""
+        for msg in recent_history:
+            role = "유저" if msg.get("role") == "user" else "AI"
+            history_str += f"{role}: {msg.get('content')}\n"
+
+        current_liquor = f"현재 대화 중인 술: {session.current_title} ({session.current_source})\n" if session.current_recipe_id else ""
+
+        prompt = f"""
+        당신은 전통주/현대주 검색 봇의 쿼리 정제 엔진입니다.
+        사용자의 현재 질문이 모호하거나 인텐트 판단이 어려워, 이전 대화 맥락을 바탕으로 '명확한 RAG 검색어'로 재작성해야 합니다.
+
+        [이전 대화 맥락]
+        {history_str}
+        {current_liquor}
+        [사용자의 현재 모호한 질문]
+        {question}
+
+        규칙:
+        1. 오직 검색 쿼리(키워드 또는 명확한 문장) 한 줄만 반환하세요. 부연 설명은 절대 금지합니다.
+        2. 사용자가 의문형이나 가치 판단을 물었다면, 핵심 의도(예: 재료 비교, 특정 재료 포함 여부, 추천)가 드러나도록 단어를 보강하세요.
+        3. 예시: "지주 알려줘" -> "지주 레시피" / "이화주보다 오래 걸려?" -> "이화주 삼해주 발효 기간 비교"
+
+        재작성된 RAG 쿼리:"""
+
+        try:
+            res = self.client.chat.completions.create(
+                model=self.model,
+                messages=[
+                    {"role": "system", "content": "You are a precise query rewriter for liquor database retrieval."},
+                    {"role": "user", "content": prompt}
+                ],
+                temperature=0.1, # 일관된 쿼리 생성을 위해 온도를 낮춤
+                max_tokens=80
+            )
+            rewritten = res.choices[0].message.content.strip()
+            return rewritten if rewritten else question
+        except Exception:
+            return question # LLM 실패 시 원본 질문 보존      
