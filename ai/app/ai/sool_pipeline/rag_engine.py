@@ -136,7 +136,7 @@ class RAGEngine:
         # 긍정 재료 검색 의도인데 매칭되는 재료나 보강 피처가 아예 없는 경우 조기 차단
         # (예: "라면이 들어가는 술" -> 라면이 우리 db에 없는 재료이므로 엉뚱한 술 추천 차단)
         is_positive_ing_search = (intent == SoolIntent.INGREDIENT_SEARCH and 
-                                  any(re.search(p, refined_query) for p in [r"(?<!안\s)들어간", r"(?<!안\s)들어가는", r"(?<!안\s)넣은", r"포함된", r"함유"]))
+                                  any(re.search(p, refined_query) for p in [r"(?<!안)(?<!안\s)들어간", r"(?<!안)(?<!안\s)들어가는", r"(?<!안)(?<!안\s)넣은", r"포함된", r"함유"]))
         if is_positive_ing_search and not analysis.get("positive") and not analysis.get("features") and not analysis.get("expanded_terms"):
             return []
         

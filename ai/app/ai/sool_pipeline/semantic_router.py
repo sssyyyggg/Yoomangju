@@ -78,9 +78,7 @@ class SemanticRouter:
 
     @staticmethod
     def _default_threshold(domain: str) -> float:
-        if domain == SoolDomain.MODERN:
-            return 0.4
-        return 0.5
+        return 0.4
 
     def _get_examples_hash(self):
         examples_str = json.dumps(self.intent_examples, sort_keys=True, ensure_ascii=False)
@@ -164,6 +162,15 @@ class SemanticRouter:
                 "봄에 마시기 좋은 술 뭐야?",
                 "독하지 않은 술 위주로 알려줘",
                 "몸에 좋은 약주 추천 부탁해",
+                "입문자용 전통주 추천해줘",
+                "초보자가 마시기 좋은 전통주 추천",
+                "입문자가 빚기 좋은 전통주 알려줘",
+                "처음 만들어보는 사람에게 추천하는 전통주",
+                "중급자용 쉽고 빠른 전통주 추천해줘",
+                "이거랑 비슷한 술 추천",
+                "방금 그거랑 비슷한 전통주 알려줘",
+                "빠른 쪽으로 비슷한 술 추천해줘",
+                "비슷한 술 추천",
             ],
             SoolIntent.COMPARE: [
                 "이화주랑 백하주의 차이가 뭐야",

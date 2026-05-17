@@ -89,7 +89,7 @@ class SoolRouter:
                 scores[SoolIntent.INGREDIENT_SEARCH] += 15
         
         # 2. 추천 (RECOMMEND)
-        if re.search(r"추천|어울|좋은|페어링|마시기\s*좋은|선물", clean_query):
+        if re.search(r"추천|어울|좋은|페어링|마시기\s*좋은", clean_query):
             scores[SoolIntent.RECOMMEND] += 15
             
         # 3. 상세 정보 (RECIPE_DETAIL)
@@ -98,10 +98,10 @@ class SoolRouter:
             
         # 4. 비교 (COMPARE) 
         unique_bases = list(set(self._base_cache[t] for t in actual_titles))
-        if re.search(r"비교|차이|다른|다르|달라|다름|비슷|공통|보다|둘\s*중|\b더\s+(?!찾|알|보|추|있|해|주|드|넣|제|빼|가|나)", clean_query) or len(unique_bases) >= 2:
+        if re.search(r"비교|차이|다른|다르|달라|다름|공통|보다|둘\s*중|\b더\s+(?!찾|알|보|추|있|해|주|드|넣|제|빼|가|나)", clean_query) or len(unique_bases) >= 2:
             scores[SoolIntent.COMPARE] += 15  
             # 연계 질문이면서 명확한 비교 어휘가 있으면 확실한 부스트 적용
-            if is_followup and re.search(r"비교|차이|다른|다르|달라|다름|비슷|보다|둘\s*중|\b더\s+(?!찾|알|보|추|있|해|주|드|넣|제|빼|가|나)", clean_query):
+            if is_followup and re.search(r"비교|차이|다른|다르|달라|다름|보다|둘\s*중|\b더\s+(?!찾|알|보|추|있|해|주|드|넣|제|빼|가|나)", clean_query):
                 scores[SoolIntent.COMPARE] += 50
 
         best_intent = max(scores, key=scores.get)
