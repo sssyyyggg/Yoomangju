@@ -168,8 +168,13 @@ class RAGEngine:
             initial_docs = []
         else:
             retriever = self.get_dynamic_retriever(intent)
-            # 부정 질문은 필터링 후 남는 게 적으므로 100개 확보 
-            search_k = 100 if is_negative_query else settings.FAISS_K
+            # 1. 인텐트별 다이나믹 검색망(search_k) 크기 조절
+            if is_negative_query or intent == SoolIntent.INGREDIENT_SEARCH:
+                search_k = 100
+            elif intent == SoolIntent.RECOMMEND:
+                search_k = 50
+            else:
+                search_k = getattr(settings, "FAISS_K", 20)
             
             # 리트리버 k값 동적 설정 
             for r in retriever.retrievers:
@@ -233,7 +238,13 @@ class RAGEngine:
         # 중복 제거 후 리랭크 후보 추출함.
         initial_docs = self._unique_by_content(initial_docs)
         
-        rerank_k = 10 if is_negative_query else getattr(settings, "RERANK_CANDIDATE_K", 8)
+        if is_negative_query or intent == SoolIntent.INGREDIENT_SEARCH:
+            rerank_k = 10
+        elif intent == SoolIntent.RECOMMEND:
+            rerank_k = 8
+        else:
+            rerank_k = 6
+            
         candidates = initial_docs[:rerank_k]
 
         if not candidates:
