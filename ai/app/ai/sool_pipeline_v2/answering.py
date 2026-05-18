@@ -201,7 +201,9 @@ class TemplateAnswerServiceV2:
         if query_type in [QueryType.RECOMMEND, QueryType.INGREDIENT_SEARCH]:
             subject = "현대주 후보" if domain == SoolDomain.MODERN else "전통주 후보"
             lines = [f"조건에 맞는 {subject}를 정리했습니다."]
-            lines.extend(self._doc_lines(docs[:4], preview_len=160))
+            shown_docs = docs[:4]
+            lines.extend(self._doc_lines(shown_docs, preview_len=None))
+            lines.extend(self._reference_lines(shown_docs))
             return AnswerResult(
                 answer="\n".join(lines),
                 answer_type="template",
@@ -733,7 +735,7 @@ class TemplateAnswerServiceV2:
         return ", ".join(parts[:3]) if parts else "확인 가능한 부가 정보가 많지 않습니다."
 
     @staticmethod
-    def _doc_lines(docs: list, preview_len: int) -> list[str]:
+    def _doc_lines(docs: list, preview_len: int | None = None) -> list[str]:
         lines = []
         for doc in docs:
             metadata = getattr(doc, "metadata", {})
@@ -742,12 +744,33 @@ class TemplateAnswerServiceV2:
             dropped = metadata.get("dropped_duplicates", 0)
             suffix = f" 외 {dropped}건 문헌 존재" if dropped > 0 else ""
             preview = getattr(doc, "page_content", "").replace("\n", " ").strip()
-            preview = preview[:preview_len] + "..." if len(preview) > preview_len else preview
+            if preview_len is not None:
+                preview = preview[:preview_len] + "..." if len(preview) > preview_len else preview
+            preview = TemplateAnswerServiceV2._format_doc_description(preview)
             lines.append("")
             lines.append(f"- **{title} ({source}{suffix})**")
             if preview:
-                lines.append(f"- 설명: {preview}")
+                lines.append("- 설명:")
+                lines.append(preview)
         return lines
+
+    @staticmethod
+    def _format_doc_description(content: str) -> str:
+        content = re.sub(r"\s+", " ", content).strip()
+        content = re.sub(r"\s*(술 이름|출처|내용):\s*", r"\n\1: ", content)
+        content = content.lstrip()
+        return "\n".join(line.strip() for line in content.splitlines() if line.strip())
+
+    @staticmethod
+    def _reference_lines(docs: list) -> list[str]:
+        references = []
+        for doc in docs:
+            source = (getattr(doc, "metadata", {}) or {}).get("source")
+            if source and source not in references:
+                references.append(source)
+        if not references:
+            return []
+        return ["", "[참고]", *[f"- {source}" for source in references]]
 
     @staticmethod
     def _is_abv_question(question: str) -> bool:
@@ -1272,6 +1295,46 @@ def generate_answer_v2(
     )
 
 
+def refine_ratio_answer_v2(question: str, calculated_answer: str, domain: str) -> LLMResult:
+    system_prompt = "You are a helpful assistant specialized in traditional Korean liquor brewing."
+    prompt = f"""
+Rewrite the calculated brewing-ratio result into a concise Korean user-facing answer.
+
+Rules:
+- Do not change any numeric value, ingredient name, recipe title, source, missing ingredient list, status, or ABV from the calculated result.
+- Explain clearly that the user provided only water if the calculated result indicates missing grain or nuruk.
+- If only water was provided, say that a meaningful grain/water/nuruk ratio cannot be calculated from the user input alone.
+- Keep the answer practical and natural, without exposing internal labels such as answer_type, llm_called, metadata, or confidence.
+- Use short sections and bullet points.
+- Do not invent extra recipe data.
+
+Domain: {domain}
+
+[User question]
+{question}
+
+[Calculated result]
+{calculated_answer}
+""".strip()
+
+    try:
+        response = client.chat.completions.create(
+            model=settings.OPENAI_CHAT_MODEL,
+            messages=[
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": prompt},
+            ],
+            temperature=settings.OPENAI_TEMPERATURE,
+        )
+    except OpenAIError as exc:
+        raise AIServiceError(ErrorCode.UPSTREAM_LLM_ERROR) from exc
+
+    return LLMResult(
+        answer=response.choices[0].message.content or "",
+        token_usage=_token_usage(response),
+    )
+
+
 def verify_question_v2(
     question: str,
     analysis: QuestionAnalysis,
@@ -1412,7 +1475,28 @@ class AnsweringService:
             return AnswerResult(answer=self.formatter.unknown(domain=analysis.domain), answer_type="unknown", llm_called=False, timings={})
 
         if analysis.query_type == QueryType.RATIO_CALCULATION:
-            return self.ratio_service.calculate(question, recipe or {})
+            calculated_result = self.ratio_service.calculate(question, recipe or {})
+            if not run_llm or calculated_result.answer_type == "ratio_unavailable":
+                return calculated_result
+
+            llm_started_at = time.perf_counter()
+            llm_result = refine_ratio_answer_v2(
+                question=question,
+                calculated_answer=calculated_result.answer,
+                domain=analysis.domain,
+            )
+            llm_ms = round((time.perf_counter() - llm_started_at) * 1000, 2)
+            timings = dict(calculated_result.timings)
+            timings["llm_ms"] = llm_ms
+            return AnswerResult(
+                answer=self.formatter.sanitize_user_answer(llm_result.answer),
+                answer_type="ratio_llm",
+                llm_called=True,
+                token_usage=llm_result.token_usage,
+                evidence=calculated_result.evidence,
+                context=calculated_result.answer,
+                timings=timings,
+            )
 
         plan = build_answer_plan(analysis, docs)
         if not run_llm or not plan.requires_llm:
