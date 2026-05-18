@@ -4,9 +4,7 @@ import { copyTextToClipboard } from "@/features/ai-chat/utils/clipboard";
 import {
   canCopyAssistantMessage,
   formatChatMessageTime,
-  getVisibleAssistantContent,
   parseNumberedSelection,
-  parseRecipeReferenceBlocks,
 } from "@/features/ai-chat/utils/chatMessage";
 import { AlertCircle, ArrowUpRight, Check, Copy, Sparkles } from "lucide-react";
 import { useState } from "react";
@@ -15,10 +13,11 @@ import { Link } from "react-router-dom";
 
 type AiChatMessageProps = {
   message: ChatMessage;
-  onSelectOption?: (value: string) => void;
+  selectedOptionValue?: string;
+  onSelectOption?: (messageId: string, value: string) => void;
 };
 
-function AiChatMessage({ message, onSelectOption }: AiChatMessageProps) {
+function AiChatMessage({ message, selectedOptionValue, onSelectOption }: AiChatMessageProps) {
   if (message.role === "user") {
     return (
       <div className="flex justify-end">
@@ -48,7 +47,11 @@ function AiChatMessage({ message, onSelectOption }: AiChatMessageProps) {
         </div>
 
         <div className="rounded-[34px] rounded-tl-md bg-white px-6 py-4 shadow-[0_4px_16px_rgba(172,172,172,0.14)] ring-1 ring-[#eee3d7]">
-          <AssistantMessageContent message={message} onSelectOption={onSelectOption} />
+          <AssistantMessageContent
+            message={message}
+            selectedOptionValue={selectedOptionValue}
+            onSelectOption={onSelectOption}
+          />
           <AssistantMessageActions message={message} />
         </div>
       </div>
@@ -59,14 +62,13 @@ function AiChatMessage({ message, onSelectOption }: AiChatMessageProps) {
 function AssistantMessageActions({ message }: { message: ChatMessage }) {
   const [isCopied, setIsCopied] = useState(false);
   const canCopy = canCopyAssistantMessage(message);
-  const visibleContent = getVisibleAssistantContent(message.content);
 
   if (!canCopy) {
     return null;
   }
 
   const handleCopy = async () => {
-    await copyTextToClipboard(visibleContent);
+    await copyTextToClipboard(message.content);
     setIsCopied(true);
     window.setTimeout(() => setIsCopied(false), 1400);
   };
@@ -114,10 +116,12 @@ function AssistantStatusBadge({ message }: { message: ChatMessage }) {
 
 function AssistantMessageContent({
   message,
+  selectedOptionValue,
   onSelectOption,
 }: {
   message: ChatMessage;
-  onSelectOption?: (value: string) => void;
+  selectedOptionValue?: string;
+  onSelectOption?: (messageId: string, value: string) => void;
 }) {
   if (message.status === "pending" || message.isPending) {
     return (
@@ -128,15 +132,11 @@ function AssistantMessageContent({
     );
   }
 
-  const visibleContent = getVisibleAssistantContent(message.content);
-  const selection = parseNumberedSelection(visibleContent, message.relatedRecipeIds);
-  const recipeReferenceBlocks = parseRecipeReferenceBlocks(
-    visibleContent,
-    message.relatedRecipeIds,
-    message.recipeIds
-  );
+  const selection = parseNumberedSelection(message.content, message.relatedRecipeIds);
 
   if (selection && onSelectOption) {
+    const isSelectionHandled = selectedOptionValue !== undefined;
+
     return (
       <div className="space-y-5">
         {selection.intro && (
@@ -146,50 +146,61 @@ function AssistantMessageContent({
         )}
 
         <div className="grid gap-2 sm:grid-cols-2">
-          {selection.options.map((option) => (
-            <button
-              key={option.value}
-              type="button"
-              onClick={() => onSelectOption(option.value)}
-              className="rounded-2xl border border-[#eadfce] bg-um-rice px-4 py-3 text-left body2 text-um-txtblack transition hover:border-um-chocoBrown hover:bg-[#f4e9dd]"
-            >
-              {option.label}
-            </button>
-          ))}
+          {selection.options.map((option) => {
+            const isSelected = selectedOptionValue === option.value;
+
+            return (
+              <button
+                key={option.value}
+                type="button"
+                disabled={isSelectionHandled}
+                onClick={() => onSelectOption(message.messageId, option.value)}
+                className={`rounded-2xl border px-4 py-3 text-left body2 transition disabled:cursor-not-allowed ${
+                  isSelected
+                    ? "border-um-chocoBrown bg-[#f4e9dd] text-um-chocoBrown"
+                    : "border-[#eadfce] bg-um-rice text-um-txtblack hover:border-um-chocoBrown hover:bg-[#f4e9dd] disabled:opacity-55 disabled:hover:border-[#eadfce] disabled:hover:bg-um-rice"
+                }`}
+              >
+                {option.label}
+              </button>
+            );
+          })}
         </div>
       </div>
     );
   }
 
-  if (recipeReferenceBlocks) {
-    return (
-      <div className="chat-markdown space-y-3">
-        {recipeReferenceBlocks.map((block, index) => {
-          if (block.type === "text") {
-            return <ReactMarkdown key={`${block.type}-${index}`}>{block.content}</ReactMarkdown>;
-          }
-
-          return (
-            <div key={`${block.type}-${block.href}-${index}`} className="space-y-2">
-              <Link
-                to={block.href}
-                className="inline-flex items-start gap-1 border-b-2 border-dotted border-um-txtblack text-[20px] font-medium leading-tight text-um-txtblack transition hover:border-um-chocoBrown hover:text-um-chocoBrown"
-              >
-                <span>{block.label}</span>
-                <ArrowUpRight className="mt-0.5 size-4 shrink-0 stroke-[2.5]" />
-              </Link>
-              {block.suffix ? <ReactMarkdown>{block.suffix}</ReactMarkdown> : null}
-            </div>
-          );
-        })}
+  return (
+    <div className="space-y-4">
+      <div className="chat-markdown">
+        <ReactMarkdown>{message.content}</ReactMarkdown>
       </div>
-    );
+      <RecipeInfoLinks message={message} />
+    </div>
+  );
+}
+
+function RecipeInfoLinks({ message }: { message: ChatMessage }) {
+  if (message.recipeInfos.length === 0) {
+    return null;
   }
 
   return (
-    <div className="chat-markdown">
-      <ReactMarkdown>{visibleContent}</ReactMarkdown>
-    </div>
+    <ul className="space-y-2 border-t border-[#eee3d7] pt-3">
+      {message.recipeInfos.map((recipeInfo) => (
+        <li key={`${recipeInfo.recipeId}-${recipeInfo.title}-${recipeInfo.source}`}>
+          <Link
+            to={`/recipes/${recipeInfo.recipeId}`}
+            className="inline-flex items-center gap-1 border-b-2 border-dotted border-um-txtblack text-[15px] font-semibold leading-tight text-um-txtblack transition hover:border-um-chocoBrown hover:text-um-chocoBrown"
+          >
+            <span>
+              {recipeInfo.title} {recipeInfo.source}
+            </span>
+            <ArrowUpRight className="size-3.5 shrink-0 stroke-[2.5]" />
+          </Link>
+        </li>
+      ))}
+    </ul>
   );
 }
 

@@ -122,7 +122,7 @@ const IngredientRow = ({ ingredient, onAmountChange }: IngredientRowProps) => {
             {ingredient.name}
           </p>
           <p className="mt-1 text-xs font-semibold text-[#9c7b4e]">
-            레시피 기준 {formatAmountForDisplay(ingredient.baseAmount, unit)}
+            레시피 기준 {formatAmountForDisplay(ingredient.amount, unit)}
           </p>
         </div>
       </div>
@@ -222,7 +222,7 @@ const IngredientAmount = ({ amount, unit, className = "" }: IngredientAmountProp
     <p className="text-xl font-bold leading-none max-[484px]:text-lg md:text-2xl">
       {formatAmountForDisplay(amount, unit)}
     </p>
-    {shouldShowRawAmount(amount, unit) ? (
+    {shouldShowRawAmount(unit) ? (
       <p className="mt-1 text-[11px] font-semibold leading-none text-[#9c7b4e]">
         ({formatRawAmount(amount, unit)})
       </p>
@@ -242,8 +242,7 @@ const formatAmountForDisplay = (amount: number, unit: string) => {
   return `${amount}${unit}`;
 };
 
-const shouldShowRawAmount = (amount: number, unit: string) =>
-  (unit === "g" || unit === "ml") && amount >= 1000;
+const shouldShowRawAmount = (unit: string) => unit === "g" || unit === "ml";
 
 const formatRawAmount = (amount: number, unit: string) => `${amount.toLocaleString()}${unit}`;
 

@@ -22,6 +22,7 @@ function normalizeMessage(
     sessionId: isValidChatSessionId(message.sessionId) ? message.sessionId : fallbackSessionId,
     relatedRecipeIds: message.relatedRecipeIds ?? [],
     recipeIds: message.recipeIds ?? [],
+    recipeInfos: message.recipeInfos ?? [],
   };
 }
 
