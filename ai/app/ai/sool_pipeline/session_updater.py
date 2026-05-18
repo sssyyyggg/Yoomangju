@@ -138,18 +138,31 @@ def followup_reason(context: ContextResolution, session: SoolChatSession) -> str
     return "NONE"
 
 
-def reference_recipe_ids(context: ContextResolution, docs: list) -> list[str]:
+def reference_recipe_ids(context: ContextResolution, docs: list, answer: str = None) -> list[str]:
     """응답에 사용된 레시피 ID 목록 반환함."""
     recipe_ids: list[str] = []
 
-    def add_recipe_id(value):
+    def add_recipe_id(value, title=None):
         if value is None:
             return
         recipe_id = str(value)
+        
+        # 만약 답변 텍스트가 제공되면, 답변 내에 타이틀이 명시되어 있는 경우에만 ID를 포함시킵니다.
+        if answer and title:
+            import re
+            clean_title = re.sub(r"\(.*?\)", "", str(title)).strip()
+            if clean_title not in answer:
+                return
+                
         if recipe_id and recipe_id not in recipe_ids:
             recipe_ids.append(recipe_id)
 
-    add_recipe_id(context.target_recipe_id)
+    if context.target_recipe_id:
+        # target_title이 없으면 임시로 None 전달하여 검증 우회
+        add_recipe_id(context.target_recipe_id, getattr(context, "target_title", None))
+        
     for doc in docs or []:
-        add_recipe_id(getattr(doc, "metadata", {}).get("recipe_id"))
+        metadata = getattr(doc, "metadata", {})
+        add_recipe_id(metadata.get("recipe_id"), metadata.get("title"))
+        
     return recipe_ids

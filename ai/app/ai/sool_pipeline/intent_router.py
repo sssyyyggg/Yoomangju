@@ -76,7 +76,7 @@ class SoolRouter:
         if any(k in q_no_space for k in ["안녕", "하이", "반가워", "누구", "이름", "뭐하는"]):
             return RouteResult(intent=SoolIntent.GREETING, confidence=0.99)
             
-        if any(k in q_no_space for k in ["도움", "도와줘", "기능", "질문", "어떻게", "뭐물어", "사용법", "방법"]):
+        if any(k in q_no_space for k in ["도움", "도와줘", "기능", "뭐물어", "사용법"]):
             return RouteResult(intent=SoolIntent.HELP, confidence=0.99)
 
         if self.is_out_of_domain(q_no_space, found_titles):
@@ -127,6 +127,26 @@ class SoolRouter:
         # 단일 레시피 감지 시의 예외 휴리스틱 로직 처리
         if len(unique_bases) == 1:
             base_title = unique_bases[0]
+            
+            # 이 술 이름(base_title)을 가진 레시피가 여러 출처(문헌)에 존재하는지 판별
+            matching_recipes = [t for t in self.recipe_titles if self._base_cache.get(t) == base_title]
+            
+            # 현재 활성화된 세션의 레시피 맥락이 이 술(base_title)과 일치하는지 판별
+            is_same_context = False
+            if session and getattr(session, "current_title", None) == base_title and getattr(session, "current_recipe_id", None):
+                is_same_context = True
+                
+            # 여러 출처에 존재하면서 명시적인 출처(문헌)가 언급되지 않았고, 이전 활성 맥락과 다른 새 질문인 경우:
+            # 우선적으로 SIMPLE_LOOKUP을 유도하여 출처 선택 메뉴가 제공되도록 우회 조치함
+            if len(matching_recipes) >= 2 and len(found_sources) == 0 and not is_same_context and not is_followup:
+                return RouteResult(
+                    intent=SoolIntent.SIMPLE_LOOKUP,
+                    confidence=0.99,
+                    target_title=base_title,
+                    found_titles=found_titles,
+                    found_sources=found_sources,
+                    router_type="RULE"
+                )
             
             # 1. 질문에서 술 이름을 제외한 나머지 텍스트에서 재료 검색 마커를 감지함
             clean_query = query.replace(base_title, "")

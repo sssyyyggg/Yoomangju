@@ -501,17 +501,19 @@ class ContextResolver:
             context_score += 15
 
         # 일반 지시어 마커 판별 (+3점)
-        ref_markers = r"(해당|문헌|레시피)"
+        ref_markers = r"(해당|문헌|레시피|책|출처)"
         if re.search(ref_markers, q):
             context_score += 3
 
         # 속성 마커 판별 (+2점)
         attr_markers = r"(맛|향|도수|재료|성분|과정|방법|출처|안주|특징|비율|기간|발효|숙성|들어가|넣어|포함|쓰이|사용|걸리|걸려|시간|일|날|빚|만들|구멍떡|누룩|찹쌀|멥쌀|쌀|효모|물|온도|독|항아리|담그|종이|거품|끓이|식히|얼마나|언제)"
-        if re.search(attr_markers, q):
+        has_attr = bool(re.search(attr_markers, q))
+        if has_attr:
             context_score += 2
 
         # 독립 검색 유도 단어 감지 시 강력 감점 (-3점) (단, 기존 술에 대한 지시대명사가 있는 경우는 제외)
-        if (self._has_explicit_search_intent(q) or self._looks_like_new_search_question(q)) and not self._has_current_recipe_reference(q, session):
+        # 단, 질문에 속성 마커(비율, 도수 등)가 포함된 경우는 독립 검색이 아니므로 감점하지 않음
+        if (self._has_explicit_search_intent(q) or self._looks_like_new_search_question(q)) and not self._has_current_recipe_reference(q, session) and not has_attr:
             context_score -= 3
 
         # 도메인 세부 조정
@@ -529,6 +531,9 @@ class ContextResolver:
             return False
             
         q = question.strip()
+        # 현재 활성화된 술이 있고, 다른 책/문헌/출처/레시피 등을 요구할 시 리스트 스코프 오인 차단
+        if session.current_title and "다른" in q and any(k in q for k in ["책", "문헌", "출처", "레시피"]):
+            return False
         # 전통주/현대주 자체를 언급하며 새로 추천/검색하는 질문은 목록 재검색이 아님
         if any(k in q for k in ["전통주", "현대주"]) and any(m in q for m in ["추천", "알려", "찾아", "검색", "종류"]):
             return False

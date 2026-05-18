@@ -16,7 +16,7 @@ class TemplateAnswerService:
 
         subject = "현대주 후보" if domain == SoolDomain.MODERN else "전통주 후보"
         lines = [f"조건에 맞는 {subject}는 아래와 같습니다."]
-        lines.extend(self._doc_lines(docs[:4], preview_len=170))
+        lines.extend(self._doc_lines(docs[:4]))
         evidence = self.formatter.evidence(docs)
         return AnswerResult(
             answer="\n".join(lines),
@@ -38,7 +38,7 @@ class TemplateAnswerService:
         if intent in [SoolIntent.RECOMMEND, SoolIntent.INGREDIENT_SEARCH]:
             subject = "현대주 후보" if domain == SoolDomain.MODERN else "전통주 후보"
             lines = [f"조건에 맞는 {subject}는 아래와 같습니다."]
-            lines.extend(self._doc_lines(docs[:4], preview_len=160))
+            lines.extend(self._doc_lines(docs[:4]))
         else:
             lines = ["관련성이 높은 현대주 정보를 찾았습니다." if domain == SoolDomain.MODERN else "관련성이 높은 정보를 찾았습니다."]
             for i, doc in enumerate(docs[:3], 1):
@@ -89,7 +89,7 @@ class TemplateAnswerService:
         ]
         return any(marker in q for marker in list_markers)
 
-    def _doc_lines(self, docs: list, preview_len: int):
+    def _doc_lines(self, docs: list, preview_len: int = None):
         lines = []
         for i, doc in enumerate(docs, 1):
             metadata = getattr(doc, "metadata", {})
@@ -97,8 +97,7 @@ class TemplateAnswerService:
             source = metadata.get("source", "출처 미상")
             dropped = metadata.get("dropped_duplicates", 0)
             
-            preview = getattr(doc, "page_content", "").replace("\n", " ").strip()
-            preview = preview[:preview_len] + "..." if len(preview) > preview_len else preview
+            preview = getattr(doc, "page_content", "").strip()
             
             suffix = f" 외 {dropped}건 문헌 존재" if dropped > 0 else ""
             lines.append(f"\n{i}. **{title} ({source}{suffix})**\n   - {preview}")

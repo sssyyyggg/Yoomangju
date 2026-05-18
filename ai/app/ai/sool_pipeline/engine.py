@@ -625,7 +625,7 @@ class SoolMasterEngine:
             "followup_reason": followup_reason(context, session),
             "route_question": routing_question,
             "search_question": search_question,
-            "reference_recipe_ids": reference_recipe_ids(context, docs),
+            "reference_recipe_ids": reference_recipe_ids(context, docs, answer=final_answer),
             "target_recipe_id": context.target_recipe_id,
             "docs": rag_engine.docs_to_payload(docs),
         }
