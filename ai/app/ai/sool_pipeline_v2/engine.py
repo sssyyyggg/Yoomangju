@@ -436,6 +436,7 @@ class SoolMasterEngineV2:
             plan.target_recipe_ids,
         )
         refined_query, docs = retrieval_service.retrieve(analysis, plan)
+        retrieval_debug = dict(getattr(retrieval_service, "last_debug", {}) or {})
         if analysis.query_type == QueryType.COMPARE and plan.target_recipe_ids:
             docs = self._order_compare_docs(docs, plan.target_recipe_ids)
         docs = self._recover_docs_from_context(analysis, scope, retrieval_service, docs)
@@ -443,11 +444,12 @@ class SoolMasterEngineV2:
         timings["retrieve_ms"] = self._elapsed_ms(t0)
         top_titles = [getattr(doc, "metadata", {}).get("title") for doc in docs[:3]]
         log.info(
-            "[service] retrieval_done session_id=%s docs=%s top_titles=%s retrieve_ms=%s",
+            "[service] retrieval_done session_id=%s docs=%s top_titles=%s retrieve_ms=%s retrieval_debug=%s",
             session.session_id,
             len(docs),
             top_titles,
             timings.get("retrieve_ms"),
+            retrieval_debug,
         )
 
         answer_recipe = self._resolve_answer_recipe(scope, docs, analysis.domain)
@@ -528,6 +530,7 @@ class SoolMasterEngineV2:
                 "selected_index": settings.modern_faiss_index_name if analysis.domain == SoolDomain.MODERN else "index",
                 "context_type": scope.scope_type,
                 "followup_reason": self._followup_reason(scope),
+                "scope_reason": self._followup_reason(scope),
                 "route_question": scope.route_question or question,
                 "search_question": analysis.search_query or question,
                 "reference_recipe_ids": self._reference_recipe_ids(scope, docs),
@@ -537,6 +540,7 @@ class SoolMasterEngineV2:
                 "verifier_called": verifier_called,
                 "verified_query_type": verified_query_type,
                 "modern_query_plan": modern_query_plan,
+                "retrieval_debug": retrieval_debug,
             }
 
         timings["total_ms"] = self._elapsed_ms(total_start)

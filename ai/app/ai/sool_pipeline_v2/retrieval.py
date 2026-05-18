@@ -16,6 +16,7 @@ from __future__ import annotations
 import json
 import pickle
 import re
+import time
 from pathlib import Path
 from typing import Any
 
@@ -187,11 +188,23 @@ class QueryAnalyzer:
 class ModernQueryPlanner:
     """Rewrite modern product requests into retrieval terms without choosing products."""
 
+    CACHE_TTL_SECONDS = 600
+    CACHE_MAX_SIZE = 512
+
     def __init__(self, mapping_data: dict[str, Any] | None = None):
         self.mapping_data = mapping_data or {}
         self.optimized_mappings = self._optimize_mappings()
+        self.mapping_signature = self._mapping_signature(self.mapping_data)
+        self._plan_cache: dict[str, tuple[float, dict[str, Any]]] = {}
 
     def plan(self, question: str) -> dict[str, Any]:
+        cache_key = self._cache_key(question)
+        cached = self._get_cached_plan(cache_key)
+        if cached is not None:
+            cached_plan = dict(cached)
+            cached_plan["cache_hit"] = True
+            return cached_plan
+
         fallback = self._fallback_plan(question)
         prompt = f"""
 Return JSON only. Rewrite this Korean modern-liquor recommendation request for DB retrieval.
@@ -224,9 +237,14 @@ Question: {question}
             )
             payload = json.loads(response.choices[0].message.content or "{}")
         except (OpenAIError, json.JSONDecodeError, TypeError, ValueError):
+            fallback["cache_hit"] = False
+            self._set_cached_plan(cache_key, fallback)
             return fallback
 
-        return self._merge_plan(fallback, payload, question)
+        result = self._merge_plan(fallback, payload, question)
+        result["cache_hit"] = False
+        self._set_cached_plan(cache_key, result)
+        return result
 
     def _fallback_plan(self, question: str) -> dict[str, Any]:
         terms: list[str] = self._mapping_terms(question)
@@ -279,6 +297,36 @@ Question: {question}
             if any(synonym and synonym in question for synonym in item["synonyms"]):
                 terms.extend(item["synonyms"])
         return self._unique_terms(terms)
+
+    def _cache_key(self, question: str) -> str:
+        normalized = " ".join(str(question or "").split())
+        return f"{settings.OPENAI_CHAT_MODEL}:{self.mapping_signature}:{normalized}"
+
+    def _get_cached_plan(self, key: str) -> dict[str, Any] | None:
+        item = self._plan_cache.get(key)
+        if not item:
+            return None
+        expires_at, plan = item
+        if expires_at < time.time():
+            self._plan_cache.pop(key, None)
+            return None
+        return dict(plan)
+
+    def _set_cached_plan(self, key: str, plan: dict[str, Any]) -> None:
+        if len(self._plan_cache) >= self.CACHE_MAX_SIZE:
+            oldest_key = next(iter(self._plan_cache))
+            self._plan_cache.pop(oldest_key, None)
+        cached_plan = dict(plan)
+        cached_plan.pop("cache_hit", None)
+        self._plan_cache[key] = (time.time() + self.CACHE_TTL_SECONDS, cached_plan)
+
+    @staticmethod
+    def _mapping_signature(mapping_data: dict[str, Any]) -> str:
+        try:
+            payload = json.dumps(mapping_data, ensure_ascii=False, sort_keys=True)
+        except TypeError:
+            payload = str(mapping_data)
+        return str(abs(hash(payload)))
 
     def _all_positive_terms(self, plan: dict[str, Any]) -> list[str]:
         terms: list[str] = []
@@ -439,6 +487,7 @@ class RetrievalService:
         self.all_ingredients = sorted(ingredient_set, key=len, reverse=True)
         self.query_analyzer = QueryAnalyzer(self.all_ingredients, mapping_data=mapping_data)
         self.modern_query_planner = ModernQueryPlanner(mapping_data=mapping_data)
+        self.last_debug: dict[str, Any] = {}
         self.ingredient_category_map = ingredient_category_map or {}
         self._ingredients_by_recipe_id = {
             recipe_id: item.get("search_meta", {}).get("ingredients_flat", [])
@@ -458,6 +507,19 @@ class RetrievalService:
             pass
 
     def retrieve(self, analysis: QuestionAnalysis, plan: RetrievalPlan) -> tuple[str, list]:
+        debug: dict[str, Any] = {
+            "candidate_strategy": plan.candidate_strategy,
+            "rerank_strategy": plan.rerank_strategy,
+            "rewrite_query_count": 1,
+            "initial_count": 0,
+            "after_filter_count": 0,
+            "rerank_candidate_count": 0,
+            "ranked_count": 0,
+            "final_count": 0,
+            "match_level_counts": {},
+            "modern_query_cache_hit": None,
+        }
+        self.last_debug = debug
         analyzed = self.query_analyzer.analyze(plan.search_query, plan.query_type)
         search_query = self._build_search_query(plan.search_query, analyzed)
         forbidden_ids = self._build_forbidden_recipe_ids(plan.exclude_ingredients or analyzed["negative"])
@@ -469,32 +531,41 @@ class RetrievalService:
 
         if plan.candidate_strategy in ["scoped_results_recommend", "scoped_results_constrained", "scoped_results_compare", "scoped_results_detail", "scoped_compare_context", "scoped_detail"]:
             initial_docs = self._scoped_result_candidates(plan.target_recipe_ids)
+            debug["initial_count"] = len(initial_docs)
             initial_docs = self._apply_negative_filter(initial_docs, forbidden_ids)
             if plan.candidate_strategy == "scoped_results_constrained":
                 initial_docs = self._apply_positive_filter(initial_docs, keyword_boosts, category_filters, strict=True)
             initial_docs = self._unique_by_content(initial_docs)
+            debug["after_filter_count"] = len(initial_docs)
             if not initial_docs:
                 return search_query, []
 
             candidate_count = self._rerank_candidate_k(plan, bool(forbidden_ids))
             candidates = initial_docs[:candidate_count]
+            debug["rerank_candidate_count"] = len(candidates)
             ranked = self._rerank_candidates(search_query, candidates, keyword_boosts, bool(forbidden_ids))
             if modern_plan is not None and not ranked:
                 ranked = candidates
             if not ranked and plan.query_type == QueryType.RECOMMEND:
                 ranked = self._dedupe_docs(candidates, plan.query_type)
             ranked = self._dedupe_docs(ranked, plan.query_type)
-            return search_query, ranked[:self._final_k(plan.query_type)]
+            final_docs = ranked[:self._final_k(plan.query_type)]
+            debug["ranked_count"] = len(ranked)
+            debug["final_count"] = len(final_docs)
+            return search_query, final_docs
 
         if self._should_use_modern_planner(plan):
             modern_plan = self.modern_query_planner.plan(plan.search_query)
             search_queries = modern_plan.get("rewrite_queries") or [search_query]
+            debug["rewrite_query_count"] = len(search_queries[:4])
+            debug["modern_query_cache_hit"] = bool(modern_plan.get("cache_hit"))
             search_query = " | ".join(search_queries[:4])
             initial_docs = self._retrieve_multi_query(plan, search_queries, bool(forbidden_ids))
         else:
             retriever = self._get_dynamic_retriever(plan)
             self._set_retriever_k(retriever, self._search_k(plan, bool(forbidden_ids)))
             initial_docs = retriever.invoke(search_query) or []
+        debug["initial_count"] = len(initial_docs)
 
         if plan.target_recipe_ids:
             initial_docs = self._inject_exact_matches(initial_docs, plan.target_recipe_ids)
@@ -513,10 +584,13 @@ class RetrievalService:
             initial_docs = ingredient_seed_docs + initial_docs
 
         initial_docs = self._unique_by_content(initial_docs)
+        debug["after_filter_count"] = len(initial_docs)
         if modern_plan is not None:
             initial_docs = self._score_modern_candidates(initial_docs, modern_plan)
+            debug["match_level_counts"] = self._match_level_counts(initial_docs)
         if plan.query_type == QueryType.INGREDIENT_SEARCH and modern_plan is None:
             initial_docs = self._apply_positive_filter(initial_docs, keyword_boosts, category_filters, strict=True)
+            debug["after_filter_count"] = len(initial_docs)
         if not initial_docs:
             return search_query, []
 
@@ -525,6 +599,7 @@ class RetrievalService:
         else:
             candidate_count = self._rerank_candidate_k(plan, bool(forbidden_ids))
             candidates = initial_docs[:candidate_count]
+            debug["rerank_candidate_count"] = len(candidates)
             ranked = self._rerank_candidates(search_query, candidates, keyword_boosts, bool(forbidden_ids))
             if not ranked and plan.query_type == QueryType.RECOMMEND:
                 ranked = self._dedupe_docs(candidates, plan.query_type)
@@ -532,7 +607,12 @@ class RetrievalService:
         ranked = self._dedupe_docs(ranked, plan.query_type)
         if modern_plan is not None:
             ranked = self._rank_modern_candidates(ranked)
-        return search_query, ranked[:self._final_k(plan.query_type)]
+            ranked = self._apply_modern_precision_guard(ranked)
+            debug["match_level_counts"] = self._match_level_counts(ranked)
+        final_docs = ranked[:self._final_k(plan.query_type)]
+        debug["ranked_count"] = len(ranked)
+        debug["final_count"] = len(final_docs)
+        return search_query, final_docs
 
     def _should_use_modern_planner(self, plan: RetrievalPlan) -> bool:
         if self.domain != SoolDomain.MODERN:
@@ -606,6 +686,23 @@ class RetrievalService:
             ),
             reverse=True,
         )
+
+    @staticmethod
+    def _apply_modern_precision_guard(docs: list) -> list:
+        if not docs:
+            return docs
+        levels = [doc.metadata.get("match_level") for doc in docs if doc.metadata.get("match_level")]
+        if levels and all(level == "weak" for level in levels):
+            return docs[:3]
+        return docs
+
+    @staticmethod
+    def _match_level_counts(docs: list) -> dict[str, int]:
+        counts: dict[str, int] = {}
+        for doc in docs:
+            level = (getattr(doc, "metadata", {}) or {}).get("match_level") or "none"
+            counts[level] = counts.get(level, 0) + 1
+        return counts
 
     @staticmethod
     def _modern_terms(values: list[Any]) -> list[str]:

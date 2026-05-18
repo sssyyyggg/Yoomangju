@@ -475,20 +475,10 @@ class TemplateAnswerServiceV2:
 
     def _modern_ingredient_answer(self, docs: list) -> AnswerResult:
         lines = ["조건에 맞는 현대주 후보를 정리했습니다."]
-        for doc in docs[:4]:
-            profile = self._modern_profile(doc)
-            match_level = (getattr(doc, "metadata", {}) or {}).get("match_level")
-            match_reason = (getattr(doc, "metadata", {}) or {}).get("match_reason")
-            lines.append("")
-            lines.append(f"- **{profile['title']}**")
-            lines.append(f"- 출처: {profile['source']}")
-            lines.append(f"- 성분: {profile['ingredients_text']}")
-            if match_level in ["similar", "weak"]:
-                lines.append("- 질문 조건과 일치하는 근거가 약해 유사 후보로만 추천드리니 참고 부탁드립니다.")
-            if match_reason:
-                lines.append(f"- 매칭 근거: {match_reason}")
-            if profile["description"]:
-                lines.append(f"- 제품 정보: {profile['description']}")
+        shown_docs = self._modern_visible_docs(docs[:4])
+        lines.extend(self._modern_precision_notice(shown_docs))
+        for doc in shown_docs:
+            lines.extend(self._modern_card_lines(doc))
         return AnswerResult(
             answer="\n".join(lines),
             answer_type="modern_ingredient_template",
@@ -500,21 +490,8 @@ class TemplateAnswerServiceV2:
     def _modern_detail_answer(self, docs: list) -> AnswerResult:
         profile = self._modern_profile(docs[0])
         direct = self._modern_detail_direct_answer(profile)
-        lines = [direct, "", "### 제품 정보"]
-        lines.append(f"- 제품명: {profile['title']}")
-        lines.append(f"- 양조장: {profile['source']}")
-        if profile["description"]:
-            lines.append(f"- 설명: {profile['description']}")
-        lines.append("")
-        lines.append("### 확인된 정보")
-        lines.append(f"- 도수: {profile['abv_text']}")
-        lines.append(f"- 성분: {profile['ingredients_text']}")
-        if profile["style"]:
-            lines.append(f"- 스타일: {profile['style']}")
-        if profile["pairing"]:
-            lines.append(f"- 페어링: {profile['pairing']}")
-        if profile["special_note"]:
-            lines.append(f"- 특징: {profile['special_note']}")
+        lines = [direct]
+        lines.extend(self._modern_card_lines(docs[0], include_match=False))
         return AnswerResult(
             answer="\n".join(lines),
             answer_type="modern_detail_template",
@@ -525,19 +502,10 @@ class TemplateAnswerServiceV2:
 
     def _modern_recommend_answer(self, docs: list) -> AnswerResult:
         lines = ["조건에 맞는 현대주 후보를 출처 기준으로 정리했습니다."]
-        for doc in docs[:4]:
-            profile = self._modern_profile(doc)
-            match_level = (getattr(doc, "metadata", {}) or {}).get("match_level")
-            match_reason = (getattr(doc, "metadata", {}) or {}).get("match_reason")
-            lines.append("")
-            lines.append(f"- **{profile['title']}**")
-            lines.append(f"- 출처: {profile['source']}")
-            lines.append(f"- 성분: {profile['ingredients_text']}")
-            if match_level in ["similar", "weak"]:
-                lines.append("- 질문 조건과 일치하는 근거가 약해 유사 후보로만 추천드리니 참고 부탁드립니다.")
-            if match_reason:
-                lines.append(f"- 매칭 근거: {match_reason}")
-            lines.append(f"- 제품 정보: {profile['description']}")
+        shown_docs = self._modern_visible_docs(docs[:4])
+        lines.extend(self._modern_precision_notice(shown_docs))
+        for doc in shown_docs:
+            lines.extend(self._modern_card_lines(doc))
         return AnswerResult(
             answer="\n".join(lines),
             answer_type="modern_recommend_template",
@@ -578,11 +546,8 @@ class TemplateAnswerServiceV2:
 
     def _modern_abv_detail_answer(self, docs: list) -> AnswerResult:
         profile = self._modern_profile(docs[0])
-        lines = [f"{profile['title']} ({profile['source']})의 도수는 {profile['abv_text']}입니다.", "", "### 제품 정보"]
-        lines.append(f"- 설명: {profile['description']}")
-        lines.append(f"- 성분: {profile['ingredients_text']}")
-        if profile["special_note"]:
-            lines.append(f"- 특징: {profile['special_note']}")
+        lines = [f"{profile['title']} ({profile['source']})의 도수는 {profile['abv_text']}입니다."]
+        lines.extend(self._modern_card_lines(docs[0], include_match=False))
         return AnswerResult(
             answer="\n".join(lines),
             answer_type="modern_abv_detail_template",
@@ -603,12 +568,7 @@ class TemplateAnswerServiceV2:
             )
         lines = ["도수 기준으로 볼 수 있는 현대주 후보를 정리했습니다."]
         for doc in ranked:
-            profile = self._modern_profile(doc)
-            lines.append("")
-            lines.append(f"- **{profile['title']} ({profile['source']})**")
-            lines.append(f"- 도수: {profile['abv_text']}")
-            lines.append(f"- 제품 정보: {profile['description']}")
-            lines.append(f"- 성분/특징: {self._modern_signature(profile)}")
+            lines.extend(self._modern_card_lines(doc, include_match=False))
         return AnswerResult(
             answer="\n".join(lines),
             answer_type="modern_abv_template",
@@ -647,6 +607,42 @@ class TemplateAnswerServiceV2:
             evidence=self.formatter.evidence(ranked[:2]),
             timings={},
         )
+
+    def _modern_card_lines(self, doc, include_match: bool = True) -> list[str]:
+        profile = self._modern_profile(doc)
+        metadata = getattr(doc, "metadata", {}) or {}
+        match_level = metadata.get("match_level")
+        match_reason = metadata.get("match_reason")
+        lines = [
+            "",
+            f"- **{profile['title']}**",
+            f"- 출처: {profile['source']}",
+            f"- 성분: {profile['ingredients_text']}",
+            f"- 도수: {profile['abv_text']}",
+        ]
+        if include_match and match_reason and match_level != "weak":
+            lines.append(f"- 매칭 근거: {match_reason}")
+        if profile["description"]:
+            lines.append(f"- 제품 정보: {profile['description']}")
+        if profile["special_note"]:
+            lines.append(f"- 참고: {profile['special_note']}")
+        return lines
+
+    @staticmethod
+    def _modern_visible_docs(docs: list) -> list:
+        levels = [(getattr(doc, "metadata", {}) or {}).get("match_level") for doc in docs]
+        levels = [level for level in levels if level]
+        if levels and all(level == "weak" for level in levels):
+            return docs[:3]
+        return docs
+
+    @staticmethod
+    def _modern_precision_notice(docs: list) -> list[str]:
+        levels = [(getattr(doc, "metadata", {}) or {}).get("match_level") for doc in docs]
+        levels = [level for level in levels if level]
+        if levels and all(level == "weak" for level in levels):
+            return ["", "질문 조건과 직접 일치하는 근거가 약해 유사 후보로만 안내드립니다."]
+        return []
 
     def _modern_profile(self, doc) -> dict[str, str]:
         metadata = getattr(doc, "metadata", {}) or {}
