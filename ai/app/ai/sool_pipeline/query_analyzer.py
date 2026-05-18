@@ -41,6 +41,7 @@ class QueryAnalyzer:
                         unique_syns = list(set(all_syns))
                         sorted_syns = sorted(unique_syns, key=len, reverse=True)
                         self.optimized_mappings.append({
+                            "category": category,
                             "canonical_key": canonical_key,
                             "sorted_syns": sorted_syns,
                             "all_syns": unique_syns
@@ -74,8 +75,33 @@ class QueryAnalyzer:
             # 미리 정렬된 동의어들로 매칭 체크 
             if any(kw in query for kw in item["sorted_syns"]):
                 found_keys.add(item["canonical_key"])
-                # 해당 카테고리의 모든 동의어를 확장 키워드로 추가
-                expansion_terms.update(item["all_syns"])
+                
+                # 'ingredient_feature' 카테고리는 단순 동의어가 아니라 해당 카테고리의 구성 재료들이므로
+                # 대표 분류명(예: '곡물', '과일', '꽃')을 직접 질문한 경우가 아니라면, 다른 구성 재료들로 확장하지 않음.
+                if item.get("category") == "ingredient_feature":
+                    if item["canonical_key"] in query:
+                        expansion_terms.update(item["all_syns"])
+                    else:
+                        # 질문에 포함된 구체적인 키워드만 확장어에 유지
+                        matched_syns = []
+                        for kw in item["sorted_syns"]:
+                            if kw in query:
+                                if len(kw) == 1:
+                                    if re.search(rf"{re.escape(kw)}(?:[은는이가을를도만로와과랑들넣첨섞만빚띄술]|$|\s)", query):
+                                        matched_syns.append(kw)
+                                else:
+                                    matched_syns.append(kw)
+                        
+                        # 중복 포함 관계 제거 (예: '찹쌀'이 매칭되었으면 '쌀'은 제외)
+                        filtered_syns = []
+                        for s in matched_syns:
+                            if not any(s != other and s in other for other in matched_syns):
+                                filtered_syns.append(s)
+                                
+                        expansion_terms.update(filtered_syns)
+                else:
+                    # 일반 동의어 관계는 모두 확장어에 포함
+                    expansion_terms.update(item["all_syns"])
         
         return {
             "keys": list(found_keys),

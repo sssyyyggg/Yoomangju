@@ -142,9 +142,15 @@ class RAGEngine:
         
         # 2. 부정 조건이 있다면 제외할 레시피 ID 세트 생성 
         forbidden_ids = set()
-        # 확장 모드(다른 거 알려줘 등)일 경우 기존 타겟 ID들을 제외 목록에 추가하여 중복 방지
-        if is_expansion and target_recipe_ids:
-            forbidden_ids.update(target_recipe_ids)
+        # 확장 모드(다른 거 알려줘 등)일 경우 기존 타겟 ID들 혹은 쿼리 내 명시된 타이틀의 ID들을 제외 목록에 추가하여 중복 방지
+        if is_expansion:
+            if target_recipe_ids:
+                forbidden_ids.update(target_recipe_ids)
+            if context and context.explicit_titles:
+                for doc_id, recipe in self.recipe_map.items():
+                    clean_t = re.sub(r"\(.*?\)", "", recipe.get("title", "")).strip()
+                    if clean_t in context.explicit_titles:
+                        forbidden_ids.add(doc_id)
         if is_negative_query:
             forbidden_ids = {
                 r_id for r_id, ingredients in self._ingredients_by_recipe_id.items()

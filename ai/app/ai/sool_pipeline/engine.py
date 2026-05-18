@@ -331,7 +331,7 @@ class SoolMasterEngine:
         # 확장 검색 모드(예: ~처럼, ~말고) 상태인지 판별
         is_expansion_mode = context and context.is_expansion
 
-        if found_titles and not is_expansion_mode:
+        if found_titles and not is_expansion_mode and intent != SoolIntent.INGREDIENT_SEARCH:
             for t in found_titles:
                 if context and context.target_recipe_id and t == context.target_title:
                     if not source_ids:
@@ -419,7 +419,14 @@ class SoolMasterEngine:
 
         rag_engine = self._get_rag_engine(domain)
         resources = self._get_resources(domain)
-        context = rag_engine.build_context(docs, intent=route.intent)
+        
+        llm_docs = docs
+        if route.target_title:
+            all_ids = resources.ids_by_title.get(route.target_title, set())
+            if len(all_ids) > 1 and route.intent in [SoolIntent.RECIPE_DETAIL, SoolIntent.SIMPLE_LOOKUP]:
+                llm_docs = docs[:1]
+
+        context = rag_engine.build_context(llm_docs, intent=route.intent)
         llm_result = generate_answer(refined_query, context, intent=route.intent, domain=domain)
         
         answer = llm_result.answer

@@ -82,7 +82,13 @@ class SoolRouter:
         # 1. 재료 검색 (INGREDIENT_SEARCH)
         ing_markers = [
             r"안\s*들어", r"제외", r"빼고", r"말고", r"없는", r"않은", r"넣지", r"못\s*먹", r"빼줘",
-            r"들어간", r"들어가는", r"넣은", r"포함된", r"함유"
+            r"들어간", r"들어가는", r"넣은", r"포함된", r"함유",
+            r"(?<!도수)(?<!도수가\s)(?<!알코올)(?<!알콜)(?<!알코올이\s)적은",
+            r"(?<!도수)(?<!도수가\s)(?<!알코올)(?<!알콜)(?<!알코올이\s)적게",
+            r"(?<!도수)(?<!도수가\s)(?<!알코올)(?<!알콜)(?<!알코올이\s)많은",
+            r"(?<!도수)(?<!도수가\s)(?<!알코올)(?<!알콜)(?<!알코올이\s)많게",
+            r"(?<!도수)(?<!도수의\s)(?<!알코올)(?<!알콜)(?<!알코올의\s)함량",
+            r"(?<!도수)(?<!도수의\s)(?<!알코올)(?<!알콜)(?<!알코올의\s)함유량"
         ]
         for marker in ing_markers:
             if re.search(marker, clean_query):
@@ -164,6 +170,8 @@ class SoolRouter:
             return RouteResult(
                 intent=best_intent,
                 confidence=0.90,
+                target_title=unique_bases[0] if len(unique_bases) == 1 else None,
+                target_source=found_sources[0] if found_sources else None,
                 found_titles=found_titles,
                 found_sources=found_sources,
                 router_type="RULE"
@@ -175,6 +183,8 @@ class SoolRouter:
             if semantic_res.intent != SoolIntent.UNKNOWN:
                 semantic_res.found_titles = found_titles
                 semantic_res.found_sources = found_sources
+                semantic_res.target_title = unique_bases[0] if len(unique_bases) == 1 else None
+                semantic_res.target_source = found_sources[0] if found_sources else None
                 return semantic_res
 
         # 3. [1단계 방어선] 시멘틱도 실패했으나, 연계 질문(is_followup)인 경우 구제 금융
@@ -184,6 +194,8 @@ class SoolRouter:
                 return RouteResult(
                     intent=SoolIntent.RECOMMEND, 
                     confidence=0.75, 
+                    target_title=unique_bases[0] if len(unique_bases) == 1 else None,
+                    target_source=found_sources[0] if found_sources else None,
                     found_titles=found_titles, 
                     found_sources=found_sources, 
                     router_type="RULE"
@@ -192,6 +204,8 @@ class SoolRouter:
                 return RouteResult(
                     intent=SoolIntent.COMPARE, 
                     confidence=0.75, 
+                    target_title=unique_bases[0] if len(unique_bases) == 1 else None,
+                    target_source=found_sources[0] if found_sources else None,
                     found_titles=found_titles, 
                     found_sources=found_sources, 
                     router_type="RULE"
@@ -199,6 +213,8 @@ class SoolRouter:
             return RouteResult(
                 intent=SoolIntent.RECIPE_DETAIL, 
                 confidence=0.75, 
+                target_title=unique_bases[0] if len(unique_bases) == 1 else None,
+                target_source=found_sources[0] if found_sources else None,
                 found_titles=found_titles, 
                 found_sources=found_sources, 
                 router_type="RULE"
@@ -209,6 +225,8 @@ class SoolRouter:
             return RouteResult(
                 intent=best_intent,
                 confidence=0.6,
+                target_title=unique_bases[0] if len(unique_bases) == 1 else None,
+                target_source=found_sources[0] if found_sources else None,
                 found_titles=found_titles,
                 found_sources=found_sources,
                 router_type="RULE"
@@ -218,6 +236,8 @@ class SoolRouter:
         return RouteResult(
             SoolIntent.UNKNOWN,
             0.1,
+            target_title=unique_bases[0] if len(unique_bases) == 1 else None,
+            target_source=found_sources[0] if found_sources else None,
             found_titles=found_titles,
             found_sources=found_sources,
             router_type="RULE"

@@ -165,7 +165,13 @@ class ContextResolver:
             )
 
         # 아무런 연계 규칙에도 매칭되지 않으면 클린 독립 검색 처리
-        return ContextResolution(route_question=q, search_question=q)
+        return ContextResolution(
+            route_question=q, 
+            search_question=q,
+            explicit_titles=explicit_titles,
+            explicit_sources=explicit_sources,
+            is_expansion=is_expansion,
+        )
 
     def adjust_context_route(self, question: str, route: RouteResult, context: ContextResolution) -> RouteResult:
         if route.intent == "FOLLOWUP":
@@ -342,6 +348,9 @@ class ContextResolver:
             return False
             
         q = question.strip()
+        # 전통주/현대주 자체를 언급하며 새로 추천/검색하는 질문은 이전 레시피 연계가 아님
+        if any(k in q for k in ["전통주", "현대주"]) and any(m in q for m in ["추천", "알려", "찾아", "검색", "종류"]):
+            return False
         q_no_space = re.sub(r"\s+", "", q)
         
         # 방어선 1: 완전히 새로운 술 이름(엔티티)이 감지되었을 때 맥락 강제 초기화
@@ -371,7 +380,7 @@ class ContextResolver:
             context_score += 3
 
         # 속성 마커 판별 (+2점)
-        attr_markers = r"(맛|향|도수|재료|성분|과정|방법|출처|안주|특징|비율|기간|발효|숙성)"
+        attr_markers = r"(맛|향|도수|재료|성분|과정|방법|출처|안주|특징|비율|기간|발효|숙성|들어가|넣어|포함|쓰이|사용)"
         if re.search(attr_markers, q):
             context_score += 2
 
@@ -404,6 +413,9 @@ class ContextResolver:
             return False
             
         q = question.strip()
+        # 전통주/현대주 자체를 언급하며 새로 추천/검색하는 질문은 목록 재검색이 아님
+        if any(k in q for k in ["전통주", "현대주"]) and any(m in q for m in ["추천", "알려", "찾아", "검색", "종류"]):
+            return False
         markers = [
             r"둘\s*중", r"이\s*중", r"그\s*중", "목록", "결과", "추천한", "위에", "앞에서", "방금", 
             r"그거\s*중에", "중에서", "다시", r"한\s*번\s*더", "다른","이거", "더", "좁혀", "필터", "골라"
@@ -438,7 +450,14 @@ class ContextResolver:
             return False
         q = question.strip()
         markers = [r"이\s*거", r"그\s*거", "얘", r"이\s*술", r"그\s*술", r"이\s*레시피", r"그\s*레시피", "해당", r"이\s*책", r"그\s*책", r"이\s*문헌", r"그\s*문헌"]
-        return any(re.search(marker, q) for marker in markers)
+        if any(re.search(marker, q) for marker in markers):
+            return True
+        # 종결어미가 yes/no 확인형(이야?, 인가요?, 임?, 인가?, 맞아?, 맞나요?, 나요?, 가요?, 하나요?, 합니까?)일 때도 대명사 생략형 맥락 유지로 간주
+        yes_no_markers = [
+            r"이야\??$", r"인가요\??$", r"임\??$", r"인가\??$", r"맞아\??$", r"맞나요\??$", 
+            r"술이야\??$", r"술인가요\??$", r"술임\??$", r"나요\??$", r"가요\??$", r"하나요\??$", r"합니까\??$"
+        ]
+        return any(re.search(ym, q) for ym in yes_no_markers)
 
     def _find_matches_fast(self, query: str, original_list: list[str], clean_map: dict[str, str]) -> list[str]:
         found = []
