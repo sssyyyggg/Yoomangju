@@ -446,6 +446,32 @@ class AnalysisService:
                 compare_recipes=compare_recipes,
             )
 
+        result_matches = self._find_matching_result_items(q, session)
+        if (
+            session.last_results
+            and (
+                result_matches
+                or any(marker in q for marker in self.RESULT_LIST_MARKERS)
+                or self._is_followup_refinement(q)
+                or self._looks_like_result_refinement(q)
+                or (self._has_abv_signal(q) and any(marker in q for marker in ("그중", "그 중", "그거 말고", "말고", "만", "이상", "이하", "전후")))
+            )
+            and not self._looks_like_fresh_lookup_request(q)
+        ):
+            primary = result_matches[0] if result_matches else session.last_results[0]
+            return ScopeResolution(
+                scope_type=ScopeType.LAST_RESULTS,
+                is_contextual=True,
+                route_question=q,
+                search_question=self._with_last_results_context(q, session),
+                target_recipe_id=primary.get("recipe_id"),
+                target_title=primary.get("title"),
+                target_source=primary.get("source"),
+                explicit_titles=explicit_titles,
+                explicit_sources=explicit_sources,
+                last_results=session.last_results,
+            )
+
         if self._should_prefer_current_recipe_scope(q, session, domain):
             return ScopeResolution(
                 scope_type=ScopeType.CURRENT_RECIPE,
@@ -476,7 +502,6 @@ class AnalysisService:
                 explicit_sources=explicit_sources,
             )
 
-        result_matches = self._find_matching_result_items(q, session)
         if result_matches and not self._looks_like_fresh_lookup_request(q):
             primary = result_matches[0]
             return ScopeResolution(
@@ -879,28 +904,40 @@ class AnalysisService:
             return QueryType.COMPARE
 
         if self._looks_like_modern_product_lookup(question, scope, entities, constraints):
-            if self._looks_like_entity_explanation_request(question) or self._has_attribute_marker(question):
-                return QueryType.ATTRIBUTE_DETAIL
-            return QueryType.SIMPLE_LOOKUP
-
-        if entities.titles or entities.sources:
-            if domain == SoolDomain.MODERN and self._looks_like_modern_product_phrase(question, constraints):
-                if self._looks_like_entity_explanation_request(question) or self._has_attribute_marker(question):
-                    return QueryType.ATTRIBUTE_DETAIL
-                if self._looks_like_lookup_request(question) or not self._has_ingredient_query_marker(question):
-                    return QueryType.SIMPLE_LOOKUP
-            if self._looks_like_lookup_request(question):
-                return QueryType.SIMPLE_LOOKUP
-            if self._looks_like_entity_explanation_request(question):
-                return QueryType.ATTRIBUTE_DETAIL
-            if self._has_ratio_intent(question):
-                return QueryType.RATIO_CALCULATION if self._has_amount_expression(question) else QueryType.PROCEDURE_DETAIL
             if self._is_compare_question(question, scope, entities):
                 return QueryType.COMPARE
             if self._is_ingredient_search(question, constraints):
                 return QueryType.INGREDIENT_SEARCH
             if self._is_recommend_question(question):
                 return QueryType.RECOMMEND
+            if self._looks_like_entity_explanation_request(question) or self._has_attribute_marker(question):
+                return QueryType.ATTRIBUTE_DETAIL
+            return QueryType.SIMPLE_LOOKUP
+
+        if entities.titles or entities.sources:
+            if domain == SoolDomain.MODERN and self._looks_like_modern_product_phrase(question, constraints):
+                if self._is_compare_question(question, scope, entities):
+                    return QueryType.COMPARE
+                if self._is_ingredient_search(question, constraints):
+                    return QueryType.INGREDIENT_SEARCH
+                if self._is_recommend_question(question):
+                    return QueryType.RECOMMEND
+                if self._looks_like_entity_explanation_request(question) or self._has_attribute_marker(question):
+                    return QueryType.ATTRIBUTE_DETAIL
+                if self._looks_like_lookup_request(question) or not self._has_ingredient_query_marker(question):
+                    return QueryType.SIMPLE_LOOKUP
+            if self._is_compare_question(question, scope, entities):
+                return QueryType.COMPARE
+            if self._is_ingredient_search(question, constraints):
+                return QueryType.INGREDIENT_SEARCH
+            if self._is_recommend_question(question):
+                return QueryType.RECOMMEND
+            if self._looks_like_lookup_request(question):
+                return QueryType.SIMPLE_LOOKUP
+            if self._looks_like_entity_explanation_request(question):
+                return QueryType.ATTRIBUTE_DETAIL
+            if self._has_ratio_intent(question):
+                return QueryType.RATIO_CALCULATION if self._has_amount_expression(question) else QueryType.PROCEDURE_DETAIL
             if self._has_attribute_marker(question):
                 return QueryType.ATTRIBUTE_DETAIL
             if self._has_procedure_marker(question):
@@ -1339,6 +1376,8 @@ class AnalysisService:
             return True
         if question.strip() == "아까 그거":
             return True
+        if question.strip() in ("그거 말고", "그거말고"):
+            return scope.scope_type == ScopeType.NONE
         if any(pattern in question for pattern in self.DANGLING_REFERENCE_PATTERNS):
             return scope.scope_type == ScopeType.NONE and not entities.titles and not entities.sources
         if len(stripped) <= 4 and not entities.titles and not entities.sources:
@@ -1494,6 +1533,8 @@ class AnalysisService:
         constraints: QueryConstraints,
     ) -> str | None:
         if "잡히는지 확인" in question:
+            return QueryType.PROCEDURE_DETAIL
+        if "둘 다 들어가" in question or "둘 다 포함" in question:
             return QueryType.PROCEDURE_DETAIL
         if self._looks_like_domain_comparison(question):
             return QueryType.COMPARE

@@ -438,6 +438,7 @@ class SoolMasterEngineV2:
         refined_query, docs = retrieval_service.retrieve(analysis, plan)
         if analysis.query_type == QueryType.COMPARE and plan.target_recipe_ids:
             docs = self._order_compare_docs(docs, plan.target_recipe_ids)
+        docs = self._recover_docs_from_context(analysis, scope, retrieval_service, docs)
         docs = self._post_process_docs(question, analysis.query_type, docs)
         timings["retrieve_ms"] = self._elapsed_ms(t0)
         top_titles = [getattr(doc, "metadata", {}).get("title") for doc in docs[:3]]
@@ -458,6 +459,7 @@ class SoolMasterEngineV2:
             recipe=answer_recipe,
             run_llm=run_llm,
         )
+        answer_result = self._validate_answer_alignment(question, analysis, scope, docs, answer_result)
         timings.update(answer_result.timings)
         timings["answer_ms"] = self._elapsed_ms(t1)
         log.info(
@@ -552,6 +554,69 @@ class SoolMasterEngineV2:
             retrieval=retrieval_payload,
             debug={"verifier_called": verifier_called, "verified_query_type": verified_query_type},
         )
+
+    def _recover_docs_from_context(self, analysis, scope, retrieval_service, docs: list) -> list:
+        if docs:
+            if analysis.query_type == QueryType.COMPARE and scope.compare_recipes:
+                compare_ids = [item.get("recipe_id") for item in scope.compare_recipes if item.get("recipe_id")]
+                recovered = retrieval_service.get_docs_by_recipe_ids(compare_ids)
+                if recovered:
+                    docs = self._merge_docs_preserving_order(docs, recovered)
+            return docs
+
+        recipe_ids: list[str] = []
+        if scope.compare_recipes:
+            recipe_ids.extend([str(item.get("recipe_id")) for item in scope.compare_recipes if item.get("recipe_id")])
+        if analysis.entities.recipe_ids:
+            recipe_ids.extend([str(recipe_id) for recipe_id in analysis.entities.recipe_ids if recipe_id])
+        if scope.target_recipe_id:
+            recipe_ids.append(str(scope.target_recipe_id))
+        if scope.last_results:
+            recipe_ids.extend([str(item.get("recipe_id")) for item in scope.last_results if item.get("recipe_id")])
+
+        recovered = retrieval_service.get_docs_by_recipe_ids(recipe_ids)
+        if recovered:
+            return recovered
+
+        title_phrases = list(analysis.constraints.compare_targets) + list(analysis.entities.titles)
+        if scope.compare_recipes:
+            title_phrases.extend([item.get("title") for item in scope.compare_recipes if item.get("title")])
+        if scope.target_title:
+            title_phrases.append(scope.target_title)
+        return retrieval_service.find_docs_by_title_phrases(title_phrases)
+
+    def _validate_answer_alignment(self, question: str, analysis, scope, docs: list, answer_result):
+        if analysis.query_type == QueryType.COMPARE:
+            expected_titles = [item.get("title") for item in scope.compare_recipes if item.get("title")]
+            if len(docs) < 2 and expected_titles:
+                return self.answering_service.template_service._compare_insufficient_answer(docs, analysis.domain)
+            if len(expected_titles) >= 2:
+                mentioned = sum(1 for title in expected_titles[:2] if title and title in answer_result.answer)
+                if mentioned == 0 and len(docs) >= 2:
+                    return self.answering_service.template_service.answer(question, analysis, docs)
+
+        if analysis.query_type in [QueryType.ATTRIBUTE_DETAIL, QueryType.PROCEDURE_DETAIL]:
+            expected_title = scope.target_title or (analysis.entities.titles[0] if analysis.entities.titles else None)
+            if expected_title and docs and expected_title not in answer_result.answer:
+                return self.answering_service.template_service.answer(question, analysis, docs)
+
+        if analysis.query_type in [QueryType.RECOMMEND, QueryType.INGREDIENT_SEARCH] and not docs:
+            return self.answering_service.template_service.answer(question, analysis, docs)
+
+        return answer_result
+
+    @staticmethod
+    def _merge_docs_preserving_order(primary: list, secondary: list) -> list:
+        merged: list = []
+        seen: set[tuple[str, str]] = set()
+        for doc in primary + secondary:
+            metadata = getattr(doc, "metadata", {}) or {}
+            key = (str(metadata.get("recipe_id") or ""), str(metadata.get("source") or ""))
+            if key in seen:
+                continue
+            seen.add(key)
+            merged.append(doc)
+        return merged
 
     @staticmethod
     def _order_compare_docs(docs: list, target_recipe_ids: list[str]) -> list:

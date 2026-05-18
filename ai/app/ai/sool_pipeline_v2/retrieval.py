@@ -384,6 +384,43 @@ class RetrievalService:
             )
         return payload
 
+    def get_docs_by_recipe_ids(self, recipe_ids: list[str] | None) -> list:
+        if not recipe_ids:
+            return []
+        docs: list = []
+        for recipe_id in recipe_ids:
+            docs.extend(self._docs_by_recipe_id.get(str(recipe_id), []))
+        return self._unique_by_content(docs)
+
+    def find_docs_by_title_phrases(self, phrases: list[str] | None, limit: int = 8) -> list:
+        if not phrases:
+            return []
+        normalized_phrases = [self._normalize_doc_match_text(phrase) for phrase in phrases if phrase]
+        normalized_phrases = [phrase for phrase in normalized_phrases if phrase]
+        if not normalized_phrases:
+            return []
+
+        scored: list[tuple[int, Any]] = []
+        for docs in self._docs_by_recipe_id.values():
+            if not docs:
+                continue
+            doc = docs[0]
+            title = str(doc.metadata.get("title") or "")
+            source = str(doc.metadata.get("source") or "")
+            normalized_title = self._normalize_doc_match_text(title)
+            normalized_source = self._normalize_doc_match_text(source)
+            best_score = 0
+            for phrase in normalized_phrases:
+                if phrase in normalized_title or normalized_title in phrase:
+                    best_score = max(best_score, min(len(phrase), len(normalized_title)))
+                elif phrase in normalized_source or normalized_source in phrase:
+                    best_score = max(best_score, min(len(phrase), len(normalized_source)))
+            if best_score > 0:
+                scored.append((best_score, doc))
+
+        scored.sort(key=lambda item: item[0], reverse=True)
+        return self._unique_by_content([doc for _, doc in scored[:limit]])
+
     @staticmethod
     def _resolve_faiss_load_args(
         faiss_index_dir: Path | None,
@@ -550,6 +587,15 @@ class RetrievalService:
         if strict:
             return filtered
         return filtered or docs
+
+    @staticmethod
+    def _normalize_doc_match_text(value: str) -> str:
+        normalized = re.sub(r"\(.*?\)", "", value or "")
+        for token in ("농업회사법인", "유한회사", "주식회사", "합자회사", "영농조합법인", "사단법인", "재단법인"):
+            normalized = normalized.replace(token, " ")
+        normalized = normalized.replace("㈜", " ").replace("(주)", " ").replace("주)", " ")
+        normalized = re.sub(r"[^0-9A-Za-z가-힣]+", "", normalized)
+        return normalized.lower()
 
     def _doc_has_any_keyword(self, doc, keyword_boosts: list[str], category_filters: list[str] | None = None) -> bool:
         recipe_id = str(doc.metadata.get("recipe_id"))
