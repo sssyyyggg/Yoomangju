@@ -113,14 +113,6 @@ class SoolChatSession:
         self.current_filters = self._default_filters()
         self.summary = None
 
-    def reset_for_domain_change(self, domain: str | None = None):
-        """도메인이 바뀌는 새 질문에서는 이전 문맥을 모두 제거함."""
-        self.last_action = None
-        self.pending_results = []
-        self.clear_current()
-        if domain:
-            self.current_domain = domain
-
     def to_dict(self) -> dict:
         """Redis 저장용 dict로 변환함."""
         return {

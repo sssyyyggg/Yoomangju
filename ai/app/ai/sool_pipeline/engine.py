@@ -176,8 +176,6 @@ class SoolMasterEngine:
         """'현대' 키워드가 있거나 현대주 관련 연계 질문일 때만 현대주로 판별함."""
         if has_explicit_modern_keyword(question):
             return SoolDomain.MODERN
-        if has_explicit_traditional_keyword(question):
-            return SoolDomain.TRADITIONAL
 
         if has_explicit_traditional_keyword(question):
             return SoolDomain.TRADITIONAL
@@ -470,10 +468,7 @@ class SoolMasterEngine:
         timings = {}
         total_start = time.perf_counter()
 
-        previous_domain = session.current_domain
         domain = self.resolve_domain(question, session)
-        if previous_domain and previous_domain != domain:
-            session.reset_for_domain_change(domain)
         resources = self._get_resources(domain)
         scoped_session = self._scoped_session(session, domain)
         context = resources.context_resolver.resolve_context(question, scoped_session)
