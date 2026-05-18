@@ -940,9 +940,10 @@ class RatioCalculationService:
     WATER_PATTERN = re.compile(r".*(물|정제수|냉수|찬물|정화수|쌀뜨물|장류수|약수).*")
     GRAIN_PATTERN = re.compile(r".*(쌀|보리|밀|수수|조|기장|옥수수|율무|메밀|녹두|콩|팥|밤|고구마).*")
     NURUK_PATTERN = re.compile(r".*(누룩|백효|진국|백국|효모|곡자|국자|이화곡).*")
+    AMOUNT_PATTERN = r"\d+(?:,\d{3})*(?:\.\d+)?"
     USER_AMOUNT_PATTERNS = [
-        re.compile(r"(?P<name>[가-힣A-Za-z0-9·]+)\s*(?P<amount>\d+(?:\.\d+)?)\s*(?P<unit>kg|g|그램|ml|l|L|리터)"),
-        re.compile(r"(?P<amount>\d+(?:\.\d+)?)\s*(?P<unit>kg|g|그램|ml|l|L|리터)\s*(?P<name>[가-힣A-Za-z0-9·]+)"),
+        re.compile(rf"(?P<name>[가-힣A-Za-z0-9·]+)\s*:?\s*(?P<amount>{AMOUNT_PATTERN})\s*(?P<unit>kg|g|그램|ml|l|L|리터)"),
+        re.compile(rf"(?P<amount>{AMOUNT_PATTERN})\s*(?P<unit>kg|g|그램|ml|l|L|리터)\s*(?P<name>[가-힣A-Za-z0-9·]+)"),
     ]
 
     def calculate(self, question: str, recipe: dict) -> AnswerResult:
@@ -969,25 +970,9 @@ class RatioCalculationService:
         if len(user_inputs) == 1:
             return self._calculate_scaled_recipe(recipe, original_ingredients, user_inputs[0])
 
-        original_totals = self._aggregate_amounts(original_ingredients)
-        user_totals = self._aggregate_amounts(user_inputs)
-        missing = self._find_missing_ingredients(original_ingredients, user_inputs)
-        estimated_abv = self._calculate_estimated_abv(user_totals["grain"], user_totals["water"])
-        status = self._determine_status(original_totals, user_totals, missing)
-
-        answer = self._build_ratio_answer(
-            recipe=recipe,
-            original_ingredients=original_ingredients,
-            user_inputs=user_inputs,
-            original_totals=original_totals,
-            user_totals=user_totals,
-            missing=missing,
-            estimated_abv=estimated_abv,
-            status=status,
-        )
         return AnswerResult(
-            answer=answer,
-            answer_type="ratio_template",
+            answer="비율 계산은 기준 재료 한 가지만 입력해야 합니다. 예: 물 540ml, 찹쌀 1000g, 누룩 200g",
+            answer_type="ratio_unavailable",
             llm_called=False,
             evidence=None,
             timings={},
@@ -1000,13 +985,7 @@ class RatioCalculationService:
         anchor_input: dict[str, Any],
     ) -> AnswerResult:
         anchor_name = anchor_input["name"]
-        anchor_original = next(
-            (
-                item for item in original_ingredients
-                if anchor_name in item["name"] or item["name"] in anchor_name
-            ),
-            None,
-        )
+        anchor_original = self._find_anchor_original(anchor_name, original_ingredients)
         if not anchor_original or not anchor_original.get("amount"):
             return AnswerResult(
                 answer="입력한 재료를 원본 레시피 재료와 정확히 매핑하지 못했습니다. 기준이 될 술 이름과 재료명을 함께 알려주세요.",
@@ -1030,17 +1009,20 @@ class RatioCalculationService:
         lines.append("권장 재료 양")
         for item in original_ingredients:
             original_amount = float(item["amount"]) if item.get("amount") is not None else 0.0
+            unit = item.get("unit") or ""
             if original_amount <= 0:
                 lines.append(f"- {item['name']}: 수량 미상")
                 continue
             scaled_amount = original_amount * scale_factor
-            lines.append(f"- {item['name']}: {scaled_amount:.1f}")
+            unit_suffix = f" {unit}" if unit else ""
+            lines.append(f"- {item['name']}: {scaled_amount:.3f}{unit_suffix}")
 
         return AnswerResult(
             answer="\n".join(lines),
             answer_type="ratio_scale_template",
             llm_called=False,
             evidence=None,
+            context=self._format_ratio_context(recipe, original_ingredients, anchor_original, anchor_input, scale_factor),
             timings={},
         )
 
@@ -1056,11 +1038,26 @@ class RatioCalculationService:
                 amount = self._to_float(detail.get("amount"))
                 if not name or amount is None:
                     continue
+                unit = self._normalized_unit(str(detail.get("unit") or "").strip())
                 key = (name, amount)
                 if key in seen_keys:
                     continue
                 seen_keys.add(key)
-                collected.append({"name": name, "amount": amount})
+                collected.append({"name": name, "amount": amount, "unit": unit})
+
+        text_ingredients = self._extract_text_ingredients(recipe)
+        for item in text_ingredients:
+            key = (item["name"], item["amount"])
+            if key in seen_keys:
+                continue
+            if any(
+                self._normalize_name(item["name"]) == self._normalize_name(existing["name"])
+                and item["amount"] == existing.get("amount")
+                for existing in collected
+            ):
+                continue
+            seen_keys.add(key)
+            collected.append(item)
 
         if collected:
             return collected
@@ -1074,9 +1071,14 @@ class RatioCalculationService:
     def _extract_user_ingredients(self, question: str, original_ingredients: list[dict[str, Any]]) -> list[dict[str, Any]]:
         original_names = [item["name"] for item in original_ingredients]
         parsed: list[dict[str, Any]] = []
+        seen_amount_spans: set[tuple[int, int]] = set()
 
         for pattern in self.USER_AMOUNT_PATTERNS:
             for match in pattern.finditer(question):
+                amount_span = (match.start("amount"), match.end("unit"))
+                if amount_span in seen_amount_spans:
+                    continue
+                seen_amount_spans.add(amount_span)
                 raw_name = match.group("name")
                 amount = self._normalize_amount(match.group("amount"), match.group("unit"))
                 mapped_name = self._map_user_ingredient_name(raw_name, original_names)
@@ -1093,170 +1095,141 @@ class RatioCalculationService:
 
         return [{"name": name, "amount": amount} for name, amount in deduped.items()]
 
-    def _aggregate_amounts(self, ingredients: list[dict[str, Any]]) -> dict[str, float]:
-        grain = 0.0
-        water = 0.0
-        nuruk = 0.0
-        for ingredient in ingredients:
-            name = ingredient["name"]
-            amount = self._to_float(ingredient["amount"]) or 0.0
-            if self._is_water(name):
-                water += amount
-            elif self._is_grain(name):
-                grain += amount
-            elif self._is_nuruk(name):
-                nuruk += amount
-        return {"grain": grain, "water": water, "nuruk": nuruk}
+    def _extract_text_ingredients(self, recipe: dict) -> list[dict[str, Any]]:
+        text = " ".join(
+            str(recipe.get(key) or "")
+            for key in ["trs_text", "index_text", "content", "description", "page_content"]
+        )
+        if not text:
+            return []
+        parsed: list[dict[str, Any]] = []
+        seen_names: set[str] = set()
+        patterns = [
+            re.compile(rf"(?P<name>[A-Za-z0-9\uac00-\ud7a3]+)\s*:?\s*(?P<amount>{self.AMOUNT_PATTERN})\s*(?P<unit>kg|g|ml|l|L|\ub418|\ub9d0|\ub9ac\ud130)"),
+            re.compile(rf"(?P<name>[A-Za-z0-9\uac00-\ud7a3]+)\s*(?:\ub610\ub294\s*[A-Za-z0-9\uac00-\ud7a3]+,\s*)?(?:\uac01\uac01\s*)?(?P<amount>{self.AMOUNT_PATTERN})\s*(?P<unit>kg|g|ml|l|L|\ub418|\ub9d0|\ub9ac\ud130)"),
+        ]
+        last_ingredient_name: str | None = None
+        for pattern in patterns:
+            for match in pattern.finditer(text):
+                name = (match.group("name") or "").strip()
+                if name in {"또는", "혹은"} and last_ingredient_name:
+                    name = last_ingredient_name
+                normalized_name = self._normalize_name(name)
+                amount = self._normalize_amount(match.group("amount"), match.group("unit"))
+                seen_key = f"{normalized_name}:{amount}"
+                if not normalized_name or seen_key in seen_names:
+                    continue
+                unit = self._normalized_unit(match.group("unit"))
+                parsed.append({"name": name, "amount": amount, "unit": unit})
+                seen_names.add(seen_key)
+                if name not in {"또는", "혹은"}:
+                    last_ingredient_name = name
+        return parsed
 
-    def _find_missing_ingredients(self, original_ingredients: list[dict[str, Any]], user_ingredients: list[dict[str, Any]]) -> list[str]:
-        user_names = [item["name"] for item in user_ingredients]
-        missing = []
-        for original in original_ingredients:
-            original_name = original["name"]
-            is_provided = any(
-                user_name in original_name or original_name in user_name
-                for user_name in user_names
-            )
-            if not is_provided:
-                missing.append(original_name)
-        return missing
-
-    def _determine_status(
-        self,
-        original_totals: dict[str, float],
-        user_totals: dict[str, float],
-        missing: list[str],
-    ) -> str:
-        if missing:
-            return "INGREDIENT_MISSING"
-        if user_totals["grain"] == 0:
-            return "GRAIN_SHORTAGE"
-
-        original_grain = original_totals["grain"]
-        original_water = original_totals["water"]
-        original_nuruk = original_totals["nuruk"]
-        user_grain = user_totals["grain"]
-        user_water = user_totals["water"]
-        user_nuruk = user_totals["nuruk"]
-
-        if original_grain > 0:
-            original_water_ratio = original_water / original_grain if original_grain else 0.0
-            original_nuruk_ratio = original_nuruk / original_grain if original_grain else 0.0
-            user_water_ratio = user_water / user_grain if user_grain else 0.0
-            user_nuruk_ratio = user_nuruk / user_grain if user_grain else 0.0
-
-            if original_water_ratio > 0:
-                if user_water_ratio > original_water_ratio * 1.5:
-                    return "WATER_EXCESS"
-                if user_water_ratio < original_water_ratio * 0.7:
-                    return "WATER_SHORTAGE"
-            if original_nuruk_ratio > 0:
-                if user_nuruk_ratio > original_nuruk_ratio * 2.0:
-                    return "NURUK_EXCESS"
-                if user_nuruk_ratio < original_nuruk_ratio * 0.5:
-                    return "NURUK_SHORTAGE"
-
-        return "PERFECT_BALANCE"
-
-    def _build_ratio_answer(
+    def _format_ratio_context(
         self,
         recipe: dict,
         original_ingredients: list[dict[str, Any]],
-        user_inputs: list[dict[str, Any]],
-        original_totals: dict[str, float],
-        user_totals: dict[str, float],
-        missing: list[str],
-        estimated_abv: str,
-        status: str,
+        anchor_original: dict[str, Any],
+        anchor_input: dict[str, Any],
+        scale_factor: float,
     ) -> str:
-        title = recipe.get("title", "이 레시피")
-        source = recipe.get("source") or recipe.get("book_name") or "출처 미상"
-        original_water_ratio = self._safe_ratio(original_totals["water"], original_totals["grain"])
-        original_nuruk_ratio = self._safe_ratio(original_totals["nuruk"], original_totals["grain"])
-        user_water_ratio = self._safe_ratio(user_totals["water"], user_totals["grain"])
-        user_nuruk_ratio = self._safe_ratio(user_totals["nuruk"], user_totals["grain"])
-
-        lines = [f"`{title}` ({source}) 기준으로 비율을 계산했습니다."]
-        lines.append("")
-        lines.append("입력한 재료")
-        for item in user_inputs:
-            lines.append(f"- {item['name']}: {item['amount']:.1f}")
-
-        lines.append("")
-        lines.append("원본 대비 비율")
-        lines.append(f"- 원본 물/곡물 비율: {original_water_ratio:.2f}")
-        lines.append(f"- 입력 물/곡물 비율: {user_water_ratio:.2f}")
-        lines.append(f"- 원본 누룩/곡물 비율: {original_nuruk_ratio:.2f}")
-        lines.append(f"- 입력 누룩/곡물 비율: {user_nuruk_ratio:.2f}")
-
-        if missing:
-            lines.append("")
-            lines.append(f"빠진 재료: {', '.join(missing)}")
-
-        lines.append("")
-        lines.append(f"예상 도수: {estimated_abv}")
-        lines.append(f"판정: {self._status_message(status)}")
-
-        if original_ingredients:
-            lines.append("")
-            lines.append("원본 레시피에서 읽은 재료")
-            for item in original_ingredients[:10]:
-                amount_display = f"{item['amount']:.1f}" if item["amount"] else "수량 미상"
-                lines.append(f"- {item['name']}: {amount_display}")
-
+        title = recipe.get("title", "recipe")
+        source = recipe.get("source") or recipe.get("book_name") or "unknown source"
+        lines = [
+            f"Recipe: {title} ({source})",
+            f"Anchor: {anchor_original.get('name')} original={anchor_original.get('amount')} input={anchor_input.get('amount')}",
+            f"Scale factor: {scale_factor:.12g}",
+            "",
+            "Original recipe ingredients:",
+        ]
+        for item in original_ingredients:
+            unit = item.get("unit") or ""
+            unit_suffix = f" {unit}" if unit else ""
+            lines.append(f"- {item.get('name')}: {item.get('amount')}{unit_suffix}")
         return "\n".join(lines)
 
-    @staticmethod
-    def _status_message(status: str) -> str:
-        messages = {
-            "INGREDIENT_MISSING": "원본 레시피 기준으로 빠진 재료가 있어 결과 해석에 주의가 필요합니다.",
-            "GRAIN_SHORTAGE": "곡물량이 부족해 정상적인 비율 계산이 어렵습니다.",
-            "WATER_EXCESS": "원본보다 물 비율이 많이 높습니다.",
-            "WATER_SHORTAGE": "원본보다 물 비율이 낮습니다.",
-            "NURUK_EXCESS": "원본보다 누룩 비율이 많이 높습니다.",
-            "NURUK_SHORTAGE": "원본보다 누룩 비율이 낮습니다.",
-            "PERFECT_BALANCE": "원본 레시피와 크게 벗어나지 않는 비율입니다.",
-        }
-        return messages.get(status, status)
+    def _find_anchor_original(self, anchor_name: str, original_ingredients: list[dict[str, Any]]) -> dict[str, Any] | None:
+        normalized_anchor = self._normalize_name(anchor_name)
+        if not normalized_anchor:
+            return None
+        for item in original_ingredients:
+            normalized_original = self._normalize_name(item.get("name") or "")
+            if normalized_anchor == normalized_original:
+                return item
+        for item in original_ingredients:
+            normalized_original = self._normalize_name(item.get("name") or "")
+            if normalized_anchor in normalized_original or normalized_original in normalized_anchor:
+                return item
+        category_anchor = self._category_anchor_original(anchor_name, original_ingredients)
+        if category_anchor:
+            return category_anchor
+        return None
 
-    @staticmethod
-    def _calculate_estimated_abv(grain_amount: float, water_amount: float) -> str:
-        total_volume = grain_amount + water_amount
-        if total_volume <= 0:
-            return "측정 불가"
-        abv = (grain_amount * 0.15 / total_volume) * 100
-        return f"{abv:.1f}%"
+    def _category_anchor_original(self, anchor_name: str, original_ingredients: list[dict[str, Any]]) -> dict[str, Any] | None:
+        if self._is_water(anchor_name):
+            category_name = "\ubb3c"
+            matcher = self._is_water
+        elif self._is_grain(anchor_name):
+            category_name = "\uace1\ubb3c"
+            matcher = self._is_grain
+        elif self._is_nuruk(anchor_name):
+            category_name = "\ub204\ub8e9"
+            matcher = self._is_nuruk
+        else:
+            return None
+        amount = sum(float(item.get("amount") or 0.0) for item in original_ingredients if matcher(item.get("name") or ""))
+        if amount <= 0:
+            return None
+        return {"name": f"{category_name} \ud569\uacc4", "amount": amount}
 
     @staticmethod
     def _normalize_amount(amount_text: str, unit: str) -> float:
-        amount = float(amount_text)
+        amount = float(str(amount_text).replace(",", ""))
+        if unit == "\ub418":
+            return amount * 1800
+        if unit == "\ub9d0":
+            return amount * 18000
         if unit in ["kg"]:
+            return amount * 1000
+        if unit == "\ub9ac\ud130":
             return amount * 1000
         if unit in ["l", "L", "리터"]:
             return amount * 1000
         return amount
 
     @staticmethod
+    def _normalized_unit(unit: str) -> str:
+        if unit in ["kg", "g", "그램", "\ub418", "\ub9d0"]:
+            return "g"
+        if unit in ["ml", "l", "L", "\ub9ac\ud130", "리터"]:
+            return "ml"
+        return unit
+
+    @staticmethod
     def _to_float(value: Any) -> float | None:
         try:
             if value is None:
                 return None
-            return float(value)
+            return float(str(value).replace(",", ""))
         except (TypeError, ValueError):
             return None
-
-    @staticmethod
-    def _safe_ratio(numerator: float, denominator: float) -> float:
-        if denominator <= 0:
-            return 0.0
-        return numerator / denominator
 
     def _map_user_ingredient_name(self, raw_name: str, original_names: list[str]) -> str | None:
         normalized = raw_name.strip()
         for original_name in original_names:
             if normalized in original_name or original_name in normalized:
                 return original_name
+        normalized_key = self._normalize_name(normalized)
+        for original_name in original_names:
+            original_key = self._normalize_name(original_name)
+            if normalized_key and original_key and (normalized_key in original_key or original_key in normalized_key):
+                return original_name
         return None
+
+    @staticmethod
+    def _normalize_name(name: str) -> str:
+        return re.sub(r"[^0-9A-Za-z\uac00-\ud7a3]", "", str(name or "")).lower()
 
     def _is_water(self, name: str) -> bool:
         return bool(self.WATER_PATTERN.match(name))
@@ -1306,6 +1279,9 @@ def generate_answer_v2(
 규칙:
 - 반드시 제공된 정보만 사용합니다.
 - 정보에 없는 내용은 추측하지 말고 정보가 없다고 답변합니다.
+- **제조 시간/기간이나 속도에 대한 비교 또는 최상급 질문**(예: '뭐가 더 빨리 만들어?', '가장 빠른 게 뭐야?', '기간 비교해줘')에 답할 때는,무조건 질문에 대한 직접적이고 명확한 속도 기준의 최종 결론(예: "따라서 이화주가 삼해주보다 더 빨리 만들 수 있습니다.")을 작성하며 대답을 이어가십시오. 수치적 팩트(총 소요 일수)가 더 적은 술을 무조건 더 빠르다고 명확하게 서술해야 합니다. (절대로 결론과 상충되는 오답 대상을 더 빠르다고 서술해서는 안 됩니다.)
+- **시간/속도 외의 일반적인 비교 및 차이점 질문**(예: '이화주랑 삼해주 비교해줘', '차이가 뭐야?')에 답할 때는, 단순 제조 기간 비교에 매몰되지 마십시오. 두 술의 재료(멥쌀, 찹쌀 등), 전분 가공 형태(구멍떡, 고두밥, 죽 등), 누룩 비율, 양조 횟수(단양주, 이양주) 등 제공된 문헌 정보 상의 다양한 제조 특징과 풍미를 고르게 대조하여 친절한 대화체로 풍부하게 서술하십시오. (이때는 답변 첫 줄의 대괄호 `[...]` 선언을 절대 출력하지 마십시오.)
+- **재료 비율이나 비율 계산에 대한 질문**(예: '비율 알려줘', '비율이 어떻게 돼?', '비율 계산해줘')에 답할 때는, 제공된 레시피 정보의 주재료들(멥쌀, 찹쌀, 누룩, 밀가루, 물 등 부재료를 제외한 핵심 술 재료들)을 분석하여, 답변의 가장 첫 줄에 반드시 `비율은 주재료1:주재료2:주재료3 = 1:비율2:비율3 입니다` (가장 핵심이 되는 주재료의 양을 1로 환산하고 나머지 주재료들의 투입 비율을 소수점 둘째 자리까지 반올림하여 표시하며, 투입량이 없거나 언급이 없으면 0으로 표시) 형식의 한 줄 요약을 작성하십시오. (예: 멥쌀 15,000g, 누룩 3,000g, 물 900ml가 쓰였다면 `비율은 멥쌀:누룩:물 = 1:0.2:0.06 입니다`과 같이 표시하고, 찹쌀 10,000g, 누룩 5,000g이 쓰이고 물 언급이 없다면 `비율은 찹쌀:누룩 = 1:0.5 입니다` 또는 `비율은 찹쌀:누룩:물 = 1:0.5:0 입니다`과 같이 문서에 실제 등장하는 구체적인 주재료 이름들을 기준으로 유연하고 완벽하게 비율 요약 카드를 구성하십시오.)
 - 같은 이름의 술이라도 출처가 다르면 구분해서 설명합니다.
 - 가능하면 술 이름과 출처를 함께 표시합니다.
 - 첫 문장에서 사용자 질문에 대한 직접 답을 먼저 말합니다.
@@ -1344,17 +1320,35 @@ def generate_answer_v2(
     )
 
 
-def refine_ratio_answer_v2(question: str, calculated_answer: str, domain: str) -> LLMResult:
+def refine_ratio_answer_v2(
+    question: str,
+    calculated_answer: str,
+    domain: str,
+    original_recipe_context: str | None = None,
+) -> LLMResult:
     system_prompt = "You are a helpful assistant specialized in traditional Korean liquor brewing."
     prompt = f"""
 Rewrite the calculated brewing-ratio result into a concise Korean user-facing answer.
 
+The ratio feature has exactly one purpose:
+Given one ingredient amount that the user currently has, explain the scaled recipe amounts for all other ingredients.
+
 Rules:
-- Do not change any numeric value, ingredient name, recipe title, source, missing ingredient list, status, or ABV from the calculated result.
-- Explain clearly that the user provided only water if the calculated result indicates missing grain or nuruk.
-- If only water was provided, say that a meaningful grain/water/nuruk ratio cannot be calculated from the user input alone.
+- Use the original recipe ingredients as the authoritative ingredient list.
+- The calculated result is authoritative only for ingredients already included there.
+- If the calculated result omits an ingredient that exists in the original recipe context, treat the calculated result as incomplete and include that missing ingredient by applying the given scale factor.
+- Do not drop any ingredient from the original recipe context.
+- Scale every numeric original ingredient with: scaled_amount = original_amount * scale_factor.
+- Preserve alternative source quantities as separate alternatives when the same ingredient has multiple numeric original amounts.
+- Do not say ingredients are missing when the calculated result contains scaled ingredient amounts.
+- Do not discuss estimated ABV, grain/water/nuruk balance, original-vs-input ratio, or suitability judgment.
+- Do not say calculation is impossible just because the user provided only one ingredient. One ingredient is the intended anchor.
+- If the calculated result is ratio_scale_template-like, explain: 기준 재료, 원본 기준량, 사용자가 가진 양, 배율, 필요한 나머지 재료량.
+- Preserve every numeric value and unit from the calculated result when present; only calculate omitted original ingredients from the original recipe context.
+- If the anchor is a category such as water/grain/nuruk total, explain that it was scaled from the recipe's corresponding total.
+- If the calculated result says the anchor ingredient could not be matched, ask the user for one ingredient from the original recipe with an amount.
 - Keep the answer practical and natural, without exposing internal labels such as answer_type, llm_called, metadata, or confidence.
-- Use short sections and bullet points.
+- Use short sections and bullet points. Prefer this structure: 기준, 계산 결과, 참고.
 - Do not invent extra recipe data.
 
 Domain: {domain}
@@ -1364,6 +1358,9 @@ Domain: {domain}
 
 [Calculated result]
 {calculated_answer}
+
+[Original recipe context]
+{original_recipe_context or "Not provided"}
 """.strip()
 
     try:
@@ -1483,7 +1480,7 @@ def verify_question_v2(
 def build_answer_plan(analysis: QuestionAnalysis, docs: list) -> AnswerPlan:
     query_type = analysis.query_type
     if query_type == QueryType.RATIO_CALCULATION:
-        return AnswerPlan(query_type=query_type, requires_llm=False, answer_strategy="ratio", context_limit=0)
+        return AnswerPlan(query_type=query_type, requires_llm=True, answer_strategy="ratio", context_limit=0)
     if query_type in [QueryType.RECOMMEND, QueryType.INGREDIENT_SEARCH]:
         return AnswerPlan(query_type=query_type, requires_llm=False, answer_strategy="template", context_limit=4)
     if query_type == QueryType.SIMPLE_LOOKUP:
@@ -1523,7 +1520,7 @@ class AnsweringService:
 
         if analysis.query_type == QueryType.RATIO_CALCULATION:
             calculated_result = self.ratio_service.calculate(question, recipe or {})
-            if not run_llm or calculated_result.answer_type == "ratio_unavailable":
+            if not run_llm:
                 return calculated_result
 
             llm_started_at = time.perf_counter()
@@ -1531,6 +1528,7 @@ class AnsweringService:
                 question=question,
                 calculated_answer=calculated_result.answer,
                 domain=analysis.domain,
+                original_recipe_context=calculated_result.context,
             )
             llm_ms = round((time.perf_counter() - llm_started_at) * 1000, 2)
             timings = dict(calculated_result.timings)
