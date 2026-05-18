@@ -53,6 +53,14 @@ export const router = createBrowserRouter([
     element: withProtectedSuspense(<AiChatPage />),
   },
   {
+    path: "/chatbot/:sessionId",
+    element: (
+      <Suspense fallback={<LoadingFallback />}>
+        <AiChatPage />
+      </Suspense>
+    ),
+  },
+  {
     path: "/recipes",
     element: withProtectedSuspense(<RecipesPage />),
   },

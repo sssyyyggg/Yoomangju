@@ -3,6 +3,7 @@ services:
   yoomang-mysql:
     image: mysql:8.0
     container_name: yoomang_mysql
+    restart: unless-stopped
     environment:
       MYSQL_DATABASE: ${MYSQL_DATABASE}
       MYSQL_PASSWORD: ${MYSQL_PASSWORD}
@@ -41,7 +42,7 @@ services:
   yoomang-redis:
     image: redis:7
     container_name: yoomang_redis
-    restart: always
+    restart: unless-stopped
     env_file:
       - .env
     command: [ "redis-server", "--requirepass", "${REDIS_PASSWORD}" ]
@@ -54,6 +55,7 @@ services:
   yoomang-mongodb:
     image: mongo:latest
     container_name: yoomang_mongodb
+    restart: unless-stopped
     environment:
       MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USERNAME}
       MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD}
@@ -86,39 +88,10 @@ services:
       - .env
     profiles: [ "dev" ]
 
-  yoomang-fastapi:
-    image: jylee102/yoomang-ai:${TAG}
-    container_name: yoomang-fastapi
-    ports:
-      - "8000:8000"
-    env_file:
-      - .env
-    environment:
-      MONGO_HOST: yoomang-mongodb
-      HF_HOME: /cache/huggingface
-      HF_HUB_CACHE: /cache/huggingface
-      SENTENCE_TRANSFORMERS_HOME: /cache/huggingface
-      TRANSFORMERS_CACHE: /cache/huggingface
-      HF_HUB_OFFLINE: "1"
-      TRANSFORMERS_OFFLINE: "1"
-    depends_on:
-      - yoomang-mongodb
-      - yoomang-redis
-    networks:
-      - yoomang-net
-    volumes:
-      - ./ai/data:/app/data # JSON/전처리 데이터 유지
-      - /home/ubuntu/ai_models/huggingface:/cache/huggingface # 모델 다운로드 캐시 유지
-    healthcheck:
-      test: [ "CMD", "curl", "-f", "http://localhost:8000/health" ]
-      interval: 15s
-      timeout: 10s
-      retries: 10
-      start_period: 120s
-
   yoomang-backend:
-    image: jylee102/yoomang-be:${TAG}
-    container_name: yoomang_backend
+    image: jylee102/yoomang-be:${TAG:-latest}
+    container_name: yoomang-backend
+    restart: unless-stopped
     ports:
       - "8080:8080"
     env_file:
@@ -126,21 +99,20 @@ services:
     depends_on:
       yoomang-mysql:
         condition: service_healthy
-      yoomang-fastapi:
-        condition: service_healthy
     networks:
       - yoomang-net
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/api/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 40s
     profiles: [ "prod" ]
 
-  #  yoomang-frontend:
-  #    build: fe
-  #    container_name: yoomang_frontend
-  #    networks:
-  #      - yoomang-net
-
   nginx:
-    image: jylee102/yoomang-fe:${TAG}
+    image: jylee102/yoomang-fe:${TAG:-latest}
     container_name: yoomang_nginx
+    restart: unless-stopped
     ports:
       - "80:80"
       - "443:443"
@@ -149,15 +121,44 @@ services:
     depends_on:
       #      - yoomang-frontend
       - yoomang-backend
-      - yoomang-fastapi
     networks:
       - yoomang-net
     profiles: [ "prod" ]
+
+  yoomang-fastapi:
+    build:
+      context: .
+      dockerfile: ai/Dockerfile
+    image: yoomang-ai-local
+    volumes:
+      - yoomang-hf-cache:/app/.cache/huggingface
+      - ./ai/data:/app/data
+    container_name: yoomang-fastapi
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    environment:
+      MONGO_HOST: yoomang-mongodb
+      HF_HOME: /app/.cache/huggingface
+    depends_on:
+      - yoomang-mongodb
+      - yoomang-redis
+    networks:
+      - yoomang-net
+    healthcheck:
+      test: [ "CMD", "curl", "-f", "http://localhost:8000/health" ]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 120s
+    profiles: [ "dev" ]
 
 volumes:
   yoomang-mysql-data:
   yoomang-redis-data:
   yoomang-mongodb-data:
+  yoomang-hf-cache:
 
 networks:
   yoomang-net:
