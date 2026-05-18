@@ -1,0 +1,90 @@
+from app.ai.sool_pipeline_v2.analysis import AnalysisService
+from app.ai.sool_pipeline_v2.data import PipelineData
+from app.ai.sool_pipeline_v2.models import QueryType, SoolDomain
+from app.ai.sool_pipeline_v2.session import SoolChatSessionV2
+
+
+def _pipeline_data(recipes: list[dict], aliases: dict[str, str]) -> PipelineData:
+    return PipelineData(
+        recipes=recipes,
+        sources=sorted({item.get("source") for item in recipes if item.get("source")}),
+        ingredients=sorted({ing for item in recipes for ing in item.get("search_meta", {}).get("ingredients_flat", [])}, key=len, reverse=True),
+        mapping_data={},
+        ingredient_alias_map=aliases,
+        ingredient_category_map={canonical: ("과일" if canonical in {"사과", "유자", "오미자"} else "약재" if canonical in {"누룩"} else "곡물") for canonical in aliases.values()},
+    )
+
+
+def test_session_switches_between_focus_and_result_set():
+    session = SoolChatSessionV2(session_id="t1")
+
+    session.update_last_results(
+        results=[{"recipe_id": "r1", "title": "밀주", "source": "문헌A", "domain": SoolDomain.TRADITIONAL}],
+        intent=QueryType.RECOMMEND,
+        query="밀주 추천",
+        domain=SoolDomain.TRADITIONAL,
+    )
+
+    assert session.current_focus == {}
+    assert session.result_set["recipe_ids"] == ["r1"]
+
+    session.update_current(
+        recipe_id="r1",
+        title="밀주",
+        source="문헌A",
+        intent=QueryType.SIMPLE_LOOKUP,
+        query="밀주",
+        domain=SoolDomain.TRADITIONAL,
+    )
+
+    assert session.current_focus["recipe_id"] == "r1"
+    assert session.result_set == {}
+    assert session.last_results == []
+
+
+def test_analysis_normalizes_domain_specific_ingredient_alias():
+    traditional = _pipeline_data(
+        recipes=[
+            {
+                "recipe_id": "r1",
+                "title": "이화주",
+                "source": "문헌A",
+                "search_meta": {"ingredients_flat": ["누룩", "쌀"]},
+            }
+        ],
+        aliases={"누룩": "누룩", "곡자": "누룩", "쌀": "쌀"},
+    )
+    modern = _pipeline_data(
+        recipes=[
+            {
+                "recipe_id": "m1",
+                "title": "현대 막걸리",
+                "source": "양조장A",
+                "search_meta": {"ingredients_flat": ["입국", "정제수"]},
+            }
+        ],
+        aliases={"입국": "입국", "정제수": "정제수"},
+    )
+    service = AnalysisService(traditional, modern)
+
+    analysis, _ = service.analyze("곡자 안 들어가는 전통주 찾아줘", SoolChatSessionV2(session_id="t2"))
+
+    assert analysis.domain == SoolDomain.TRADITIONAL
+    assert analysis.query_type == QueryType.INGREDIENT_SEARCH
+    assert analysis.constraints.exclude_ingredients == ["누룩"]
+
+
+def test_recommend_with_attribute_stays_recommend():
+    traditional = _pipeline_data(
+        recipes=[{"recipe_id": "r1", "title": "송순주", "source": "문헌A", "search_meta": {"ingredients_flat": ["멥쌀"]}}],
+        aliases={"멥쌀": "멥쌀"},
+    )
+    modern = _pipeline_data(
+        recipes=[{"recipe_id": "m1", "title": "현대 막걸리", "source": "양조장A", "search_meta": {"ingredients_flat": ["사과"]}}],
+        aliases={"사과": "사과"},
+    )
+    service = AnalysisService(traditional, modern)
+
+    analysis, _ = service.analyze("도수 낮은 전통주 추천해줘", SoolChatSessionV2(session_id="t3"))
+
+    assert analysis.query_type == QueryType.RECOMMEND

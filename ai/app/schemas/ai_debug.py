@@ -39,6 +39,8 @@ class DebugRetrievalState(BaseModel):
     search_question: str | None = None
     reference_recipe_ids: list[str] = Field(default_factory=list)
     target_recipe_id: str | None = None
+    verifier_called: bool = False
+    verified_query_type: str | None = None
     docs: list[DebugRetrievalDoc] = Field(default_factory=list)
     elapsed_ms: float | None = None
 
@@ -83,6 +85,8 @@ class DebugBatchItemResult(BaseModel):
     token_usage: DebugTokenUsage | None = None
     timings: dict[str, float] = Field(default_factory=dict)
     answer_type: str | None = None
+    verifier_called: bool = False
+    verified_query_type: str | None = None
     error: str | None = None
 
 
@@ -120,6 +124,8 @@ class DebugDetailBatchItemResult(BaseModel):
     correct: bool | None = None
     is_followup: bool = False
     rag_called: bool = False
+    verifier_called: bool = False
+    verified_query_type: str | None = None
     llm_called: bool = False
     reference_recipe_ids: list[str] = Field(default_factory=list)
     total_time: float | None = None
@@ -161,6 +167,8 @@ class DebugFullPipelineDebug(BaseModel):
     semantic_router_used: bool = False
     qa_cache_hit: bool = False
     qa_cache_similarity: float | None = None
+    verifier_called: bool = False
+    verified_query_type: str | None = None
     session_snapshot_before: dict[str, Any] = Field(default_factory=dict)
     session_snapshot_after: dict[str, Any] = Field(default_factory=dict)
 
