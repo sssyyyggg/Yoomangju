@@ -1,6 +1,9 @@
 import re
 import json
 from pathlib import Path
+from openai import OpenAI
+from app.ai.sool_pipeline.session import SoolChatSession
+from app.core.config import settings
 
 class QueryAnalyzer:
     """질문을 분석하여 검색 조건(긍정/부정) 및 메타 특징을 추출하는 클래스."""
@@ -13,12 +16,12 @@ class QueryAnalyzer:
         self.mapping_data = mapping_data or {}
 
         self.negation_patterns = [
-            # 1. 재료 없이 / 제외 / 빼고 / 말고 (쉼표, 공백, 조사 등 대응)
-            r"(?P<ingredient>[가-힣A-Za-z0-9·\s,와과이랑]+)\s*(?:없이|제외|빼고|말고|제외하고|건너뛰고)",
+            # 1. 재료 없이 / 제외 / 빼고 / 말고 (쉼표, 공백, 조사 등 대응) - 전방 탐색을 통해 '들어가고', '넣고' 등 긍정 구절 침범 차단
+            r"(?P<ingredient>(?:(?!들어가|넣|있|포함|추천|알려)[가-힣A-Za-z0-9·\s,와과이랑])+)\s*(?:없이|제외|빼고|말고|제외하고|건너뛰고|없는|없고|없을|없어)",
             # 2. 재료가 안 들어간 / 들어가지 않은
-            r"(?P<ingredient>[가-힣A-Za-z0-9·\s,와과이랑]+)(?:이|가)?\s*(?:안\s*들어|안들어|들어가지\s*않|들어있지\s*않)",
+            r"(?P<ingredient>(?:(?!들어가|넣|있|포함|추천|알려)[가-힣A-Za-z0-9·\s,와과이랑])+)(?:이|가)?\s*(?:안\s*들어|안들어|들어가지\s*않|들어있지\s*않)",
             # 3. 재료를 안 넣은 / 넣지 않은
-            r"(?P<ingredient>[가-힣A-Za-z0-9·\s,와과이랑]+)(?:을|를)?\s*(?:안\s*넣|안넣|넣지\s*않|사용하지\s*않|쓰지\s*않)",
+            r"(?P<ingredient>(?:(?!들어가|넣|있|포함|추천|알려)[가-힣A-Za-z0-9·\s,와과이랑])+)(?:을|를)?\s*(?:안\s*넣|안넣|넣지\s*않|사용하지\s*않|쓰지\s*않)",
         ]
 
         # 매핑 데이터를 미리 평탄화 및 정렬하여 저장
@@ -38,6 +41,7 @@ class QueryAnalyzer:
                         unique_syns = list(set(all_syns))
                         sorted_syns = sorted(unique_syns, key=len, reverse=True)
                         self.optimized_mappings.append({
+                            "category": category,
                             "canonical_key": canonical_key,
                             "sorted_syns": sorted_syns,
                             "all_syns": unique_syns
@@ -71,8 +75,33 @@ class QueryAnalyzer:
             # 미리 정렬된 동의어들로 매칭 체크 
             if any(kw in query for kw in item["sorted_syns"]):
                 found_keys.add(item["canonical_key"])
-                # 해당 카테고리의 모든 동의어를 확장 키워드로 추가
-                expansion_terms.update(item["all_syns"])
+                
+                # 'ingredient_feature' 카테고리는 단순 동의어가 아니라 해당 카테고리의 구성 재료들이므로
+                # 대표 분류명(예: '곡물', '과일', '꽃')을 직접 질문한 경우가 아니라면, 다른 구성 재료들로 확장하지 않음.
+                if item.get("category") == "ingredient_feature":
+                    if item["canonical_key"] in query:
+                        expansion_terms.update(item["all_syns"])
+                    else:
+                        # 질문에 포함된 구체적인 키워드만 확장어에 유지
+                        matched_syns = []
+                        for kw in item["sorted_syns"]:
+                            if kw in query:
+                                if len(kw) == 1:
+                                    if re.search(rf"{re.escape(kw)}(?:[은는이가을를도만로와과랑들넣첨섞만빚띄술]|$|\s)", query):
+                                        matched_syns.append(kw)
+                                else:
+                                    matched_syns.append(kw)
+                        
+                        # 중복 포함 관계 제거 (예: '찹쌀'이 매칭되었으면 '쌀'은 제외)
+                        filtered_syns = []
+                        for s in matched_syns:
+                            if not any(s != other and s in other for other in matched_syns):
+                                filtered_syns.append(s)
+                                
+                        expansion_terms.update(filtered_syns)
+                else:
+                    # 일반 동의어 관계는 모두 확장어에 포함
+                    expansion_terms.update(item["all_syns"])
         
         return {
             "keys": list(found_keys),
@@ -86,13 +115,18 @@ class QueryAnalyzer:
             matches = re.finditer(pattern, query)
             for match in matches:
                 raw_ing = match.group("ingredient")
-                # 콤마, 슬래시, 공백, 조사 등으로 구분된 재료 분리 (정규표현식 수정)
+                # 콤마, 슬래시, 공백, 조사 등으로 구분된 재료 분리 
                 parts = [p.strip() for p in re.split(r"[,/\s]|와|과|이랑|및", raw_ing) if p.strip()]
                 for part in parts:
                     for ing in self.all_ingredients:
                         if ing in part and ing.strip():
                             found.add(ing)
-        return list(found)
+        # 중복 포함 관계 제거
+        filtered = []
+        for f in found:
+            if not any(f != sf and f in sf for sf in found):
+                filtered.append(f)
+        return filtered
 
     def _extract_positive(self, query: str, exclude: list[str] = None) -> list[str]:
         """질문에서 긍정적으로 언급된 재료 추출 (부정어 제외)."""
@@ -112,7 +146,7 @@ class QueryAnalyzer:
             elif ing_no_space in query_no_space:
                 found.append(ing)
                 
-        # 중복 포함 관계 제거  ('찹쌀가루'가 있으면 '찹쌀'은 제거)
+        # 중복 포함 관계 제거  
         filtered = []
         for f in found:
             if not any(f != sf and f in sf for sf in found):

@@ -308,6 +308,7 @@ async def batch_detail(request: DebugDetailBatchRequest):
                         correct=correct,
                         is_followup=bool(retrieval.get("is_followup", False)),
                         rag_called="retrieve_ms" in result.timings,
+                        llm_called=result.llm_generated,
                         reference_recipe_ids=retrieval.get("reference_recipe_ids") or [],
                         total_time=total_time,
                     )
@@ -434,6 +435,7 @@ def _route_state(route: RouteResult, elapsed_ms: float | None = None) -> DebugRo
         target_source=route.target_source,
         found_titles=route.found_titles,
         found_sources=route.found_sources,
+        router_type=route.router_type,
         elapsed_ms=elapsed_ms,
     )
 

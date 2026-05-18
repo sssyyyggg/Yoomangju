@@ -88,4 +88,5 @@ async def get_chat_response(request: ChatRequest) -> ChatResponse:
         is_followup=(result.retrieval or {}).get("is_followup", False),
         context_type=(result.retrieval or {}).get("context_type"),
         reference_recipe_ids=(result.retrieval or {}).get("reference_recipe_ids", []),
+        summary=(result.retrieval or {}).get("summary"),
     )
