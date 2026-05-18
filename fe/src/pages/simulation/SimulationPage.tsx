@@ -18,8 +18,9 @@ import {
   getProgressPhase,
   roundToTen,
   useRunSimulation,
+  useInfiniteSimulationRecipes,
+  useSimulationRecipeSuggestions,
   useSimulationRecipeDetail,
-  useSimulationRecipes,
 } from "@/features/simulation/hooks";
 import {
   getIngredientImageSrc,
@@ -33,6 +34,8 @@ import {
 const SIMULATION_PROGRESS_DURATION_MS = 35_000;
 const SIMULATION_PROGRESS_PENDING_MAX = 95;
 const SIMULATION_PROGRESS_INTERVAL_MS = 250;
+const SIMULATION_RECIPE_PAGE_SIZE = 9;
+const SIMULATION_RECIPE_SUGGESTION_SIZE = 8;
 
 const SimulationPage = () => {
   const [step, setStep] = useState<SimulationStep>(1);
@@ -55,9 +58,30 @@ const SimulationPage = () => {
     data: recipeListResponse,
     isLoading: isRecipesLoading,
     isError: isRecipesError,
-  } = useSimulationRecipes(submittedKeyword, hasSearched && submittedKeyword.length > 0);
+    fetchNextPage: fetchNextRecipePage,
+    hasNextPage: hasNextRecipePage,
+    isFetchingNextPage: isFetchingNextRecipePage,
+  } = useInfiniteSimulationRecipes(
+    submittedKeyword,
+    hasSearched && submittedKeyword.length > 0,
+    SIMULATION_RECIPE_PAGE_SIZE
+  );
 
-  const recipes = useMemo(() => recipeListResponse?.data?.data ?? [], [recipeListResponse]);
+  const recipes = useMemo(
+    () => recipeListResponse?.pages.flatMap((page) => page.data.data) ?? [],
+    [recipeListResponse]
+  );
+
+  const { data: suggestionResponse, isLoading: isSuggestionsLoading } =
+    useSimulationRecipeSuggestions(
+      keywordInput,
+      keywordInput.trim().length > 0,
+      SIMULATION_RECIPE_SUGGESTION_SIZE
+    );
+  const recipeSuggestions = useMemo(
+    () => suggestionResponse?.data?.data ?? [],
+    [suggestionResponse]
+  );
 
   const { data: recipeDetailResponse, isLoading: isRecipeDetailLoading } =
     useSimulationRecipeDetail(selectedRecipe?.recipeId ?? null);
@@ -80,6 +104,7 @@ const SimulationPage = () => {
 
         return {
           ...ingredient,
+          unit: ingredient.unit || "g",
           baseAmount,
           currentAmount: ingredientAmountOverrides[ingredient.name] ?? baseAmount,
           minAmount: SIMULATION_INGREDIENT_MIN,
@@ -174,6 +199,16 @@ const SimulationPage = () => {
     resetResultState();
   };
 
+  const handleSuggestionSelect = (recipe: SimulationRecipeSummary) => {
+    setKeywordInput(recipe.title);
+    setSubmittedKeyword(recipe.title);
+    setHasSearched(true);
+    setStep(1);
+    setSelectedRecipe(null);
+    setIngredientAmountOverrides({});
+    resetResultState();
+  };
+
   const handleIngredientAmountChange = (ingredientName: string, nextAmount: number) => {
     setIngredientAmountOverrides((current) => ({
       ...current,
@@ -212,6 +247,9 @@ const SimulationPage = () => {
 
   const resetFlow = () => {
     setStep(1);
+    setKeywordInput("");
+    setSubmittedKeyword("");
+    setHasSearched(false);
     setSelectedRecipe(null);
     setIngredientAmountOverrides({});
     resetResultState();
@@ -244,12 +282,18 @@ const SimulationPage = () => {
                 keywordInput={keywordInput}
                 selectedRecipe={selectedRecipe}
                 recipes={recipes}
+                recipeSuggestions={recipeSuggestions}
                 isRecipesLoading={isRecipesLoading}
                 isRecipesError={isRecipesError}
+                isSuggestionsLoading={isSuggestionsLoading}
                 hasSearched={hasSearched}
+                hasNextRecipePage={hasNextRecipePage}
+                isFetchingNextRecipePage={isFetchingNextRecipePage}
                 onKeywordChange={setKeywordInput}
                 onSearchSubmit={handleSearchSubmit}
+                onSuggestionSelect={handleSuggestionSelect}
                 onRecipeSelect={handleRecipeSelect}
+                onLoadMoreRecipes={fetchNextRecipePage}
                 onNext={() => setStep(2)}
               />
             ) : null}

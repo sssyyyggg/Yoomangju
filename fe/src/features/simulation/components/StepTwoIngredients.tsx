@@ -69,6 +69,7 @@ type IngredientRowProps = {
 const IngredientRow = ({ ingredient, onAmountChange }: IngredientRowProps) => {
   const imageKey = getSimulationIngredientImageKey(ingredient.name);
   const imageSrc = getIngredientImageSrc(imageKey);
+  const unit = ingredient.unit || "g";
   const amountRef = useRef(ingredient.currentAmount);
   const intervalRef = useRef<number | null>(null);
 
@@ -121,7 +122,7 @@ const IngredientRow = ({ ingredient, onAmountChange }: IngredientRowProps) => {
             {ingredient.name}
           </p>
           <p className="mt-1 text-xs font-semibold text-[#9c7b4e]">
-            레시피 기준 {formatAmountForDisplay(ingredient.baseAmount, ingredient.unit)}
+            레시피 기준 {formatAmountForDisplay(ingredient.baseAmount, unit)}
           </p>
         </div>
       </div>
@@ -131,7 +132,7 @@ const IngredientRow = ({ ingredient, onAmountChange }: IngredientRowProps) => {
           <AmountStepButton
             direction="decrease"
             disabled={ingredient.currentAmount <= ingredient.minAmount}
-            label={`${ingredient.name} 용량 10${ingredient.unit} 줄이기`}
+            label={`${ingredient.name} 용량 10${unit} 줄이기`}
             onPressStart={() => startPressing(-10)}
             onPressEnd={stopPressing}
           />
@@ -147,28 +148,30 @@ const IngredientRow = ({ ingredient, onAmountChange }: IngredientRowProps) => {
           <AmountStepButton
             direction="increase"
             disabled={ingredient.currentAmount >= ingredient.maxAmount}
-            label={`${ingredient.name} 용량 10${ingredient.unit} 늘리기`}
+            label={`${ingredient.name} 용량 10${unit} 늘리기`}
             onPressStart={() => startPressing(10)}
             onPressEnd={stopPressing}
           />
           <IngredientAmount
             amount={ingredient.currentAmount}
-            unit={ingredient.unit}
+            unit={unit}
             className="max-[484px]:hidden"
           />
         </div>
         <div className="mt-1 grid grid-cols-[32px_minmax(0,1fr)_32px_96px] gap-3 text-[13px] font-semibold text-[#9c7b4e] max-[484px]:grid-cols-[28px_minmax(0,1fr)_28px] max-[484px]:gap-x-2">
           <span />
-          <div className="flex justify-between">
-            <span>{formatAmountForDisplay(ingredient.minAmount, ingredient.unit)}</span>
-            <span>{formatAmountForDisplay(ingredient.maxAmount, ingredient.unit)}</span>
+          <div>
+            <div className="flex justify-between">
+              <span>{formatAmountForDisplay(ingredient.minAmount, unit)}</span>
+              <span>{formatAmountForDisplay(ingredient.maxAmount, unit)}</span>
+            </div>
           </div>
           <span />
           <span />
         </div>
         <IngredientAmount
           amount={ingredient.currentAmount}
-          unit={ingredient.unit}
+          unit={unit}
           className="mt-2 hidden w-auto text-right max-[484px]:block"
         />
       </div>
@@ -215,14 +218,16 @@ type IngredientAmountProps = {
 };
 
 const IngredientAmount = ({ amount, unit, className = "" }: IngredientAmountProps) => (
-  <p
-    className={[
-      "w-24 shrink-0 text-right text-xl font-bold text-[#5d3e1d] max-[484px]:text-lg md:text-2xl",
-      className,
-    ].join(" ")}
-  >
-    {formatAmountForDisplay(amount, unit)}
-  </p>
+  <div className={["w-24 shrink-0 text-right text-[#5d3e1d]", className].join(" ")}>
+    <p className="text-xl font-bold leading-none max-[484px]:text-lg md:text-2xl">
+      {formatAmountForDisplay(amount, unit)}
+    </p>
+    {shouldShowRawAmount(amount, unit) ? (
+      <p className="mt-1 text-[11px] font-semibold leading-none text-[#9c7b4e]">
+        ({formatRawAmount(amount, unit)})
+      </p>
+    ) : null}
+  </div>
 );
 
 const formatAmountForDisplay = (amount: number, unit: string) => {
@@ -236,6 +241,11 @@ const formatAmountForDisplay = (amount: number, unit: string) => {
 
   return `${amount}${unit}`;
 };
+
+const shouldShowRawAmount = (amount: number, unit: string) =>
+  (unit === "g" || unit === "ml") && amount >= 1000;
+
+const formatRawAmount = (amount: number, unit: string) => `${amount.toLocaleString()}${unit}`;
 
 const formatConvertedAmount = (value: number) =>
   Number.isInteger(value) ? String(value) : value.toFixed(1).replace(/\.0$/, "");

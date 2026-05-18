@@ -5,7 +5,7 @@ import defaultUnderFermented from "@/assets/images/simulation/default_under_ferm
 import defaultWaterExcess from "@/assets/images/simulation/default_water_excess.png";
 import defaultWaterShortage from "@/assets/images/simulation/default_water_shortage.png";
 import defaultGrainShortage from "@/assets/images/simulation/default_GRAIN_SHORTAGE.png";
-import defaultPerfectBalance from "@/assets/images/alcohol/default.png";
+import defaultPerfectBalance from "@/assets/images/simulation/default_perfect_balance.png";
 import jungtangjuNurukExcess from "@/assets/images/simulation/jungtangju_nuruk_excess.png";
 import jungtangjuNurukShortage from "@/assets/images/simulation/jungtangju_nuruk_shortage.png";
 import jungtangjuOverFermented from "@/assets/images/simulation/jungtangju_over_fermented.png";
@@ -13,7 +13,7 @@ import jungtangjuUnderFermented from "@/assets/images/simulation/jungtangju_unde
 import jungtangjuWaterExcess from "@/assets/images/simulation/jungtangju_water_excess.png";
 import jungtangjuWaterShortage from "@/assets/images/simulation/jungtangju_water_shortage.png";
 import jungtangjuGrainShortage from "@/assets/images/simulation/jungtangju_GRAIN_SHORTAGE.png";
-import jungtangjuPerfectBalance from "@/assets/images/alcohol/jungtangju.png";
+import jungtangjuPerfectBalance from "@/assets/images/simulation/jungtangju_perfect_balance.png";
 import pureGrainWineNurukExcess from "@/assets/images/simulation/pureGrainWine_nuruk_excess.png";
 import pureGrainWineNurukShortage from "@/assets/images/simulation/pureGrainWine_nuruk_shortage.png";
 import pureGrainWineOverFermented from "@/assets/images/simulation/pureGrainWine_over_fermented.png";
@@ -21,7 +21,7 @@ import pureGrainWineUnderFermented from "@/assets/images/simulation/pureGrainWin
 import pureGrainWineWaterExcess from "@/assets/images/simulation/pureGrainWine_water_excess.png";
 import pureGrainWineWaterShortage from "@/assets/images/simulation/pureGrainWine_water_shortage.png";
 import pureGrainWineGrainShortage from "@/assets/images/simulation/pureGrainWine_GRAIN_SHORTAGE.png";
-import pureGrainWinePerfectBalance from "@/assets/images/alcohol/pureGrainWine.png";
+import pureGrainWinePerfectBalance from "@/assets/images/simulation/pureGrainWine_perfect_balance.png";
 import yakjuNurukExcess from "@/assets/images/simulation/yakju_nuruk_excess.png";
 import yakjuNurukShortage from "@/assets/images/simulation/yakju_nuruk_shortage.png";
 import yakjuOverFermented from "@/assets/images/simulation/yakju_over_fermented.png";
@@ -29,7 +29,7 @@ import yakjuUnderFermented from "@/assets/images/simulation/yakju_under_fermente
 import yakjuWaterExcess from "@/assets/images/simulation/yakju_water_excess.png";
 import yakjuWaterShortage from "@/assets/images/simulation/yakju_water_shortage.png";
 import yakjuGrainShortage from "@/assets/images/simulation/yakju_GRAIN_SHORTAGE.png";
-import yakjuPerfectBalance from "@/assets/images/alcohol/yakju.png";
+import yakjuPerfectBalance from "@/assets/images/simulation/yakju_perfect_balance.png";
 
 export const SIMULATION_CATEGORY_GRAIN_KEYS = [
   "순곡주",

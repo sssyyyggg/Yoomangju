@@ -195,6 +195,8 @@ export const SIMULATION_INGREDIENT_CATEGORY_MAP: Record<string, SimulationIngred
   황정: "약재",
   효모: "기타",
   후추: "향신료",
+  호랑이뼈: "동물성부재료",
+  고슴도치: "동물성부재료",
 };
 
 export const getSimulationIngredientCategory = (
