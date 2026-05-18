@@ -32,7 +32,6 @@ const BrewingLogTimeline: React.FC<BrewingLogTimelineProps> = ({
     <div className="bg-white rounded-[14px] py-4 px-[18px] border border-[#f0ece4] shadow-[0_1px_6px_rgba(0,0,0,0.04)]">
       {/* 헤더 행 */}
       <div className="flex items-center gap-[6px] mb-[14px]">
-        <span className="text-[14px]">📜</span>
         <span className="text-[13px] font-bold text-[#5c3d1e]">양조 기록</span>
         <span className="ml-1 text-[11px] text-[#c0a880] bg-[#faf5ee] border border-[#f0e0c8] rounded-full py-[2px] px-2 font-semibold">
           {logs.length}건

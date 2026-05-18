@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import type { BrewingFormData } from '../types';
 import { Button, Select, Input, FormField } from '@/shared/components/common';
+import nurukIcon from '@/assets/icon/nuruk.png';
 
 // ────────────────────────────────────────────────────────────────
 // BrewingCreateModal - 새 양조 일지 등록 모달
@@ -167,7 +168,7 @@ const BrewingCreateModal: React.FC<BrewingCreateModalProps> = ({
         {/* 모달 헤더 */}
         <div className="flex items-center justify-between pt-[22px] px-6 pb-[18px] border-b border-[#f0dfc8]">
           <div className="flex items-center gap-[10px]">
-            <span className="text-[22px]">🏺</span>
+            <img src={nurukIcon} alt="누룩 아이콘" className="w-8 h-8 object-contain" />
             <div>
               <h2 className="m-0 text-[18px] font-[800] text-[#2a1505] tracking-[-0.04em]">
                 {mode === 'create' ? '새 양조 일지 등록' : '양조 정보 수정'}
