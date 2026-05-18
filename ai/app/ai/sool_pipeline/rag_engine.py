@@ -402,15 +402,30 @@ class RAGEngine:
         context_blocks = []
         total_len = 0
         for i, doc in enumerate(docs[:max_docs], 1):
-            content = doc.page_content.strip()[:max_chars_per_doc]
             title = doc.metadata.get("title", "제목 없음")
             source = doc.metadata.get("source", "출처 미상")
-            
-            # [개선] LLM이 계산식이나 핵심 정보(발효일 등)를 쉽게 파악할 수 있도록 index_text 포함
-            index_text = doc.metadata.get("index_text", "")
+            recipe_id = doc.metadata.get("recipe_id")
+
+            # recipe_map에서 trs_text(원문 해석본)와 index_text(구조화 수치 요약) 모두 가져옴
+            trs_text = ""
+            index_text = ""
+            if recipe_id and recipe_id in self.recipe_map:
+                raw_text = self.recipe_map[recipe_id].get("raw_text", {})
+                trs_text = raw_text.get("trs_text", "").strip()
+                index_text = raw_text.get("index_text", "").strip()
+
+            # 본문: trs_text 우선, 없으면 page_content(임베딩용 청크) fallback
+            if trs_text:
+                main_content = trs_text[:max_chars_per_doc]
+            else:
+                main_content = doc.page_content.strip()[:max_chars_per_doc]
+
+            # index_text는 재료량·발효일 등 수치 계산에 필수. 항상 핵심 요약으로 앞에 배치.
             if index_text:
-                content = f"[{title} 핵심 요약]\n{index_text.strip()}\n\n[원문 해석본]\n{content}"
-                
+                content = f"[{title} 재료·수치 요약]\n{index_text}\n\n[원문 해석본]\n{main_content}"
+            else:
+                content = main_content
+
             header = f"[참고 정보 {i}] {title} ({source})"
             block = f"{header}\n{content}"
             if total_len + len(block) > max_total_chars:

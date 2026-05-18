@@ -412,6 +412,23 @@ class SoolMasterEngine:
         if not docs:
             return self.template_service.fallback_answer(docs, route.intent, domain=domain)
 
+        # [정규화] template/fallback/LLM 경로 모두 trs_text 기반으로 통일
+        # doc.page_content는 임베딩용 index_text 청크이므로 recipe_map에서 trs_text로 교체
+        rag_engine = self._get_rag_engine(domain)
+        enriched_docs = []
+        for doc in docs:
+            recipe_id = getattr(doc, "metadata", {}).get("recipe_id")
+            if recipe_id and recipe_id in rag_engine.recipe_map:
+                trs_text = rag_engine.recipe_map[recipe_id].get("raw_text", {}).get("trs_text", "")
+                if trs_text:
+                    enriched_docs.append(Document(
+                        page_content=trs_text.strip(),
+                        metadata=doc.metadata,
+                    ))
+                    continue
+            enriched_docs.append(doc)
+        docs = enriched_docs
+
         template_answer = self.template_service.try_template_answer(refined_query, docs, route.intent, domain=domain)
         if template_answer:
             return template_answer
@@ -419,7 +436,6 @@ class SoolMasterEngine:
         if not run_llm or not self.template_service.should_call_llm(route.intent, refined_query, docs):
             return self.template_service.fallback_answer(docs, route.intent, domain=domain)
 
-        rag_engine = self._get_rag_engine(domain)
         resources = self._get_resources(domain)
         
         llm_docs = docs
@@ -432,13 +448,6 @@ class SoolMasterEngine:
         llm_result = generate_answer(refined_query, context, intent=route.intent, domain=domain)
         
         answer = llm_result.answer
-        if route.target_title:
-            all_ids = resources.ids_by_title.get(route.target_title, set())
-            if len(all_ids) > 1:
-                first_meta = getattr(docs[0], "metadata", {})
-                src = first_meta.get("source") or first_meta.get("book_name") or "대표 문헌"
-                other_count = len(all_ids) - 1
-                answer += f"\n\n(참고: 현재 [{src}] 문헌을 바탕으로 답변드렸으며, 다른 문헌에도 {other_count}개의 '{route.target_title}' 제조법이 더 있습니다.)"
 
         return AnswerResult(
             answer=answer,

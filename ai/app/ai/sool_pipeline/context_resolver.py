@@ -100,7 +100,7 @@ class ContextResolver:
         # 명시적으로 술 이름을 2개 이상 언급했거나, 강력한 새 검색 종결어가 있으면서 (새로운 술 이름이 명시되었거나 기존 컨텍스트가 없는 경우) 무조건 새 검색
         # 단, 비교 질문(is_comparison)이면서 기존 술 컨텍스트가 있는 경우는 새 검색으로 오판하지 않음
         is_explicit_reset = (
-            self._has_explicit_search_intent(q) 
+            (self._has_explicit_search_intent(q) or self._looks_like_new_search_question(q))
             and (bool(explicit_titles) or not session.current_recipe_id)
             and not (is_comparison and session.current_recipe_id)
         )
@@ -459,9 +459,17 @@ class ContextResolver:
             return False
             
         q = question.strip()
-        # 전통주/현대주 자체를 언급하며 새로 추천/검색하는 질문은 이전 레시피 연계가 아님
-        if any(k in q for k in ["전통주", "현대주"]) and any(m in q for m in ["추천", "알려", "찾아", "검색", "종류"]):
-            return False
+        # 질문이 새로운 추천/검색을 요구하는 경우 중,
+        # '술'이나 '제품' 등 신규 주류 대상을 추천받으려는 경우 이전 레시피 연계 차단
+        # (단, '안주 추천', '페어링 추천', '어울리는 음식 추천' 등 페어링/속성 정보의 연계는 허용)
+        is_rec_verb = any(m in q for m in ["추천", "찾아", "검색", "종류", "리스트", "목록"])
+        is_rec_target = any(t in q for t in ["술", "제품", "종류", "전통주", "현대주"])
+        has_pairing_keyword = any(p in q for p in ["안주", "음식", "페어링", "요리"])
+        
+        if is_rec_verb and is_rec_target and not has_pairing_keyword:
+            if not self._has_current_recipe_reference(q, session):
+                return False
+            
         q_no_space = re.sub(r"\s+", "", q)
         
         # 방어선 1: 완전히 새로운 술 이름(엔티티)이 감지되었을 때 맥락 강제 초기화
