@@ -118,7 +118,7 @@ const NicknameForm = ({ initialNickname }: NicknameFormProps) => {
           disabled={updateMyInfoMutation.isPending}
           display="block"
           htmlStyle={buttonStyle}
-          className="shadow-md transition-opacity hover:opacity-90"
+          className="text-[16px] shadow-md transition-opacity hover:opacity-90"
         >
           {updateMyInfoMutation.isPending ? "수정 중..." : "닉네임 수정"}
         </Button>
@@ -166,7 +166,9 @@ const UserInfoCard = ({ user }: { user: UserInfo }) => {
 
         <div className="mt-5">
           <div className="mb-2 flex items-center justify-between text-[12px] font-semibold text-[#8c7762]">
-            <span>{nextLevelMeta ? `다음 레벨: ${nextLevelMeta.levelName}` : "최고 레벨 달성"}</span>
+            <span>
+              {nextLevelMeta ? `다음 레벨: ${nextLevelMeta.levelName}` : "최고 레벨 달성"}
+            </span>
             <span>{Math.round(progressPercent)}%</span>
           </div>
           <div className="h-3 overflow-hidden rounded-full bg-[#eadcc9]">
@@ -188,9 +190,7 @@ const PasswordSection = ({ email }: { email: string }) => {
     <section className="flex h-full min-h-[520px] flex-col rounded-2xl border border-um-linen bg-white/70 p-6 shadow-card">
       <div className="mb-6 flex flex-col gap-1">
         <h2 className="title5 text-um-txtblack">비밀번호 변경</h2>
-        <p className="footnote2 text-[#8c7762]">
-          이메일 인증 후 새 비밀번호로 변경할 수 있습니다.
-        </p>
+        <p className="footnote2 text-[#8c7762]">이메일 인증 후 새 비밀번호로 변경할 수 있습니다.</p>
       </div>
 
       <PasswordResetForm initialEmail={email} emailReadOnly />
@@ -208,9 +208,7 @@ const MyPage = () => {
         <section className="mx-auto flex w-full max-w-240 flex-col gap-6">
           <header className="flex flex-col gap-2">
             <h1 className="title1 text-um-txtblack">마이페이지</h1>
-            <p className="body4 text-[#6b5a47]">
-              내 정보와 보안 설정을 관리할 수 있습니다.
-            </p>
+            <p className="body4 text-[#6b5a47]">내 정보와 보안 설정을 관리할 수 있습니다.</p>
           </header>
 
           {isLoading ? (
