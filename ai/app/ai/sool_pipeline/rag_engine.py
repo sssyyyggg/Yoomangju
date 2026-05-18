@@ -76,12 +76,40 @@ class RAGEngine:
             except Exception:
                 pass
 
+        # 로컬 사전 파일 로드하여 동의어 자동 확장 및 대표명 매핑 지원
+        self.ingredient_mapping = {}
+        BLACKLIST_INGREDIENTS = {"술", "물", "밥", "기름"}
+        try:
+            dict_path = (
+                settings.modern_ingredient_dict_path 
+                if self.domain == "modern" 
+                else settings.traditional_ingredient_dict_path
+            )
+            if dict_path and dict_path.exists():
+                import json
+                with open(dict_path, "r", encoding="utf-8") as f:
+                    dict_list = json.load(f)
+                    for item in dict_list:
+                        name = item.get("name")
+                        aliases = item.get("aliases", [])
+                        if name and name not in BLACKLIST_INGREDIENTS:
+                            for alias in aliases:
+                                if alias and alias not in BLACKLIST_INGREDIENTS:
+                                    self.ingredient_mapping[alias] = name
+        except Exception:
+            pass
+
         # 재료 검색 보정용 전체 재료 목록 구성함.
         ingredient_set = set(ingredients or [])
         for item in recipes:
             for ingredient in item.get("search_meta", {}).get("ingredients_flat", []):
                 if ingredient:
                     ingredient_set.add(ingredient)
+        
+        # 사전에 기재된 동의어(aliases)들도 재료 사전에 주입하여 분석기가 인식하도록 함
+        if self.ingredient_mapping:
+            ingredient_set.update(self.ingredient_mapping.keys())
+            
         self.all_ingredients = sorted(ingredient_set, key=len, reverse=True)
         self.analyzer = QueryAnalyzer(self.all_ingredients, mapping_data=mapping_data)
 
@@ -131,6 +159,14 @@ class RAGEngine:
         """검색부터 rerank까지 실행함. 최종 후보 문서 리스트 반환함."""
         # 1. 질문 분석 (긍정/부정 조건 추출)
         analysis = self.analyzer.analyze(refined_query)
+        
+        # 동의어가 추출되었다면 대표명(canonical name)으로 매핑 치환하여 RAG 파이프라인 일관성 보장
+        if self.ingredient_mapping:
+            if analysis.get("positive"):
+                analysis["positive"] = list(set(self.ingredient_mapping.get(ing, ing) for ing in analysis["positive"]))
+            if analysis.get("negative"):
+                analysis["negative"] = list(set(self.ingredient_mapping.get(ing, ing) for ing in analysis["negative"]))
+                
         is_negative_query = bool(analysis["negative"])
         
         # 긍정 재료 검색 의도인데 매칭되는 재료나 보강 피처가 아예 없는 경우 조기 차단
