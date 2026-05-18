@@ -14,12 +14,24 @@ BOOTSTRAP_COLLECTIONS = [
         "path": settings.traditional_dataset_path,
     },
     {
+        "collection": "modern_recipe",
+        "path": settings.modern_dataset_path,
+    },
+    {
         "collection": "sources",
+        "path": settings.sources_dict_path,
+    },
+    {
+        "collection": "modern_sources",
         "path": settings.sources_dict_path,
     },
     {
         "collection": "ingredients_dict",
         "path": settings.traditional_ingredient_dict_path,
+    },
+    {
+        "collection": "modern_ingredients_dict",
+        "path": settings.modern_ingredient_dict_path,
     },
 ]
 
@@ -58,19 +70,23 @@ async def ensure_mongo_indexes():
     if db_client.db is None:
         return
 
-    recipe = db_client.db["recipe"]
+    await _ensure_recipe_indexes(db_client.db["recipe"], prefix="")
+    await _ensure_recipe_indexes(db_client.db["modern_recipe"], prefix="modern_")
     ai_logs = db_client.db["ai_logs"]
     chat_lists = db_client.db["chat_lists"]
-    await recipe.create_index("recipe_id", name="recipe_id_idx")
-    await recipe.create_index("title", name="title_idx")
-    await recipe.create_index("source", name="source_idx")
-    await recipe.create_index([("title", 1), ("source", 1)], name="title_source_idx")
-    await recipe.create_index("search_meta.ingredients_flat", name="ingredients_flat_idx")
     await ai_logs.create_index("session_id", name="ai_logs_session_id_idx")
     await ai_logs.create_index("created_at", name="ai_logs_created_at_idx")
     await chat_lists.create_index("session_id", name="chat_lists_session_id_idx")
     await chat_lists.create_index("user_id", name="chat_lists_user_id_idx")
     await chat_lists.create_index("recipe_id", name="chat_lists_recipe_id_idx")
+
+
+async def _ensure_recipe_indexes(collection, prefix: str):
+    await collection.create_index("recipe_id", name=f"{prefix}recipe_id_idx")
+    await collection.create_index("title", name=f"{prefix}title_idx")
+    await collection.create_index("source", name=f"{prefix}source_idx")
+    await collection.create_index([("title", 1), ("source", 1)], name=f"{prefix}title_source_idx")
+    await collection.create_index("search_meta.ingredients_flat", name=f"{prefix}ingredients_flat_idx")
 
 
 async def _has_collection_data(collection_name: str, existing_collections: set[str]) -> bool:

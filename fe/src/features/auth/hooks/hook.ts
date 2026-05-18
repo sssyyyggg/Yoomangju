@@ -13,15 +13,20 @@ import type {
 
 interface UseAuthUserOptions {
   enabled?: boolean;
+  alwaysRefetch?: boolean;
 }
 
-export const useAuthUser = ({ enabled = true }: UseAuthUserOptions = {}) => {
+export const useAuthUser = ({
+  enabled = true,
+  alwaysRefetch = false,
+}: UseAuthUserOptions = {}) => {
   return useQuery({
     queryKey: QUERY_KEYS.AUTH.USER(),
     queryFn: authApi.getMyInfo,
     enabled,
     retry: false,
-    staleTime: 1000 * 60 * 5,
+    staleTime: alwaysRefetch ? 0 : 1000 * 60 * 5,
+    refetchOnMount: alwaysRefetch ? "always" : undefined,
   });
 };
 
@@ -31,8 +36,10 @@ export const useLogin = () => {
   return useMutation({
     mutationFn: (payload: LoginRequest) => authApi.login(payload),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({
+      await queryClient.fetchQuery({
         queryKey: QUERY_KEYS.AUTH.USER(),
+        queryFn: authApi.getMyInfo,
+        staleTime: 1000 * 60 * 5,
       });
     },
   });

@@ -5,6 +5,7 @@ import { Loader2, LogOut, Menu, X } from "lucide-react";
 
 import logoImg from "@/assets/images/logo.png";
 import { useAuthUser, useLogout } from "@/features/auth/hooks";
+import { isPublicPath } from "@/shared/constants/routes";
 
 interface NavItem {
   label: string;
@@ -27,7 +28,8 @@ const GUEST_LINKS = [
 const AppHeader: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
-  const { data: user } = useAuthUser();
+  const shouldCheckAuth = !isPublicPath(location.pathname);
+  const { data: user } = useAuthUser({ enabled: shouldCheckAuth });
   const logoutMutation = useLogout();
   const [drawerOpen, setDrawerOpen] = useState(false);
 

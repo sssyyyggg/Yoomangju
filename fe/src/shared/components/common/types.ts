@@ -141,6 +141,7 @@ export interface InputProps {
   maxLength?: number;
   disabled?: boolean;
   readOnly?: boolean;
+  rightPadding?: string;
 }
 
 export interface FormFieldProps {

@@ -31,7 +31,7 @@ public class RecipeService {
     // 1. 위에서 만든 레포지토리 주입받기
     private final MongoRecipeRepository mongoRecipeRepository;
 
-    // 🌟 1. 기존 유지: 전체 레시피 목록 조회
+    // 1. 기존 유지: 전체 레시피 목록 조회
     public List<RecipeResponseDto> getAllRecipes() {
         List<Recipe> recipes = recipeRepository.findAll();
 
@@ -54,10 +54,10 @@ public class RecipeService {
 
         List<RecipeResponseDto> data = recipePage.getContent().stream()
                 .map(recipe -> {
-                    // 🌟 Null 안전하게 문헌 이름 리스트 추출 (sources가 아예 없을 경우 빈 리스트 반환)
+                    // Null 안전하게 문헌 이름 리스트 추출 (sources가 아예 없을 경우 빈 리스트 반환)
                     List<LiteratureResponseDto> literatures = recipe.getSources() != null ?
                             recipe.getSources().stream()
-                                    .map(source -> LiteratureResponseDto.from(source.getLiterature())) // 🌟 DTO 객체로 변환
+                                    .map(source -> LiteratureResponseDto.from(source.getLiterature())) // DTO 객체로 변환
                                     .collect(Collectors.toList())
                             : new ArrayList<>();
 
@@ -93,14 +93,22 @@ public class RecipeService {
         Recipe recipe = recipeRepository.findById(recipeId)
                 .orElseThrow(() -> new CustomException(ErrorCode.RECIPE_NOT_FOUND));
 
-        // 2. 🌟 주석 해제: 몽고DB에서 mappingKey로 번역문 및 속도 정보 조회
+        // 2. 몽고DB에서 mappingKey로 번역문 및 속도 정보 조회
         // MySQL에서 가져온 recipe의 mappingKey를 그대로 사용합니다.
         MongoRecipe mongoRecipe = mongoRecipeRepository.findByMappingKey(recipe.getMappingKey())
                 .orElse(null);
 
-        // 3. 문헌 리스트 조립
-        List<String> literatureTitles = recipe.getSources().stream()
-                .map(source -> source.getLiterature().getTitle())
+        List<RecipeDetailResponseDto.LiteratureInfo> literatures = recipe.getSources().stream()
+                .map(source -> {
+                    var literature = source.getLiterature();
+                    return RecipeDetailResponseDto.LiteratureInfo.builder()
+                            .id(literature.getId())
+                            .title(literature.getTitle())
+                            .author(literature.getAuthor())
+                            .writeAt(literature.getWriteAt())
+                            .memo(literature.getMemo())
+                            .build();
+                })
                 .collect(Collectors.toList());
 
         // 4. 재료 리스트 조립
@@ -125,9 +133,9 @@ public class RecipeService {
                 .era(recipe.getEra())
                 .country(recipe.getCountry())
                 .region(recipe.getRegion())
-                .literatureTitles(literatureTitles)
+                .literatures(literatures)
                 .ingredients(ingredients)
-                // 🌟 주석 해제: 몽고DB 데이터 매핑
+                // 몽고DB 데이터 매핑
                 // 만약 몽고DB에 해당 mappingKey를 가진 데이터가 없으면 기본 문구가 나갑니다.
                 .trsText(mongoRecipe != null ? mongoRecipe.getTrsText() : "해당 문헌의 상세 번역 내용이 준비 중입니다.")
                 .speed(mongoRecipe != null ? mongoRecipe.getSpeed() : "정보 없음")

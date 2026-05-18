@@ -7,6 +7,7 @@ from typing import Any
 from bson import ObjectId
 from pymongo.errors import PyMongoError
 
+from app.ai.sool_pipeline.types import SoolDomain
 from app.core.database import db_client
 from app.core.errors import AIServiceError, ErrorCode
 
@@ -18,18 +19,26 @@ class PipelineData:
     ingredients: list[str] = field(default_factory=list)
 
 
-async def load_pipeline_data() -> PipelineData:
+def recipe_collection_name(domain: str) -> str:
+    if domain == SoolDomain.MODERN:
+        return "modern_recipe"
+    return "recipe"
+
+
+async def load_pipeline_data(domain: str = SoolDomain.TRADITIONAL) -> PipelineData:
     """Load runtime pipeline data from MongoDB recipe documents."""
     if db_client.db is None:
         raise AIServiceError(ErrorCode.MONGO_UNAVAILABLE)
 
+
     try:
-        recipes = await _load_collection_documents("recipe")
+        collection_name = recipe_collection_name(domain)
+        recipes = await _load_collection_documents(collection_name)
     except (PyMongoError, OSError) as exc:
         raise AIServiceError(ErrorCode.MONGO_UNAVAILABLE) from exc
 
     if not recipes:
-        raise RuntimeError("MongoDB recipe collection is empty. Pipeline data cannot be loaded.")
+        raise RuntimeError(f"MongoDB {collection_name} collection is empty. Pipeline data cannot be loaded.")
 
     return PipelineData(
         recipes=recipes,
