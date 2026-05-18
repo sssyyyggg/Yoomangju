@@ -61,6 +61,17 @@ class SoolRouter:
         for t in actual_titles:
             clean_query = clean_query.replace(t, "")
 
+        # 0. 다른 책/문헌/레시피 요청 패턴 (이전 맥락의 술이 있고, 다른 책/문헌 등을 원할 때 목록으로 회귀)
+        if session and getattr(session, "current_title", None):
+            if "다른" in query and any(k in query for k in ["책", "문헌", "출처", "레시피", "것", "거", "정보"]):
+                return RouteResult(
+                    intent=SoolIntent.SIMPLE_LOOKUP,
+                    confidence=0.99,
+                    target_title=session.current_title,
+                    found_titles=[session.current_title],
+                    router_type="rule"
+                )
+
         # 0. 인사 및 도움말 (GREETING / HELP)
         if any(k in q_no_space for k in ["안녕", "하이", "반가워", "누구", "이름", "뭐하는"]):
             return RouteResult(intent=SoolIntent.GREETING, confidence=0.99)
@@ -99,15 +110,15 @@ class SoolRouter:
             scores[SoolIntent.RECOMMEND] += 15
             
         # 3. 상세 정보 (RECIPE_DETAIL)
-        if re.search(r"방법|제조법|과정|순서|단계|비율|시간|며칠|오래|걸려|온도|습도|숙성|발효|도수|재료|성분|출처|맛|향|안주|특징|유통기한|보관|제조|빚는", clean_query):
+        if re.search(r"방법|제조법|과정|순서|단계|비율|시간|며칠|오래|걸려|걸리|온도|습도|숙성|발효|도수|재료|성분|출처|맛|향|안주|특징|유통기한|보관|제조|빚는", clean_query):
             scores[SoolIntent.RECIPE_DETAIL] += 15
             
         # 4. 비교 (COMPARE) 
         unique_bases = list(set(self._base_cache[t] for t in actual_titles))
-        if re.search(r"비교|차이|다른|다르|달라|다름|공통|보다|둘\s*중|\b더\s+(?!찾|알|보|추|있|해|주|드|넣|제|빼|가|나)", clean_query) or len(unique_bases) >= 2:
+        if re.search(r"비교|차이|다른|다르|달라|다름|공통|보다|둘\s*중|\b더\s+(?!찾|알|보|추|있|해|주|드|넣|제|빼|가|나)|가장|제일|최고|최단|최저|최대|최다", clean_query) or len(unique_bases) >= 2:
             scores[SoolIntent.COMPARE] += 15  
             # 연계 질문이면서 명확한 비교 어휘가 있으면 확실한 부스트 적용
-            if is_followup and re.search(r"비교|차이|다른|다르|달라|다름|보다|둘\s*중|\b더\s+(?!찾|알|보|추|있|해|주|드|넣|제|빼|가|나)", clean_query):
+            if is_followup and re.search(r"비교|차이|다른|다르|달라|다름|보다|둘\s*중|\b더\s+(?!찾|알|보|추|있|해|주|드|넣|제|빼|가|나)|가장|제일|최고|최단|최저|최대|최다", clean_query):
                 scores[SoolIntent.COMPARE] += 50
 
         best_intent = max(scores, key=scores.get)

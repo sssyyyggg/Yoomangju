@@ -331,7 +331,9 @@ class SoolMasterEngine:
         # 확장 검색 모드(예: ~처럼, ~말고) 상태인지 판별
         is_expansion_mode = context and context.is_expansion
 
-        if found_titles and not is_expansion_mode and intent != SoolIntent.INGREDIENT_SEARCH:
+        is_lookup_or_detail = intent in [SoolIntent.SIMPLE_LOOKUP, SoolIntent.RECIPE_DETAIL]
+
+        if found_titles and (not is_expansion_mode or is_lookup_or_detail) and intent != SoolIntent.INGREDIENT_SEARCH:
             for t in found_titles:
                 if context and context.target_recipe_id and t == context.target_title:
                     if not source_ids:
@@ -375,7 +377,7 @@ class SoolMasterEngine:
         elif found_sources and not is_expansion_mode:
             target_recipe_ids |= source_ids
 
-        if is_expansion_mode:
+        if is_expansion_mode and not is_lookup_or_detail:
             target_ids_list = None
         else:
             target_ids_list = list(target_recipe_ids) if (target_recipe_ids or found_titles or found_sources or (context and context.target_recipe_id)) else None
