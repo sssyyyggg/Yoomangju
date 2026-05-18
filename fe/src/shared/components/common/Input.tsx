@@ -19,6 +19,7 @@ export const Input: React.FC<InputProps> = ({
   maxLength,
   disabled,
   readOnly,
+  rightPadding,
 }) => (
   <div style={{ position: "relative" }}>
     {icon && (
@@ -55,7 +56,9 @@ export const Input: React.FC<InputProps> = ({
       }}
       style={{
         width: "100%",
-        padding: icon ? "10px 14px 10px 34px" : "10px 14px",
+        padding: icon
+          ? `10px ${rightPadding ?? "14px"} 10px 34px`
+          : `10px ${rightPadding ?? "14px"} 10px 14px`,
         border: `1px solid ${error ? "#c0392b" : "#f0dfc8"}`,
         borderRadius: "10px",
         background: "#fff",

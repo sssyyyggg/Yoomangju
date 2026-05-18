@@ -65,8 +65,8 @@ const LoginForm = () => {
   };
 
   return (
-    <form onSubmit={handleSubmit} className="flex flex-col w-full gap-4 px-8!">
-      <div className="flex flex-col gap-5 ">
+    <form onSubmit={handleSubmit} className="flex flex-1 flex-col w-full gap-4 px-8!">
+      <div className="flex flex-col gap-8 pt-16">
         <FormField label="이메일" required error={errors.email}>
           <Input
             id="email"
@@ -94,22 +94,22 @@ const LoginForm = () => {
         {errors.submit ? <p className="footnote4 text-um-red">{errors.submit}</p> : null}
       </div>
 
-      {/* <div className="px-5 pt-8 pb-2"> */}
-      <Button
-        type="submit"
-        disabled={loginMutation.isPending}
-        display="block"
-        htmlStyle={
-          {
-            "--button-background-color": "var(--color-um-camel)",
-            "--button-color": "#ffffff",
-          } as React.CSSProperties
-        }
-        className="shadow-md transition-opacity hover:opacity-90"
-      >
-        {loginMutation.isPending ? "로그인 중..." : "로그인"}
-      </Button>
-      {/* </div> */}
+      <div className="px-5 pt-8 pb-2 mt-auto">
+        <Button
+          type="submit"
+          disabled={loginMutation.isPending}
+          display="block"
+          htmlStyle={
+            {
+              "--button-background-color": "var(--color-um-camel)",
+              "--button-color": "#ffffff",
+            } as React.CSSProperties
+          }
+          className="shadow-md transition-opacity hover:opacity-90"
+        >
+          {loginMutation.isPending ? "로그인 중..." : "로그인"}
+        </Button>
+      </div>
     </form>
   );
 };

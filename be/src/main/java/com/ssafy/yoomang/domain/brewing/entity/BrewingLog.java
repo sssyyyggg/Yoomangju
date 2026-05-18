@@ -16,7 +16,7 @@ import java.util.List;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @AllArgsConstructor
 @Builder
-public class BrewingLog extends BaseTimeEntity { // 생성/수정일 자동화 상속
+public class BrewingLog extends BaseTimeEntity {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -50,25 +50,28 @@ public class BrewingLog extends BaseTimeEntity { // 생성/수정일 자동화 �
     private List<BrewingMemo> memos = new ArrayList<>();
 
     @Column(name = "literature_name")
-    private String literatureName; // 🌟 추가: 문헌 이름 저장
+    private String literatureName;
 
-    // 신규: 경험치 중복 지급 방지 플래그 (기본값 false)
+    // 경험치 중복 지급 방지 플래그 (기본값 false)
     @Column(name = "is_exp_granted", nullable = false)
-    @Builder.Default // @Builder 사용 시 기본값 설정을 위해 필요함
+    @Builder.Default // @Builder 사용 시 기본값 설정을 위해 필요
     private Boolean isExpGranted = false;
 
-    public void update(String title, LocalDate expectedEndDate, BrewingStatus status, String literatureName) {
+    public void update(String title, LocalDate expectedEndDate, BrewingStatus status, String literatureName, Recipe recipe) {
         if (title != null) this.title = title;
         if (expectedEndDate != null) this.expectedEndDate = expectedEndDate;
         if (status != null) this.status = status;
         if (literatureName != null) this.literatureName = literatureName;
+        if (recipe != null) {
+            this.recipe = recipe;
+        }
     }
 
-    // 신규: 양조 완료 비즈니스 메서드 (상태 변경 + 경험치 지급 여부 반환)
+    // 양조 완료 비즈니스 메서드 (상태 변경 + 경험치 지급 여부 반환)
     public boolean completeBrewing() {
         this.status = BrewingStatus.COMPLETED;
 
-        // 아직 경험치를 안 받았다면? -> 플래그를 true로 바꾸고 "경험치 줘!"(true) 반환
+        // 아직 경험치를 안 받았다면? -> 플래그 true 반환
         if (!this.isExpGranted) {
             this.isExpGranted = true;
             return true;

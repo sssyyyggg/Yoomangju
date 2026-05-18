@@ -87,6 +87,9 @@ public class SimulationService {
         [유저가 실제로 넣은 재료 구성]
         %s
         
+        [유저가 설정한 양조 환경]
+        온도: %s, 발효일: %s
+        
         [백엔드 시스템 연산 결과]
         - 누락된 필수 재료: %s
         - 수분 및 물리적 상태: %s
@@ -109,7 +112,7 @@ public class SimulationService {
         """,
                 originalRecipe.getTitle(),
                 originalRecipe.getIndexText(),
-                userDetailIngredients,
+                userDetailIngredients,request.getTemperature(),request.getFermentationDays(),
                 missingText, status, estimatedAbv, estimatedAbv);
 
         String aiJsonResponse = openAiService.getSimulationFeedback(prompt);
@@ -128,10 +131,10 @@ public class SimulationService {
 
             String feedbackText = responseDto.getExpertFeedback();
             if (feedbackText != null && !feedbackText.isEmpty()) {
-                log.info("📢 전문가 피드백 TTS 변환 시작...");
+                log.info("TTS 변환 시작");
                 String base64Audio = openAiService.generateTts(feedbackText);
                 responseDto.setTtsAudioBase64(base64Audio);
-                log.info("✅ TTS 변환 완료");
+                log.info("TTS 변환 완료");
             }
 
             return responseDto;
@@ -175,9 +178,6 @@ public class SimulationService {
         if (originalGrain > 0) {
             double originalWaterRatio = originalWater / originalGrain;
             double originalNurukRatio = originalNuruk / originalGrain;
-
-            log.info("수치 검증 - 원본 물비율: {}, 유저 물비율: {}", originalWaterRatio, userWaterRatio);
-            log.info("수치 검증 - 원본 누룩비율: {}, 유저 누룩비율: {}", originalNurukRatio, userNurukRatio);
 
             // 1. 수분량 대조
             if (userWaterRatio > originalWaterRatio * 1.5) return "WATER_EXCESS";

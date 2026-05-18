@@ -1,7 +1,7 @@
 package com.ssafy.yoomang.domain.user.service;
 
-import com.ssafy.yoomang.domain.user.dto.UserResponseDto;
 import com.ssafy.yoomang.domain.user.dto.request.UserUpdateRequestDto;
+import com.ssafy.yoomang.domain.user.dto.response.UserResponseDto;
 import com.ssafy.yoomang.domain.user.entity.User;
 import com.ssafy.yoomang.domain.user.entity.UserLevel;
 import com.ssafy.yoomang.domain.user.repository.UserLevelRepository;
@@ -26,7 +26,7 @@ public class UserService {
         return UserResponseDto.from(user);
     }
 
-    @Transactional // 🌟 닉네임 수정 기능 부활
+    @Transactional
     public UserResponseDto updateMyInfo(Long userId, UserUpdateRequestDto requestDto) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new RuntimeException("사용자를 찾을 수 없습니다."));
@@ -45,7 +45,6 @@ public class UserService {
 
         if (!user.getUserLevel().getId().equals(appropriateLevel.getId())) {
             user.levelUp(appropriateLevel);
-            log.info("🎉 User {} leveled up to {}!", userId, appropriateLevel.getLevelName());
         }
     }
 }

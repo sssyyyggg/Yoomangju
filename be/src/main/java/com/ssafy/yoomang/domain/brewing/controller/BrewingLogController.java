@@ -56,7 +56,7 @@ public class BrewingLogController {
     public ApiResponse<Void> delete(@AuthenticationPrincipal Long userId,
                                     @PathVariable Long logId) {
         brewingLogService.deleteLog(userId, logId);
-        // 🌟 삭제 완료 시 메시지만 전달
+        // 삭제 완료 시 메시지만 전달
         return ApiResponse.success("양조 일지가 성공적으로 삭제되었습니다.");
     }
 

@@ -7,8 +7,10 @@ import type {
   ChatMessageResponse,
   ChatRoomsResponse,
   ChatRoomResponse,
+  DeleteChatRoomResponse,
+  UpdateChatRoomTitleRequest,
+  UpdateChatRoomTitleResponse,
 } from "./types";
-import { debugAiChat } from "./utils/chatDebug";
 import { isValidChatSessionId } from "./utils/chatSession";
 
 function normalizeMessage(
@@ -19,13 +21,14 @@ function normalizeMessage(
     ...message,
     sessionId: isValidChatSessionId(message.sessionId) ? message.sessionId : fallbackSessionId,
     relatedRecipeIds: message.relatedRecipeIds ?? [],
+    recipeIds: message.recipeIds ?? [],
   };
 }
 
 export const aiChatApi = {
   ask: async (payload: AskChatRequest): Promise<ChatMessageResponse> => {
     const response = await api.post<AskChatResponse>("/api/chats/ask", payload, {
-      timeout: 30000,
+      timeout: 50000,
     });
     return normalizeMessage(response.data.data, payload.sessionId ?? null);
   },
@@ -43,28 +46,26 @@ export const aiChatApi = {
       return [];
     }
 
-    debugAiChat("GET messages request", {
-      sessionId,
-      cursorId: cursorId ?? null,
-      url: cursorId
-        ? `/api/chats/${sessionId}/messages?cursorId=${cursorId}`
-        : `/api/chats/${sessionId}/messages`,
-    });
-
     const response = await api.get<ChatMessagesResponse>(`/api/chats/${sessionId}/messages`, {
       params: cursorId ? { cursorId } : undefined,
     });
 
-    const messages = response.data.data.map((message) => normalizeMessage(message, sessionId));
+    return response.data.data.map((message) => normalizeMessage(message, sessionId));
+  },
 
-    debugAiChat("GET messages response", {
-      sessionId,
-      cursorId: cursorId ?? null,
-      count: messages.length,
-      oldestMessageId: messages.at(-1)?.messageId ?? null,
-      newestMessageId: messages[0]?.messageId ?? null,
-    });
+  updateRoomTitle: async (
+    sessionId: string,
+    payload: UpdateChatRoomTitleRequest
+  ): Promise<ChatRoomResponse> => {
+    const response = await api.patch<UpdateChatRoomTitleResponse>(
+      `/api/chats/${sessionId}/title`,
+      payload
+    );
 
-    return messages;
+    return response.data.data;
+  },
+
+  deleteRoom: async (sessionId: string): Promise<void> => {
+    await api.delete<DeleteChatRoomResponse>(`/api/chats/${sessionId}`);
   },
 };

@@ -15,6 +15,6 @@ public interface MongoRecipeRepository extends MongoRepository<MongoRecipe, Stri
     @Query(value = "{ 'recipe_id' : ?0 }", fields = "{ 'similar_recipes' : 1, '_id' : 0 }")
     Optional<MongoRecipe> findSimilarRecipesByRecipeId(String recipeId);
 
-    // 추가: 시뮬레이션 정상 데이터만 가져오기
-    List<MongoRecipe> findByIsSimulatableTrue();
+    List<MongoRecipe> findByMappingKeyIn(List<String> mappingKeys);
+
 }

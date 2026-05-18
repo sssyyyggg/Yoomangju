@@ -26,34 +26,26 @@ const StageStepper: React.FC<StageStepperProps> = ({ stages, onStageClick }) => 
         <React.Fragment key={stage.id}>
           <div
             onClick={() => onStageClick?.(idx)}
-            className="flex flex-col items-center gap-[5px] flex-1 min-w-0 cursor-pointer transition-transform duration-150 ease-in-out"
-            onMouseEnter={(e) => (e.currentTarget.style.transform = 'translateY(-2px)')}
-            onMouseLeave={(e) => (e.currentTarget.style.transform = 'translateY(0)')}
+            className="flex flex-col items-center gap-[5px] flex-1 min-w-0 cursor-pointer transition-transform duration-150 ease-in-out hover:-translate-y-0.5"
           >
             {/* 단계 원형 뱃지 */}
             <div
-              className="w-7 h-7 rounded-full flex items-center justify-center text-[11px] font-bold shrink-0 transition-all duration-300 ease-in-out"
-              style={{
-                background: stage.completed
-                  ? 'linear-gradient(135deg, #C4956A, #a07040)'
-                  : stage.current ? '#fff' : '#f5efe8',
-                border: stage.current
-                  ? '2px solid #C4956A'
-                  : stage.completed ? 'none' : '2px solid #e8d5c0',
-                color: stage.completed ? '#fff' : stage.current ? '#C4956A' : '#c0a880',
-                boxShadow: stage.current ? '0 0 0 3px rgba(196,149,106,0.2)' : 'none',
-              }}
+              className={`w-7 h-7 rounded-full flex items-center justify-center text-[11px] font-bold shrink-0 transition-all duration-300 ease-in-out ${
+                stage.completed
+                  ? 'bg-[linear-gradient(135deg,#C4956A,#a07040)] text-white border-none'
+                  : stage.current
+                  ? 'bg-white border-2 border-[#C4956A] text-[#C4956A] shadow-[0_0_0_3px_rgba(196,149,106,0.2)]'
+                  : 'bg-[#f5efe8] border-2 border-[#e8d5c0] text-[#c0a880]'
+              }`}
             >
               {stage.completed ? '✓' : idx + 1}
             </div>
 
             {/* 단계 레이블 */}
             <span
-              className="text-[9px] text-center leading-[1.3] break-keep max-w-[44px] transition-all duration-200"
-              style={{
-                color: stage.completed ? '#7a5a30' : stage.current ? '#C4956A' : '#c0a880',
-                fontWeight: stage.current ? 800 : 600,
-              }}
+              className={`text-[9px] text-center leading-[1.3] break-keep max-w-[44px] transition-all duration-200 ${
+                stage.completed ? 'text-[#7a5a30] font-semibold' : stage.current ? 'text-[#C4956A] font-extrabold' : 'text-[#c0a880] font-semibold'
+              }`}
             >
               {stage.label}
             </span>
@@ -62,13 +54,11 @@ const StageStepper: React.FC<StageStepperProps> = ({ stages, onStageClick }) => 
           {/* 단계 사이 연결선 */}
           {idx < stages.length - 1 && (
             <div
-              className="h-[2px] shrink-0 mb-[22px] transition-colors duration-300 ease-in-out"
-              style={{
-                flex: '0 0 8px',
-                background: stages[idx + 1].completed || stage.completed
-                  ? 'linear-gradient(90deg, #C4956A, #e0b880)'
-                  : '#e8d5c0',
-              }}
+              className={`h-[2px] shrink-0 mb-[22px] transition-colors duration-300 ease-in-out flex-[0_0_8px] ${
+                stages[idx + 1].completed || stage.completed
+                  ? 'bg-[linear-gradient(90deg,#C4956A,#e0b880)]'
+                  : 'bg-[#e8d5c0]'
+              }`}
             />
           )}
         </React.Fragment>

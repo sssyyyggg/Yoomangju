@@ -97,23 +97,46 @@ const BrewingJournalPage: React.FC = () => {
 
   // ── 새 양조 일지 생성 ──
   const handleCreate = (formData: BrewingFormData) => {
+    // 시작일이 미래인지 판별
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const startDate = new Date(formData.startDate);
+    startDate.setHours(0, 0, 0, 0);
+    const isFuture = startDate > today;
+
     registerLog({
       recipeId: formData.recipeId || 1, 
       literatureId: formData.literatureId || undefined,
       title: formData.name,
       startDate: formData.startDate,
       expectedEndDate: formData.expectedEndDate,
-      status: 'IN_PROGRESS',
+      status: 'IN_PROGRESS', // 백엔드에서 무조건 IN_PROGRESS로 강제 생성함
     }, {
       onSuccess: (response: any) => {
-        // Axios interceptor에 따라 response.data 객체 안에 있거나, response 최상단에 있을 수 있음
         const newLogId = response?.data?.logId ?? response?.logId;
         if (newLogId) {
+          setSelectedId(String(newLogId));
+
+          // 미래 날짜인 경우: 생성 직후 강제로 상태를 PREPARING으로 변경하는 업데이트 요청
+          if (isFuture) {
+            updateLog({
+              logId: newLogId,
+              data: {
+                recipeId: formData.recipeId!,
+                literatureId: formData.literatureId || undefined,
+                title: formData.name,
+                startDate: formData.startDate,
+                expectedEndDate: formData.expectedEndDate,
+                status: 'PREPARING',
+              }
+            });
+          }
+
           createMemo({
             logId: newLogId,
             data: {
-              title: '양조 시작',
-              content: '전통주 양조를 시작했습니다.',
+              title: isFuture ? '양조 준비' : '양조 시작',
+              content: isFuture ? '양조 시작을 기다리고 있습니다.' : '전통주 양조를 시작했습니다.',
             }
           }, {
             onSuccess: () => {
@@ -133,7 +156,7 @@ const BrewingJournalPage: React.FC = () => {
     updateLog({
       logId: Number(selectedId),
       data: {
-        recipeId: formData.recipeId || 1,
+        recipeId: formData.recipeId!,
         literatureId: formData.literatureId || undefined,
         title: formData.name,
         startDate: formData.startDate,
@@ -183,64 +206,11 @@ const BrewingJournalPage: React.FC = () => {
 
   return (
     <div
-      className="brewing-journal-container"
-      style={{
-        width: '100%',
-        background: 'linear-gradient(160deg, #fffdf9 0%, #fdf5e6 60%, #f9edd8 100%)',
-        backgroundAttachment: 'fixed',
-        fontFamily:
-          "'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, 'Noto Sans KR', sans-serif",
-        display: 'flex',
-        flexDirection: 'column',
-      }}
+      className="brewing-journal-container w-full flex flex-col bg-[linear-gradient(160deg,#fffdf9_0%,#fdf5e6_60%,#f9edd8_100%)] bg-fixed font-['Pretendard_Variable',Pretendard,-apple-system,BlinkMacSystemFont,'Noto_Sans_KR',sans-serif] lg:h-screen lg:overflow-hidden"
     >
       <style>{`
-        /* 데스크톱: 독립 스크롤 레이아웃 */
         @media (min-width: 1025px) {
-          .brewing-journal-container {
-            height: 100vh;
-            overflow: hidden;
-          }
-          .brewing-journal-main {
-            flex: 1;
-            overflow: hidden;
-          }
-          .brewing-journal-aside {
-            height: 100%;
-            overflow-y: auto;
-            scrollbar-width: none;
-            -ms-overflow-style: none;
-          }
           .brewing-journal-aside::-webkit-scrollbar { display: none; }
-          .brewing-journal-section {
-            height: 100%;
-            overflow: hidden;
-          }
-        }
-
-        /* 모바일/태블릿: 전체 스크롤 레이아웃 */
-        @media (max-width: 1024px) {
-          .brewing-journal-container {
-            height: auto;
-            overflow: visible;
-          }
-          .brewing-journal-main {
-            grid-template-columns: 1fr !important;
-            padding: 16px 12px 40px !important; /* 모바일 패딩 최적화 */
-            height: auto !important;
-            overflow: visible !important;
-          }
-          .brewing-journal-aside {
-            height: 720px !important; /* 선반 이미지가 보일 수 있도록 충분한 높이 부여 */
-            min-height: 720px !important;
-            overflow: visible !important;
-            margin-bottom: 32px;
-            box-shadow: 0 4px 20px rgba(0,0,0,0.1); /* 모바일에서 구분감 부여 */
-          }
-          .brewing-journal-section {
-            height: auto !important;
-            overflow: visible !important;
-          }
         }
       `}</style>
 
@@ -249,19 +219,10 @@ const BrewingJournalPage: React.FC = () => {
 
       {/* ── 본문: 2컬럼 레이아웃 ── */}
       <main
-        className="brewing-journal-main"
-        style={{
-          maxWidth: '1440px',
-          margin: '0 auto',
-          padding: '20px 28px 24px',
-          display: 'grid',
-          gridTemplateColumns: '540px 1fr',
-          gap: '24px',
-          width: '100%',
-        }}
+        className="brewing-journal-main flex-1 overflow-hidden max-w-[1440px] mx-auto w-full grid grid-cols-[540px_1fr] gap-6 p-[20px_28px_24px] max-[1024px]:grid-cols-1 max-[1024px]:p-[16px_12px_40px] max-[1024px]:h-auto max-[1024px]:overflow-visible"
       >
         {/* 왼쪽: 양조 선반 + 필터 토글 */}
-        <aside className="brewing-journal-aside" style={{ borderRadius: '20px' }}>
+        <aside className="brewing-journal-aside lg:h-full lg:overflow-y-auto lg:[scrollbar-width:none] lg:[-ms-overflow-style:none] max-[1024px]:h-[720px] max-[1024px]:min-h-[720px] max-[1024px]:overflow-visible max-[1024px]:mb-8 max-[1024px]:shadow-[0_4px_20px_rgba(0,0,0,0.1)] rounded-[20px]">
           <BrewingShelf
             records={filteredRecords}
             allCount={allCount}
@@ -278,52 +239,18 @@ const BrewingJournalPage: React.FC = () => {
 
         {/* 오른쪽: 상세 정보 패널 */}
         <section
-          className="brewing-journal-section"
-          style={{
-            display: 'flex',
-            flexDirection: 'column',
-            background: 'linear-gradient(160deg, #fffefb 0%, #fdf9f2 100%)',
-            borderRadius: '20px',
-            padding: '24px',
-            border: '1px solid #f0e8d8',
-            boxShadow: '0 4px 24px rgba(120,80,30,0.08)',
-          }}
+          className="brewing-journal-section flex flex-col bg-[linear-gradient(160deg,#fffefb_0%,#fdf9f2_100%)] rounded-[20px] p-6 border border-[#f0e8d8] shadow-[0_4px_24px_rgba(120,80,30,0.08)] lg:h-full lg:overflow-hidden max-[1024px]:h-auto max-[1024px]:overflow-visible"
         >
           {/* 패널 헤더 */}
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              marginBottom: '20px',
-              paddingBottom: '16px',
-              borderBottom: '1px solid #f0e8d8',
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <span style={{ fontSize: '16px' }}>📋</span>
-              <span
-                style={{
-                  fontSize: '14px',
-                  fontWeight: 700,
-                  color: '#3a2010',
-                  letterSpacing: '-0.03em',
-                }}
-              >
+          <div className="flex items-center justify-between mb-5 pb-4 border-b border-[#f0e8d8]">
+            <div className="flex items-center gap-2">
+              <span className="text-[16px]">📋</span>
+              <span className="text-[14px] font-bold text-[#3a2010] tracking-[-0.03em]">
                 양조 상세 정보
               </span>
             </div>
             {selectedRecord && (
-              <div
-                style={{
-                  fontSize: '11px',
-                  color: '#9a7a55',
-                  background: '#fdf0e0',
-                  border: '1px solid #f0dfc8',
-                  borderRadius: '99px',
-                  padding: '3px 10px',
-                }}
-              >
+              <div className="text-[11px] text-[#9a7a55] bg-[#fdf0e0] border border-[#f0dfc8] rounded-[99px] py-[3px] px-[10px]">
                 최근 업데이트: {(() => {
                   const localUpdated = localStorage.getItem(`brewing_update_${selectedRecord.id}`);
                   const displayDate = localUpdated ? new Date(localUpdated) : new Date(selectedRecord.createdAt);
@@ -358,6 +285,7 @@ const BrewingJournalPage: React.FC = () => {
           mode={modalMode}
           initialData={modalMode === 'edit' && selectedRecord ? {
             name: selectedRecord.name,
+            recipeId: selectedRecord.recipeId,
             recipe: selectedRecord.recipe,
             recipeSource: selectedRecord.recipeSource || '',
             literatureId: selectedRecord.literatureId,

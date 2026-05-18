@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 
 import type { ChatMessage } from "@/features/ai-chat/types";
-import { debugAiChat } from "@/features/ai-chat/utils/chatDebug";
 
 const TOP_LOAD_THRESHOLD = 80;
 type UseChatScrollParams = {
@@ -84,18 +83,6 @@ export function useChatScroll({
     }
 
     const requestLoadMore = () => {
-      debugAiChat("top load check", {
-        activeSessionId,
-        hasMore,
-        isFetchingMore,
-        isLoadMoreRequested: isLoadMoreRequestedRef.current,
-        isInitialBottomReady: isInitialBottomReadyRef.current,
-        hasScrolledAwayFromTop: hasScrolledAwayFromTopRef.current,
-        scrollTop: container.scrollTop,
-        scrollHeight: container.scrollHeight,
-        clientHeight: container.clientHeight,
-      });
-
       if (
         !hasMore ||
         isFetchingMore ||
@@ -110,12 +97,6 @@ export function useChatScroll({
       previousScrollTopRef.current = container.scrollTop;
       shouldPreserveScrollRef.current = true;
       isLoadMoreRequestedRef.current = true;
-
-      debugAiChat("top reached: calling loadMore", {
-        activeSessionId,
-        previousScrollHeight: previousScrollHeightRef.current,
-        previousScrollTop: previousScrollTopRef.current,
-      });
 
       void Promise.resolve(onLoadMore()).finally(() => {
         isLoadMoreRequestedRef.current = false;
@@ -196,16 +177,6 @@ export function useChatScroll({
 
         isInitialBottomReadyRef.current = distanceFromBottom <= TOP_LOAD_THRESHOLD;
         hasScrolledAwayFromTopRef.current = container.scrollTop > TOP_LOAD_THRESHOLD;
-
-        debugAiChat("initial bottom ready checked", {
-          activeSessionId,
-          isInitialBottomReady: isInitialBottomReadyRef.current,
-          hasScrolledAwayFromTop: hasScrolledAwayFromTopRef.current,
-          scrollTop: container.scrollTop,
-          scrollHeight: container.scrollHeight,
-          clientHeight: container.clientHeight,
-          distanceFromBottom,
-        });
       }, 180);
     }
   }, [activeSessionId, isLoading, messages, scrollContainerRef, scrollToBottom]);

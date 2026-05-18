@@ -94,7 +94,7 @@ const RecipeFilterBar: React.FC<RecipeFilterBarProps> = ({
       >
         {isOpen ? '카테고리 닫기' : '카테고리 열기'}
         <span className={`inline-block transition-transform duration-300 text-[12px] ${isOpen ? 'rotate-180' : 'rotate-0'}`}>
-          ∧
+          ∨
         </span>
       </button>
     </div>

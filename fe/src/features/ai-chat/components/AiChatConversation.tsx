@@ -40,21 +40,46 @@ function AiChatConversation({
   });
   const shouldShowEmptyState = isNewChat && messages.length === 0;
 
-  if (shouldShowEmptyState) {
-    return <AiChatEmptyState composer={emptyComposer} />;
-  }
-
   if (isLoading) {
     return (
-      <div className="mx-auto flex w-full max-w-230 flex-col gap-4 px-2 pb-20 pt-10">
-        <div className="h-24 animate-pulse rounded-[34px] bg-white shadow-sm ring-1 ring-[#eee3d7]" />
-        <div className="ml-auto h-16 w-2/3 animate-pulse rounded-[28px] bg-[#f4e9dd]" />
+      <div className="mx-auto flex w-full max-w-230 flex-col gap-8 px-2 pb-24 pt-2">
+        <div className="flex gap-4">
+          <div className="size-12 shrink-0 animate-pulse rounded-full bg-white/70 shadow-sm ring-1 ring-[#eee3d7] backdrop-blur-md" />
+          <div className="min-w-0 flex-1 space-y-3">
+            <div className="h-4 w-28 animate-pulse rounded-full bg-[#eee3d7]/80 backdrop-blur-md" />
+            <div className="space-y-2 rounded-[34px] rounded-tl-md bg-white/70 px-6 py-5 shadow-sm ring-1 ring-[#eee3d7] backdrop-blur-md">
+              <div className="h-4 w-11/12 animate-pulse rounded-full bg-[#eee3d7]/90" />
+              <div className="h-4 w-8/12 animate-pulse rounded-full bg-[#eee3d7]/80" />
+              <div className="h-4 w-6/12 animate-pulse rounded-full bg-[#eee3d7]/70" />
+            </div>
+          </div>
+        </div>
+
+        <div className="ml-auto w-2/3 space-y-2 rounded-[28px] rounded-tr-md bg-[#f4e9dd]/80 px-6 py-4 shadow-sm backdrop-blur-md">
+          <div className="ml-auto h-4 w-11/12 animate-pulse rounded-full bg-[#dbc8b7]/70" />
+          <div className="ml-auto h-4 w-7/12 animate-pulse rounded-full bg-[#dbc8b7]/60" />
+        </div>
+
+        <div className="flex gap-4 opacity-75">
+          <div className="size-12 shrink-0 animate-pulse rounded-full bg-white/60 shadow-sm ring-1 ring-[#eee3d7] backdrop-blur-md" />
+          <div className="min-w-0 flex-1 space-y-3">
+            <div className="h-4 w-24 animate-pulse rounded-full bg-[#eee3d7]/70 backdrop-blur-md" />
+            <div className="space-y-2 rounded-[34px] rounded-tl-md bg-white/60 px-6 py-5 shadow-sm ring-1 ring-[#eee3d7] backdrop-blur-md">
+              <div className="h-4 w-10/12 animate-pulse rounded-full bg-[#eee3d7]/80" />
+              <div className="h-4 w-5/12 animate-pulse rounded-full bg-[#eee3d7]/70" />
+            </div>
+          </div>
+        </div>
       </div>
     );
   }
 
+  if (shouldShowEmptyState) {
+    return <AiChatEmptyState composer={emptyComposer} />;
+  }
+
   return (
-    <div className="mx-auto flex w-full max-w-230 flex-col gap-12 px-2 pb-20 pt-6">
+    <div className="mx-auto flex w-full max-w-230 flex-col gap-8 px-2 pb-20 pt-2">
       <div ref={loadMoreRef} className="h-1" />
 
       {isFetchingMore && (

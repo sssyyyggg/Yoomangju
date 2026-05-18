@@ -2,6 +2,7 @@ package com.ssafy.yoomang.domain.recipe.dto.response;
 
 import lombok.Builder;
 import lombok.Getter;
+
 import java.util.List;
 
 @Getter
@@ -18,10 +19,18 @@ public class RecipeDetailResponseDto {
     private String country;
     private String region;
 
-    // 🌟 추가: 문헌 정보
-    private List<String> literatureTitles;
+    private List<LiteratureInfo> literatures;
 
-    // 🌟 추가: 몽고DB에서 가져올 데이터
+    @Getter
+    @Builder
+    public static class LiteratureInfo {
+        private Long id;
+        private String title;
+        private String author;
+        private Integer writeAt;
+        private String memo;
+    }
+
     private String trsText;
     private String speed;
 

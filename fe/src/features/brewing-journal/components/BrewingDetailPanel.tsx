@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import type { BrewingRecord, BrewingLogEntry } from '../types';
-import { STATUS_LABEL } from '../mockData';
-import { Badge, Button } from '@/shared/components/common';
+
+import { Button } from '@/shared/components/common';
 import BrewingLogFormModal from './BrewingLogFormModal';
 import BrewingLogTimeline from './BrewingLogTimeline';
 import IconButton from './IconButton';
@@ -12,17 +12,7 @@ import { useRecipeCluster } from '../../recipes/hooks';
 import SimilarRecipeSection from '../../recipes/components/SimilarRecipeSection';
 import { useCreateMemo, useDeleteMemo, useUpdateMemo } from '../hooks';
 
-// ────────────────────────────────────────────────────────────────
-// 뱃지 색상 매핑
-// ────────────────────────────────────────────────────────────────
-const getBadgeColor = (status: string): 'grey' | 'blue' | 'green' | 'red' => {
-  switch (status) {
-    case 'fermenting': return 'blue';
-    case 'aging':      return 'green';
-    case 'completed':  return 'red';
-    default:           return 'grey';
-  }
-};
+
 
 // ────────────────────────────────────────────────────────────────
 // BrewingDetailPanel Props
@@ -133,7 +123,7 @@ const BrewingDetailPanel: React.FC<BrewingDetailPanelProps> = ({
     <div className="flex flex-col gap-4 h-full overflow-y-auto pr-[2px]">
 
       {/* ── 상단: 이름 + 상태 배지 ── */}
-      <div className="rounded-2xl py-5 px-[22px] border border-[#f0dfc8]" style={{ background: 'linear-gradient(135deg, #fff8f0 0%, #fef3e2 100%)', boxShadow: '0 2px 12px rgba(180,130,70,0.08)' }}>
+      <div className="rounded-2xl py-5 px-[22px] border border-[#f0dfc8] bg-[linear-gradient(135deg,#fff8f0_0%,#fef3e2_100%)] shadow-[0_2px_12px_rgba(180,130,70,0.08)]">
         <div className="flex items-center justify-between">
           <div className="flex-1">
             <div className="flex items-center gap-[10px]">
@@ -153,21 +143,19 @@ const BrewingDetailPanel: React.FC<BrewingDetailPanelProps> = ({
               {record.recipeSource ?? record.recipe}
             </p>
           </div>
-          <Badge color={getBadgeColor(record.status)} size="small" variant="fill">
-            {STATUS_LABEL[record.status] ?? '알 수 없음'}
-          </Badge>
+
         </div>
       </div>
 
       {/* ── 핵심 정보 그리드 ── */}
       <div className="grid grid-cols-2 gap-[10px]">
-        <InfoCard icon="📖" label="레시피"      value={record.recipe} />
-        <InfoCard icon="📜" label="문헌명"      value={record.literatureName || record.recipeSource || '알 수 없음'} />
-        <InfoCard icon="📅" label="시작일"      value={formatDate(record.startDate)} />
-        <InfoCard icon="🎯" label="완성 예정일" value={formatDate(record.expectedEndDate)} />
-        <InfoCard icon="⏱️" label="경과 일수"  value={`${elapsedDays}일`} highlight />
+        <InfoCard icon=""   label="레시피"      value={record.recipe} />
+        <InfoCard icon=""   label="문헌명"      value={record.literatureName || record.recipeSource || '알 수 없음'} />
+        <InfoCard icon=""   label="시작일"      value={formatDate(record.startDate)} />
+        <InfoCard icon=""   label="완성 예정일" value={formatDate(record.expectedEndDate)} />
+        <InfoCard icon=""   label="경과 일수"  value={`${elapsedDays}일`} highlight />
         <InfoCard
-          icon="⏳"
+          icon=""
           label={remainDays >= 0 ? '남은 일수' : '초과 일수'}
           value={remainDays >= 0 ? `${remainDays}일 남음` : `${Math.abs(remainDays)}일 초과`}
           highlight={remainDays < 0}
@@ -177,10 +165,7 @@ const BrewingDetailPanel: React.FC<BrewingDetailPanelProps> = ({
       {/* ── 메모 ── */}
       {record.memo && (
         <div className="bg-[#fffdf7] border border-[#f0e0c8] rounded-[14px] py-[14px] px-[18px]">
-          <div className="flex items-center gap-[6px] mb-2">
-            <span className="text-[14px]">📝</span>
             <span className="text-[13px] font-bold text-[#5c3d1e]">양조 메모</span>
-          </div>
           <p className="m-0 text-[13px] text-[#7a5a30] leading-[1.65]">{record.memo}</p>
         </div>
       )}
@@ -204,10 +189,10 @@ const BrewingDetailPanel: React.FC<BrewingDetailPanelProps> = ({
 
       {/* ── 완성 처리 배너 (미완성 상태일 때만 표시) ── */}
       {record.status !== 'completed' && onComplete && (
-        <div className="py-4 px-[18px] border border-[#a7f3d0] rounded-[14px]" style={{ background: 'linear-gradient(135deg, #f0fff4 0%, #e8f8ef 100%)' }}>
+        <div className="py-4 px-[18px] border border-[#a7f3d0] rounded-[14px] bg-[linear-gradient(135deg,#f0fff4_0%,#e8f8ef_100%)]">
           <div className="flex items-center justify-between gap-3">
             <div>
-              <p className="m-0 text-[13px] font-bold text-[#065f46]">한 업이 완성되었나요?</p>
+              <p className="m-0 text-[13px] font-bold text-[#065f46]">이 제조 작업을 완료하시겠습니까?</p>
               <p className="mt-[2px] mb-0 text-[11px] text-[#34d399]">제조 완료를 클릭하면 '완성' 선반으로 이동됩니다.</p>
             </div>
             <Button
@@ -262,7 +247,7 @@ interface InfoCardProps {
 const InfoCard: React.FC<InfoCardProps> = ({ icon, label, value, highlight }) => (
   <div className={`bg-white rounded-xl py-3 px-[14px] border ${highlight ? 'border-[#f0dfc8] shadow-[0_2px_8px_rgba(196,149,106,0.12)]' : 'border-[#f0ece4] shadow-[0_1px_4px_rgba(0,0,0,0.04)]'}`}>
     <div className="flex items-center gap-[5px] mb-[5px]">
-      <span className="text-[13px]">{icon}</span>
+      {icon && <span className="text-[13px]">{icon}</span>}
       <span className="text-[11px] text-[#9a8070] font-semibold">{label}</span>
     </div>
     <p className={`m-0 text-[14px] font-bold tracking-[-0.02em] ${highlight ? 'text-[#C4956A]' : 'text-[#3a2010]'}`}>

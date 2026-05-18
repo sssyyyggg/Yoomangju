@@ -14,6 +14,10 @@ import com.ssafy.yoomang.domain.chat.entity.ChatSession;
 import com.ssafy.yoomang.domain.chat.entity.mongo.ChatMessage;
 import com.ssafy.yoomang.domain.chat.repository.ChatSessionRepository;
 import com.ssafy.yoomang.domain.chat.repository.mongo.ChatMessageRepository;
+import com.ssafy.yoomang.domain.recipe.entity.MongoRecipe;
+import com.ssafy.yoomang.domain.recipe.entity.Recipe;
+import com.ssafy.yoomang.domain.recipe.repository.MongoRecipeRepository;
+import com.ssafy.yoomang.domain.recipe.repository.RecipeRepository;
 import com.ssafy.yoomang.domain.user.entity.User;
 import com.ssafy.yoomang.domain.user.repository.UserRepository;
 import com.ssafy.yoomang.global.exception.CustomException;
@@ -31,8 +35,7 @@ import org.springframework.web.client.HttpStatusCodeException;
 import org.springframework.web.client.RestTemplate;
 
 import java.time.LocalDateTime;
-import java.util.List;
-import java.util.UUID;
+import java.util.*;
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -43,34 +46,18 @@ public class ChatbotService {
     private final ChatSessionRepository chatSessionRepository;
     private final ChatMessageRepository chatMessageRepository; // 초기 생성했던 ChatHistory 대체용 repository임
     private final UserRepository userRepository;
+    private final RecipeRepository recipeRepository;
+    private final MongoRecipeRepository mongoRecipeRepository;
 
-    // 빈 등록된 RestTemplate이 있다면 생성자 주입을 받는 것이 더 좋지만, 현재 구조 유지
     private final RestTemplate restTemplate = new RestTemplate();
-    private final ObjectMapper objectMapper; // JSON 파싱을 위해 주입받습니다.
-
-    // 채팅방 생성 (MySQL 전용) -> 첫 채팅시 채팅방 생성이기에 사용하지 않음
-//    @Transactional
-//    public String createSession(Long userId) {
-//        User user = userRepository.findById(userId)
-//                .orElseThrow(() -> new IllegalArgumentException("사용자를 찾을 수 없습니다."));
-//
-//        ChatSession newSession = ChatSession.builder()
-//                .sessionId(UUID.randomUUID().toString())
-//                .user(user)
-//                .title("새로운 대화")
-//                .lastMessagePreview("대화를 시작해보세요.")
-//                .build();
-//
-//        chatSessionRepository.save(newSession);
-//        return newSession.getSessionId();
-//    }
+    private final ObjectMapper objectMapper; // JSON 파싱을 위해 주입
 
     // 채팅방 목록 조회 (MySQL 전용)
     @Transactional(readOnly = true)
     public List<ChatSessionListResponseDto> getSessionList(Long userId) {
 
-        // findAll()을 지우고, 파라미터로 받은 userId를 쿼리 메서드에 넘겨줍니다.
-        List<ChatSession> sessions = chatSessionRepository.findByUserIdOrderByUpdatedAtDesc(userId);
+        // 파라미터로 받은 userId를 쿼리 메서드에 넘김
+        List<ChatSession> sessions = chatSessionRepository.findByUserIdAndStatusOrderByUpdatedAtDesc(userId, "ACTIVE");
 
         return sessions.stream().map(session -> ChatSessionListResponseDto.builder()
                 .sessionId(session.getSessionId())
@@ -81,50 +68,101 @@ public class ChatbotService {
         ).collect(Collectors.toList());
     }
 
+    @Transactional
+    public void deleteSession(Long userId, String sessionId) {
+        // 본인의 세션이면서 ACTIVE 상태인 것만 찾아서 삭제 처리
+        ChatSession session = chatSessionRepository.findBySessionIdAndUserIdAndStatus(sessionId, userId, "ACTIVE")
+                .orElseThrow(() -> new CustomException(ErrorCode.CHAT_SESSION_NOT_FOUND));
+
+        session.delete(); // 상태를 DELETED로 변경
+    }
+
+    @Transactional
+    public ChatSessionListResponseDto updateSessionTitle(Long userId, String sessionId, String newTitle) {
+        // 본인의 세션이면서 ACTIVE 상태인 것만 조회 (삭제된 방은 수정 불가)
+        ChatSession session = chatSessionRepository.findBySessionIdAndUserIdAndStatus(sessionId, userId, "ACTIVE")
+                .orElseThrow(() -> new CustomException(ErrorCode.CHAT_SESSION_NOT_FOUND));
+
+        session.updateTitle(newTitle);
+
+        return ChatSessionListResponseDto.builder()
+                .sessionId(session.getSessionId())
+                .title(session.getTitle())
+                .lastMessagePreview(session.getLastMessagePreview())
+                .updatedAt(session.getUpdatedAt())
+                .build();
+    }
+
     // 무한 스크롤 커서 페이징 조회 (MongoDB 전용)
     @Transactional(readOnly = true)
     public List<ChatMessageResponseDto> getMessages(Long userId, String sessionId, String cursorId) {
 
-        // 1. 방이 존재하는지 확인
+        // 방이 존재하는지 확인
         ChatSession session = chatSessionRepository.findById(sessionId)
                 .orElseThrow(() -> new CustomException(ErrorCode.CHAT_SESSION_NOT_FOUND));
 
-        // 2. 남의 방인지 소유권 검증
+        // 남의 방인지 소유권 검증
         if (!session.getUser().getId().equals(userId)) {
             throw new CustomException(ErrorCode.FORBIDDEN_ACCESS); // 403 권한 없음
         }
 
-        // 3. 메시지 조회
-        List<ChatMessage> messages;
+        // 메시지 조회
+        List<ChatMessage> messages = (cursorId == null || cursorId.isEmpty())
+                ? chatMessageRepository.findTop20BySessionIdOrderByIdDesc(sessionId) // 첫 진입 시 가장 최근 메세지 조회
+                : chatMessageRepository.findTop20BySessionIdAndIdLessThanOrderByIdDesc(sessionId, cursorId); // 스크롤 시 커서 기준 이전 메세지 조회
 
-        if (cursorId == null || cursorId.isEmpty()) {
-            // 첫 진입 시 가장 최근 메시지 조회
-            messages = chatMessageRepository.findTop20BySessionIdOrderByIdDesc(sessionId);
-        } else {
-            // 스크롤 시 커서 기준 이전 메시지 조회
-            messages = chatMessageRepository.findTop20BySessionIdAndIdLessThanOrderByIdDesc(sessionId, cursorId);
-        }
+        // 모든 메시지에 포함된 Mapping Key들을 중복 없이 수집
+        List<String> allMappingKeys = messages.stream()
+                .filter(msg -> msg.getRelatedRecipeIds() != null)
+                .flatMap(msg -> msg.getRelatedRecipeIds().stream())
+                .distinct()
+                .collect(Collectors.toList());
 
-        return messages.stream().map(msg -> ChatMessageResponseDto.builder()
-                .messageId(msg.getId())
-                .role(msg.getRole())
-                .content(msg.getContent())
-                .timestamp(msg.getTimestamp())
-                .relatedRecipeIds(msg.getRelatedRecipeIds())
-                .build()
-        ).collect(Collectors.toList());
+        // MySQL에서 한 번에 조회하여 Map(Key: MappingKey, Value: PK)으로 변환
+        Map<String, Long> recipeMap = recipeRepository.findAllByMappingKeyIn(allMappingKeys)
+                .stream()
+                .collect(Collectors.toMap(Recipe::getMappingKey, Recipe::getId));
+
+        // 몽고DB에서 메타데이터 한번에 조회
+        Map<String, MongoRecipe> mongoMap = mongoRecipeRepository.findByMappingKeyIn(allMappingKeys)
+                .stream()
+                .collect(Collectors.toMap(MongoRecipe::getMappingKey, r -> r));
+
+        return messages.stream().map(msg -> {
+
+            // 각 메시지마다 가지고 있는 Mapping Key를 PK로 변환
+            List<Long> pkIds = new ArrayList<>();
+            List<ChatMessageResponseDto.RecipeInfo> infos = new ArrayList<>();
+
+            if (msg.getRelatedRecipeIds() != null) {
+                pkIds = msg.getRelatedRecipeIds().stream()
+                        .map(recipeMap::get)
+                        .filter(Objects::nonNull)
+                        .collect(Collectors.toList());
+            }
+
+            return ChatMessageResponseDto.builder()
+                    .messageId(msg.getId())
+                    .role(msg.getRole())
+                    .content(msg.getContent())
+                    .timestamp(msg.getTimestamp())
+//                    .relatedRecipeIds(msg.getRelatedRecipeIds())  // 지워도 문제 없을 시, 아예 삭제 하기
+                    .recipeIds(pkIds) // 매핑된 PK 리스트
+                    .recipeInfos(infos)
+                    .build();
+        }).collect(Collectors.toList());
     }
 
-    // 2번 패턴: 세션이 없으면 즉석에서 만들고, 바로 FastAPI로 전송!
+    // 세션이 없으면 즉석에서 만들고, 바로 FastAPI로 전송
     @Transactional
     public ChatMessageResponseDto askChatbot(Long userId, ChatbotAskRequestDto request) {
         String sessionId = request.getSessionId();
         ChatSession chatSession;
         String userQuestion = request.getQuestion();
 
-        // 1. 세션 ID가 비어있으면 즉시 "새 채팅방" 생성 (Lazy Creation)
+        // 세션 ID가 비어있으면 즉시 "새 채팅방" 생성 (Lazy Creation)
         if (sessionId == null || sessionId.trim().isEmpty()) {
-            sessionId = UUID.randomUUID().toString(); // 방금 만든 따끈따끈한 ID!
+            sessionId = UUID.randomUUID().toString(); // 즉시 만든 ID
 
             User user = userRepository.findById(userId)
                     .orElseThrow(() -> new CustomException(ErrorCode.USER_NOT_FOUND)); // 사용자가 없을때
@@ -148,7 +186,7 @@ public class ChatbotService {
             }
         }
 
-        // 2. 유저의 질문을 몽고DB에 저장 (위에서 생성한 sessionId 사용)
+        // 유저의 질문을 몽고DB에 저장 (위에서 생성한 sessionId 사용)
         ChatMessage userMessage = ChatMessage.builder()
                 .sessionId(sessionId)
                 .userId(userId)
@@ -158,40 +196,73 @@ public class ChatbotService {
                 .build();
         chatMessageRepository.save(userMessage);
 
-        // 3. FastAPI 호출 (방금 생성한 sessionId가 즉시 넘어감)
+        // FastAPI 호출 (방금 생성한 sessionId가 즉시 넘어감)
         FastApiChatResponseDto aiResponse = callFastApi(sessionId, userQuestion);
+        List<String> referenceKeys = aiResponse.getReferenceRecipeIds();
 
-        // 4. AI 답변 몽고DB 저장
+        // 매핑 키를 PK(ID)로 변환하고, 몽고DB에서 상세 정보(이름, 문헌)를 가져와 조립하는 로직
+        List<Long> recipePkIds = new ArrayList<>();
+        List<ChatMessageResponseDto.RecipeInfo> recipeInfos = new ArrayList<>();
+
+        if (referenceKeys != null && !referenceKeys.isEmpty()) {
+            // 1. RDB 조회 (PK 확보)
+            Map<String, Long> rdbMap = recipeRepository.findAllByMappingKeyIn(referenceKeys)
+                    .stream()
+                    .collect(Collectors.toMap(Recipe::getMappingKey, Recipe::getId));
+
+            // 2. 몽고DB 조회 (술 이름, 문헌명 확보)
+            Map<String, MongoRecipe> mongoMap = mongoRecipeRepository.findByMappingKeyIn(referenceKeys)
+                    .stream()
+                    .collect(Collectors.toMap(MongoRecipe::getMappingKey, r -> r));
+
+            // 3. 두 데이터를 합쳐서 DTO 리스트 생성
+            for (String key : referenceKeys) {
+                Long pk = rdbMap.get(key);
+                MongoRecipe mRecipe = mongoMap.get(key);
+
+                if (pk != null) {
+                    recipePkIds.add(pk); // 기존 배열용
+
+                    // 화면 표출용 객체 생성
+                    recipeInfos.add(ChatMessageResponseDto.RecipeInfo.builder()
+                            .recipeId(pk)
+                            .title(mRecipe != null ? mRecipe.getTitle() : "이름 없음")
+                            .source(mRecipe != null ? mRecipe.getSource() : "문헌 없음")
+                            .build());
+                }
+            }
+        }
+
+        // AI 답변 몽고DB 저장
         ChatMessage aiMessage = ChatMessage.builder()
                 .sessionId(sessionId)
                 .userId(userId)
                 .role("assistant")
                 .content(aiResponse.getAnswer())
                 .timestamp(LocalDateTime.now())
-                .relatedRecipeIds(aiResponse.getReferenceRecipeIds())
+                .relatedRecipeIds(referenceKeys) // 몽고DB에 원본 매핑키 저장
                 .build();
         chatMessageRepository.save(aiMessage);
 
-        // 5. 채팅방(MySQL) 요약 및 메시지 카운트 업데이트
+        // 채팅방(MySQL) 메시지 카운트 업데이트
         chatSession.updateSessionSummary(aiResponse.getAnswer());
         chatSessionRepository.save(chatSession);
 
-        // 6. 프론트엔드에게 새로 만들어진 sessionId와 응답 내용을 반환
+        // 프론트엔드에게 새로 만들어진 sessionId와 조립된 응답 내용을 반환
         return ChatMessageResponseDto.builder()
-                .sessionId(sessionId) // 프론트는 이걸 받아서 다음 질문 때 써야 함!
+                .sessionId(sessionId)
                 .messageId(aiMessage.getId())
                 .role(aiMessage.getRole())
                 .content(aiMessage.getContent())
                 .timestamp(aiMessage.getTimestamp())
                 .relatedRecipeIds(aiMessage.getRelatedRecipeIds())
+                .recipeIds(recipePkIds) // 기존 Long 리스트 (삭제해도 무방)
+                .recipeInfos(recipeInfos)
                 .build();
     }
 
     @Value("${ai.chatbot.url}")
     private String aiServerUrl;
-
-    // Map 타입 통신을 버리고, 객체(DTO) 기반의 안전한 통신으로 변경
-    // ... 상단 코드 생략 ...
 
     private FastApiChatResponseDto callFastApi(String sessionId, String question) {
         FastApiChatRequestDto requestDto = new FastApiChatRequestDto(sessionId, question);
@@ -212,7 +283,7 @@ public class ChatbotService {
                 FastApiApiResponse<FastApiChatResponseDto> body = responseEntity.getBody();
 
                 if (body != null && body.success() && body.data() != null) {
-                    return body.data(); // 성공하면 즉시 리턴하고 루프 탈출!
+                    return body.data(); // 성공하면 즉시 리턴하고 루프 탈출
                 } else {
                     throw new CustomException(ErrorCode.AI_INTERNAL_ERROR);
                 }
@@ -229,15 +300,15 @@ public class ChatbotService {
                         log.error("[AI 에러 발생] 시도 횟수: {}/{}, 코드: {}, 메시지: {}",
                                 attempt, maxRetries, aiErrorCode, errorDetail.message());
 
-                        // 🌟 핵심 로직: retryable이 true이고, 아직 최대 시도 횟수가 남았다면 재시도!
+                        // 핵심 로직: retryable이 true이고, 아직 최대 시도 횟수가 남았다면 재시도
                         if (errorDetail.retryable() && attempt < maxRetries) {
-                            log.info("⏳ 1초 후 AI 서버에 요청을 재시도합니다...");
+                            log.info("1초 후 AI 서버에 요청을 재시도합니다.");
                             try {
                                 Thread.sleep(1000); // 1초 대기 (백오프)
                             } catch (InterruptedException ie) {
                                 Thread.currentThread().interrupt();
                             }
-                            continue; // 🔄 다음 루프로 넘어가서 통신을 다시 시도함
+                            continue; // 다음 루프로 넘어가서 통신을 다시 시도함
                         }
 
                         // 재시도가 불가능(false)하거나, 최대 횟수를 다 썼다면 예외를 던짐

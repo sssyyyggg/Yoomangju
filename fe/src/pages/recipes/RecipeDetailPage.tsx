@@ -107,7 +107,7 @@ const RecipeDetailPage: React.FC = () => {
             display: 'grid',
             gridTemplateColumns: '1fr auto',
             gap: '48px',
-            alignItems: 'flex-start',
+            alignItems: 'flex-end',
             marginBottom: '60px',
           }}
         >

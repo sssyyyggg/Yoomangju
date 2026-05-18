@@ -13,7 +13,7 @@ public class BrewingLogRequest {
     @NotNull(message = "레시피 ID는 필수입니다.")
     private Long recipeId;
 
-    private Long literatureId; // 추가: 레시피에 해당하는 문헌 아이디
+    private Long literatureId; // 레시피에 해당하는 문헌 아이디
 
     @NotBlank(message = "제목을 입력해주세요.")
     private String title;
