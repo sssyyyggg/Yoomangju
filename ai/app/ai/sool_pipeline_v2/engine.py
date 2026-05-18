@@ -346,7 +346,7 @@ class SoolMasterEngineV2:
                     analysis=analysis,
                     docs=[],
                     recipe=answer_recipe,
-                    run_llm=False,
+                    run_llm=run_llm,
                 )
                 timings.update(answer_result.timings)
                 answer_text = answer_result.answer
@@ -516,6 +516,9 @@ class SoolMasterEngineV2:
         retrieval_payload = None
         if analysis.query_type not in [QueryType.GREETING, QueryType.HELP, QueryType.OUT_OF_DOMAIN, QueryType.UNKNOWN, QueryType.RATIO_CALCULATION]:
             retrieval_service = self._get_retrieval_service(analysis.domain)
+            modern_query_plan = None
+            if docs:
+                modern_query_plan = (getattr(docs[0], "metadata", {}) or {}).get("modern_query_plan")
             retrieval_payload = {
                 "refined_query": refined_query,
                 "is_followup": scope.is_contextual,
@@ -533,6 +536,7 @@ class SoolMasterEngineV2:
                 "query_type": analysis.query_type,
                 "verifier_called": verifier_called,
                 "verified_query_type": verified_query_type,
+                "modern_query_plan": modern_query_plan,
             }
 
         timings["total_ms"] = self._elapsed_ms(total_start)

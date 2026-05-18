@@ -477,13 +477,18 @@ class TemplateAnswerServiceV2:
         lines = ["조건에 맞는 현대주 후보를 정리했습니다."]
         for doc in docs[:4]:
             profile = self._modern_profile(doc)
+            match_level = (getattr(doc, "metadata", {}) or {}).get("match_level")
+            match_reason = (getattr(doc, "metadata", {}) or {}).get("match_reason")
             lines.append("")
-            lines.append(f"- **{profile['title']} ({profile['source']})**")
+            lines.append(f"- **{profile['title']}**")
+            lines.append(f"- 출처: {profile['source']}")
             lines.append(f"- 성분: {profile['ingredients_text']}")
+            if match_level in ["similar", "weak"]:
+                lines.append("- 질문 조건과 일치하는 근거가 약해 유사 후보로만 추천드리니 참고 부탁드립니다.")
+            if match_reason:
+                lines.append(f"- 매칭 근거: {match_reason}")
             if profile["description"]:
                 lines.append(f"- 제품 정보: {profile['description']}")
-            if profile["special_note"]:
-                lines.append(f"- 참고할 점: {profile['special_note']}")
         return AnswerResult(
             answer="\n".join(lines),
             answer_type="modern_ingredient_template",
@@ -519,17 +524,20 @@ class TemplateAnswerServiceV2:
         )
 
     def _modern_recommend_answer(self, docs: list) -> AnswerResult:
-        lines = ["조건에 맞는 현대주 후보를 추천 이유와 함께 정리했습니다."]
+        lines = ["조건에 맞는 현대주 후보를 출처 기준으로 정리했습니다."]
         for doc in docs[:4]:
             profile = self._modern_profile(doc)
-            reason = self._modern_recommend_reason(profile)
+            match_level = (getattr(doc, "metadata", {}) or {}).get("match_level")
+            match_reason = (getattr(doc, "metadata", {}) or {}).get("match_reason")
             lines.append("")
-            lines.append(f"- **{profile['title']} ({profile['source']})**")
+            lines.append(f"- **{profile['title']}**")
+            lines.append(f"- 출처: {profile['source']}")
+            lines.append(f"- 성분: {profile['ingredients_text']}")
+            if match_level in ["similar", "weak"]:
+                lines.append("- 질문 조건과 일치하는 근거가 약해 유사 후보로만 추천드리니 참고 부탁드립니다.")
+            if match_reason:
+                lines.append(f"- 매칭 근거: {match_reason}")
             lines.append(f"- 제품 정보: {profile['description']}")
-            lines.append(f"- 추천 이유: {reason}")
-            lines.append(f"- 확인된 정보: 도수 {profile['abv_text']}, 성분 {profile['ingredients_text']}")
-            if profile["special_note"]:
-                lines.append(f"- 참고할 점: {profile['special_note']}")
         return AnswerResult(
             answer="\n".join(lines),
             answer_type="modern_recommend_template",
@@ -645,7 +653,7 @@ class TemplateAnswerServiceV2:
         content = getattr(doc, "page_content", "") or ""
         title = metadata.get("title", "제목 없음")
         source = metadata.get("source", "출처 미상")
-        description = self._extract_labeled_text(content, ["제품 설명"]) or content.replace("\n", " ").strip()[:180]
+        description = self._extract_labeled_text(content, ["제품 설명"]) or self._fallback_modern_description(content)
         ingredients_text = self._extract_ingredient_text(doc) or metadata.get("ingredients") or "성분 정보 없음"
         abv = self._extract_abv(doc)
         abv_text = f"{abv:g}도" if abv is not None else "도수 정보 없음"
@@ -672,6 +680,30 @@ class TemplateAnswerServiceV2:
                 if value:
                     return value
         return None
+
+    @staticmethod
+    def _fallback_modern_description(content: str) -> str:
+        metadata_labels = (
+            "제품명",
+            "양조장",
+            "성분",
+            "도수",
+            "특이 사항",
+            "특징",
+            "데이터셋",
+        )
+        visible_parts: list[str] = []
+        for line in content.splitlines():
+            stripped = line.strip()
+            if not stripped:
+                continue
+            if any(stripped.startswith(f"{label}:") for label in metadata_labels):
+                continue
+            visible_parts.append(stripped)
+        fallback = " ".join(visible_parts).strip()
+        if fallback:
+            return fallback
+        return "제품 설명이 확인되지 않습니다."
 
     def _modern_detail_direct_answer(self, profile: dict[str, str]) -> str:
         detail_parts = [f"도수는 {profile['abv_text']}입니다.", f"양조장은 {profile['source']}입니다."]
@@ -746,12 +778,14 @@ class TemplateAnswerServiceV2:
             preview = getattr(doc, "page_content", "").replace("\n", " ").strip()
             if preview_len is not None:
                 preview = preview[:preview_len] + "..." if len(preview) > preview_len else preview
-            preview = TemplateAnswerServiceV2._format_doc_description(preview)
+            description = TemplateAnswerServiceV2._parse_doc_description(preview)
             lines.append("")
             lines.append(f"- **{title} ({source}{suffix})**")
-            if preview:
-                lines.append("- 설명:")
-                lines.append(preview)
+            if description.get("name"):
+                lines.append(f"- 술 이름: {description['name']}")
+            if description.get("content"):
+                lines.append(f"- 내용: {description['content']}")
+            lines.append(f"- 출처: {description.get('source') or source}")
         return lines
 
     @staticmethod
@@ -760,6 +794,25 @@ class TemplateAnswerServiceV2:
         content = re.sub(r"\s*(술 이름|출처|내용):\s*", r"\n\1: ", content)
         content = content.lstrip()
         return "\n".join(line.strip() for line in content.splitlines() if line.strip())
+
+    @staticmethod
+    def _parse_doc_description(content: str) -> dict[str, str]:
+        formatted = TemplateAnswerServiceV2._format_doc_description(content)
+        result = {"name": "", "source": "", "content": formatted}
+        current_key = None
+        values = {"술 이름": [], "출처": [], "내용": []}
+        for line in formatted.splitlines():
+            matched = re.match(r"^(술 이름|출처|내용):\s*(.*)$", line)
+            if matched:
+                current_key = matched.group(1)
+                values[current_key].append(matched.group(2).strip())
+            elif current_key:
+                values[current_key].append(line.strip())
+        if any(values.values()):
+            result["name"] = " ".join(values["술 이름"]).strip()
+            result["source"] = " ".join(values["출처"]).strip()
+            result["content"] = " ".join(values["내용"]).strip()
+        return result
 
     @staticmethod
     def _reference_lines(docs: list) -> list[str]:
@@ -1436,8 +1489,6 @@ def build_answer_plan(analysis: QuestionAnalysis, docs: list) -> AnswerPlan:
     if query_type == QueryType.RATIO_CALCULATION:
         return AnswerPlan(query_type=query_type, requires_llm=False, answer_strategy="ratio", context_limit=0)
     if query_type in [QueryType.RECOMMEND, QueryType.INGREDIENT_SEARCH]:
-        if analysis.domain == SoolDomain.MODERN and query_type == QueryType.RECOMMEND:
-            return AnswerPlan(query_type=query_type, requires_llm=bool(docs), answer_strategy="llm", context_limit=4)
         return AnswerPlan(query_type=query_type, requires_llm=False, answer_strategy="template", context_limit=4)
     if query_type == QueryType.SIMPLE_LOOKUP:
         return AnswerPlan(query_type=query_type, requires_llm=False, answer_strategy="detail_template", context_limit=3)

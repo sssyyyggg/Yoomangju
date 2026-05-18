@@ -13,6 +13,7 @@
 
 from __future__ import annotations
 
+import json
 import pickle
 import re
 from pathlib import Path
@@ -21,6 +22,7 @@ from typing import Any
 import torch
 from langchain_classic.retrievers import EnsembleRetriever
 from langchain_community.vectorstores import FAISS
+from openai import OpenAI, OpenAIError
 from sentence_transformers import CrossEncoder
 
 from app.ai.sool_pipeline_v2.indexing import GmsEmbeddings
@@ -31,6 +33,12 @@ from app.ai.sool_pipeline_v2.models import (
     SoolDomain,
 )
 from app.core.config import settings
+
+
+client = OpenAI(
+    api_key=settings.OPENAI_API_KEY,
+    base_url=settings.OPENAI_BASE_URL,
+)
 
 
 # --------------------
@@ -176,6 +184,144 @@ class QueryAnalyzer:
 # --------------------
 
 
+class ModernQueryPlanner:
+    """Rewrite modern product requests into retrieval terms without choosing products."""
+
+    def __init__(self, mapping_data: dict[str, Any] | None = None):
+        self.mapping_data = mapping_data or {}
+        self.optimized_mappings = self._optimize_mappings()
+
+    def plan(self, question: str) -> dict[str, Any]:
+        fallback = self._fallback_plan(question)
+        prompt = f"""
+Return JSON only. Rewrite this Korean modern-liquor recommendation request for DB retrieval.
+
+Do not choose products. Extract search terms that can be matched against product description,
+ingredients, alcohol, pairing, taste, aroma, and special note fields.
+
+JSON schema:
+{{
+  "target_food": string|null,
+  "taste_terms": string[],
+  "aroma_terms": string[],
+  "pairing_terms": string[],
+  "ingredient_terms": string[],
+  "avoid_terms": string[],
+  "rewrite_queries": string[]
+}}
+
+Question: {question}
+""".strip()
+        try:
+            response = client.chat.completions.create(
+                model=settings.OPENAI_CHAT_MODEL,
+                response_format={"type": "json_object"},
+                messages=[
+                    {"role": "system", "content": "You rewrite Korean alcohol search queries and return JSON only."},
+                    {"role": "user", "content": prompt},
+                ],
+                temperature=0,
+            )
+            payload = json.loads(response.choices[0].message.content or "{}")
+        except (OpenAIError, json.JSONDecodeError, TypeError, ValueError):
+            return fallback
+
+        return self._merge_plan(fallback, payload, question)
+
+    def _fallback_plan(self, question: str) -> dict[str, Any]:
+        terms: list[str] = self._mapping_terms(question)
+        if not terms:
+            terms = [token for token in re.split(r"\s+", question) if token]
+        terms = self._unique_terms(terms)
+        return {
+            "conditioned": self._has_specific_condition(question),
+            "target_food": self._first_food(question),
+            "taste_terms": [],
+            "aroma_terms": [],
+            "pairing_terms": terms,
+            "ingredient_terms": [],
+            "avoid_terms": [],
+            "rewrite_queries": self._rewrite_queries(question, terms),
+        }
+
+    def _merge_plan(self, fallback: dict[str, Any], payload: dict[str, Any], question: str) -> dict[str, Any]:
+        result = dict(fallback)
+        for key in ["taste_terms", "aroma_terms", "pairing_terms", "ingredient_terms", "avoid_terms", "rewrite_queries"]:
+            result[key] = self._unique_terms(list(payload.get(key) or []) + list(fallback.get(key) or []))
+        target_food = payload.get("target_food") or fallback.get("target_food")
+        result["target_food"] = str(target_food).strip() if target_food else None
+        result["conditioned"] = bool(fallback.get("conditioned") or result["target_food"])
+        result["rewrite_queries"] = self._unique_terms(result["rewrite_queries"] + self._rewrite_queries(question, self._all_positive_terms(result)))
+        return result
+
+    def _optimize_mappings(self) -> list[dict[str, Any]]:
+        optimized: list[dict[str, Any]] = []
+        allowed_categories = {"modern_pairing", "taste", "aroma", "ingredient_feature"}
+        for category, mappings in self.mapping_data.items():
+            if category not in allowed_categories or not isinstance(mappings, dict):
+                continue
+            for canonical_key, values in mappings.items():
+                synonyms: list[str] = []
+                if isinstance(values, list):
+                    synonyms = values
+                elif isinstance(values, dict):
+                    for nested_values in values.values():
+                        if isinstance(nested_values, list):
+                            synonyms.extend(nested_values)
+                synonyms = self._unique_terms([canonical_key, *synonyms])
+                if synonyms:
+                    optimized.append({"canonical_key": canonical_key, "synonyms": synonyms})
+        return optimized
+
+    def _mapping_terms(self, question: str) -> list[str]:
+        terms: list[str] = []
+        for item in self.optimized_mappings:
+            if any(synonym and synonym in question for synonym in item["synonyms"]):
+                terms.extend(item["synonyms"])
+        return self._unique_terms(terms)
+
+    def _all_positive_terms(self, plan: dict[str, Any]) -> list[str]:
+        terms: list[str] = []
+        for key in ["target_food", "taste_terms", "aroma_terms", "pairing_terms", "ingredient_terms"]:
+            value = plan.get(key)
+            if isinstance(value, str):
+                terms.append(value)
+            elif isinstance(value, list):
+                terms.extend(value)
+        return self._unique_terms(terms)
+
+    def _rewrite_queries(self, question: str, terms: list[str]) -> list[str]:
+        joined_terms = " ".join(self._unique_terms(terms)[:8])
+        queries = [question]
+        if joined_terms:
+            queries.append(f"{question} {joined_terms}")
+            queries.append(f"현대주 추천 {joined_terms}")
+        return self._unique_terms(queries)
+
+    @staticmethod
+    def _first_food(question: str) -> str | None:
+        match = re.search(r"([가-힣A-Za-z0-9]+)(?:랑|와|과|에)\s*잘?\s*어울", question)
+        return match.group(1) if match else None
+
+    @staticmethod
+    def _has_specific_condition(question: str) -> bool:
+        markers = [
+            "어울", "페어링", "안주", "맛", "향", "달", "상큼", "산미", "도수",
+            "낮", "높", "과일", "포도", "회", "고기", "치즈", "디저트", "탄산",
+        ]
+        return any(marker in question for marker in markers)
+
+    @staticmethod
+    def _unique_terms(values: list[Any]) -> list[str]:
+        result: list[str] = []
+        for value in values:
+            text = str(value or "").strip()
+            if not text or text in result:
+                continue
+            result.append(text)
+        return result
+
+
 def build_retrieval_plan(analysis: QuestionAnalysis) -> RetrievalPlan:
     query_type = analysis.query_type
     category_filters = list(analysis.constraints.include_ingredient_categories)
@@ -184,6 +330,12 @@ def build_retrieval_plan(analysis: QuestionAnalysis) -> RetrievalPlan:
     if query_type == QueryType.SIMPLE_LOOKUP:
         candidate_strategy = "exact"
         rerank_strategy = "skip"
+    elif analysis.domain == SoolDomain.MODERN and query_type == QueryType.RECOMMEND and not analysis.entities.titles:
+        candidate_strategy = "broad"
+        rerank_strategy = "default"
+    elif analysis.domain == SoolDomain.MODERN and query_type == QueryType.INGREDIENT_SEARCH and not analysis.entities.titles:
+        candidate_strategy = "constrained"
+        rerank_strategy = "small"
     elif analysis.entities.sources and analysis.entities.recipe_ids and query_type == QueryType.RECOMMEND:
         candidate_strategy = "scoped_results_recommend"
         rerank_strategy = "small"
@@ -286,6 +438,7 @@ class RetrievalService:
 
         self.all_ingredients = sorted(ingredient_set, key=len, reverse=True)
         self.query_analyzer = QueryAnalyzer(self.all_ingredients, mapping_data=mapping_data)
+        self.modern_query_planner = ModernQueryPlanner(mapping_data=mapping_data)
         self.ingredient_category_map = ingredient_category_map or {}
         self._ingredients_by_recipe_id = {
             recipe_id: item.get("search_meta", {}).get("ingredients_flat", [])
@@ -312,6 +465,7 @@ class RetrievalService:
         category_filters = plan.include_ingredient_categories
 
         ingredient_seed_docs = self._ingredient_seed_candidates(keyword_boosts, category_filters)
+        modern_plan = None
 
         if plan.candidate_strategy in ["scoped_results_recommend", "scoped_results_constrained", "scoped_results_compare", "scoped_results_detail", "scoped_compare_context", "scoped_detail"]:
             initial_docs = self._scoped_result_candidates(plan.target_recipe_ids)
@@ -325,14 +479,22 @@ class RetrievalService:
             candidate_count = self._rerank_candidate_k(plan, bool(forbidden_ids))
             candidates = initial_docs[:candidate_count]
             ranked = self._rerank_candidates(search_query, candidates, keyword_boosts, bool(forbidden_ids))
+            if modern_plan is not None and not ranked:
+                ranked = candidates
             if not ranked and plan.query_type == QueryType.RECOMMEND:
                 ranked = self._dedupe_docs(candidates, plan.query_type)
             ranked = self._dedupe_docs(ranked, plan.query_type)
             return search_query, ranked[:self._final_k(plan.query_type)]
 
-        retriever = self._get_dynamic_retriever(plan)
-        self._set_retriever_k(retriever, self._search_k(plan, bool(forbidden_ids)))
-        initial_docs = retriever.invoke(search_query) or []
+        if self._should_use_modern_planner(plan):
+            modern_plan = self.modern_query_planner.plan(plan.search_query)
+            search_queries = modern_plan.get("rewrite_queries") or [search_query]
+            search_query = " | ".join(search_queries[:4])
+            initial_docs = self._retrieve_multi_query(plan, search_queries, bool(forbidden_ids))
+        else:
+            retriever = self._get_dynamic_retriever(plan)
+            self._set_retriever_k(retriever, self._search_k(plan, bool(forbidden_ids)))
+            initial_docs = retriever.invoke(search_query) or []
 
         if plan.target_recipe_ids:
             initial_docs = self._inject_exact_matches(initial_docs, plan.target_recipe_ids)
@@ -351,7 +513,9 @@ class RetrievalService:
             initial_docs = ingredient_seed_docs + initial_docs
 
         initial_docs = self._unique_by_content(initial_docs)
-        if plan.query_type == QueryType.INGREDIENT_SEARCH:
+        if modern_plan is not None:
+            initial_docs = self._score_modern_candidates(initial_docs, modern_plan)
+        if plan.query_type == QueryType.INGREDIENT_SEARCH and modern_plan is None:
             initial_docs = self._apply_positive_filter(initial_docs, keyword_boosts, category_filters, strict=True)
         if not initial_docs:
             return search_query, []
@@ -366,7 +530,117 @@ class RetrievalService:
                 ranked = self._dedupe_docs(candidates, plan.query_type)
 
         ranked = self._dedupe_docs(ranked, plan.query_type)
+        if modern_plan is not None:
+            ranked = self._rank_modern_candidates(ranked)
         return search_query, ranked[:self._final_k(plan.query_type)]
+
+    def _should_use_modern_planner(self, plan: RetrievalPlan) -> bool:
+        if self.domain != SoolDomain.MODERN:
+            return False
+        if plan.query_type not in [QueryType.RECOMMEND, QueryType.INGREDIENT_SEARCH]:
+            return False
+        return plan.candidate_strategy in ["broad", "constrained"]
+
+    def _retrieve_multi_query(self, plan: RetrievalPlan, search_queries: list[str], has_negative_filter: bool) -> list:
+        retriever = self._get_dynamic_retriever(plan)
+        self._set_retriever_k(retriever, max(self._search_k(plan, has_negative_filter), settings.FAISS_K))
+        docs: list = []
+        for query in search_queries[:4]:
+            query = str(query or "").strip()
+            if not query:
+                continue
+            try:
+                docs.extend(retriever.invoke(query) or [])
+            except Exception:
+                continue
+        return docs
+
+    def _score_modern_candidates(self, docs: list, modern_plan: dict[str, Any]) -> list:
+        direct_terms = self._modern_terms([modern_plan.get("target_food")])
+        positive_terms = self._modern_terms(
+            direct_terms
+            + list(modern_plan.get("taste_terms") or [])
+            + list(modern_plan.get("aroma_terms") or [])
+            + list(modern_plan.get("pairing_terms") or [])
+            + list(modern_plan.get("ingredient_terms") or [])
+        )
+        avoid_terms = self._modern_terms(list(modern_plan.get("avoid_terms") or []))
+        conditioned = bool(modern_plan.get("conditioned"))
+
+        for doc in docs:
+            haystack = self._modern_doc_text(doc)
+            direct_matches = [term for term in direct_terms if term in haystack]
+            positive_matches = [term for term in positive_terms if term in haystack]
+            avoid_matches = [term for term in avoid_terms if term in haystack]
+
+            score = len(set(positive_matches)) * 2.0 + len(set(direct_matches)) * 4.0
+            score -= len(set(avoid_matches)) * 3.0
+            rerank_score = float(getattr(doc, "metadata", {}).get("rerank_score") or 0.0)
+            score += min(max(rerank_score, -1.0), 3.0)
+
+            if not conditioned:
+                match_level = None
+            elif direct_terms and direct_matches:
+                match_level = "direct"
+            elif positive_matches:
+                match_level = "similar"
+            else:
+                match_level = "weak"
+
+            doc.metadata["modern_query_plan"] = modern_plan
+            doc.metadata["modern_relevance_score"] = round(score, 4)
+            doc.metadata["match_level"] = match_level
+            doc.metadata["matched_terms"] = sorted(set(direct_matches + positive_matches))
+            doc.metadata["match_reason"] = self._modern_match_reason(match_level, direct_terms, doc.metadata["matched_terms"]) if match_level else None
+
+        return docs
+
+    @staticmethod
+    def _rank_modern_candidates(docs: list) -> list:
+        return sorted(
+            docs,
+            key=lambda doc: (
+                {"direct": 2, "similar": 1, "weak": 0}.get(doc.metadata.get("match_level"), 0),
+                doc.metadata.get("modern_relevance_score", -999.0),
+                doc.metadata.get("rerank_score", -999.0),
+            ),
+            reverse=True,
+        )
+
+    @staticmethod
+    def _modern_terms(values: list[Any]) -> list[str]:
+        result: list[str] = []
+        for value in values:
+            text = str(value or "").strip().lower()
+            if not text:
+                continue
+            parts = [text] if " " not in text else [text, *text.split()]
+            for part in parts:
+                part = part.strip()
+                if len(part) < 2 or part in result:
+                    continue
+                result.append(part)
+        return result
+
+    @staticmethod
+    def _modern_doc_text(doc) -> str:
+        metadata = getattr(doc, "metadata", {}) or {}
+        values = [
+            getattr(doc, "page_content", "") or "",
+            metadata.get("title", ""),
+            metadata.get("source", ""),
+            metadata.get("ingredients", ""),
+            metadata.get("alcohol", ""),
+        ]
+        return " ".join(str(value or "").lower() for value in values)
+
+    @staticmethod
+    def _modern_match_reason(match_level: str, direct_terms: list[str], matched_terms: list[str]) -> str:
+        if match_level == "direct":
+            return f"DB 원문에서 핵심 조건({', '.join(direct_terms)})이 확인됩니다."
+        if match_level == "similar":
+            return f"직접 조건 매칭은 약하지만 유사 조건({', '.join(matched_terms[:5])})이 확인됩니다."
+        return "질문 조건과 직접 맞는 DB 근거가 약해 유사 후보로만 볼 수 있습니다."
 
     def docs_to_payload(self, docs: list) -> list[dict[str, Any]]:
         payload = []

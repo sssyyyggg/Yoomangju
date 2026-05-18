@@ -410,6 +410,11 @@ class AnalysisService:
 
         explicit_titles = self.find_titles_in_question(q, domain)
         explicit_sources = self.find_sources_in_question(q, domain)
+        preliminary_constraints = self._extract_constraints(
+            q,
+            self.knowledge_by_domain[domain],
+            explicit_titles,
+        )
 
         if (session.last_action == "WAITING_FOR_SELECTION" or session.pending_results) and self._looks_like_selection_input(q, session):
             return ScopeResolution(
@@ -447,6 +452,7 @@ class AnalysisService:
             )
 
         result_matches = self._find_matching_result_items(q, session)
+        is_new_constraint_search = self._looks_like_new_constraint_search(q, preliminary_constraints, result_matches)
         if (
             session.last_results
             and (
@@ -457,6 +463,7 @@ class AnalysisService:
                 or (self._has_abv_signal(q) and any(marker in q for marker in ("그중", "그 중", "그거 말고", "말고", "만", "이상", "이하", "전후")))
             )
             and not self._looks_like_fresh_lookup_request(q)
+            and not is_new_constraint_search
         ):
             primary = result_matches[0] if result_matches else session.last_results[0]
             return ScopeResolution(
@@ -1642,6 +1649,62 @@ class AnalysisService:
         if not has_constraint_signal:
             return False
         return any(marker in question for marker in ("걸로", "것만", "만", "위주", "보여줘", "추천"))
+
+    @staticmethod
+    def _looks_like_new_constraint_search(
+        question: str,
+        constraints: QueryConstraints,
+        result_matches: list[dict],
+    ) -> bool:
+        if result_matches:
+            return False
+        has_constraint_signal = bool(
+            constraints.include_ingredients
+            or constraints.exclude_ingredients
+            or constraints.include_ingredient_categories
+            or constraints.meta_features
+        )
+        if not has_constraint_signal:
+            return False
+        contextual_markers = (
+            "\uc774 \uc911",
+            "\uc774\uc911",
+            "\uadf8 \uc911",
+            "\uadf8\uc911",
+            "\uc5ec\uae30\uc11c",
+            "\ubc29\uae08",
+            "\uc704\uc5d0\uc11c",
+            "\uc704",
+            "\uc55e\uc5d0\uc11c",
+            "\uc55e",
+            "\ud6c4\ubcf4",
+            "\uacb0\uacfc",
+            "\ubaa9\ub85d",
+            "\ucd94\ucc9c\ud55c",
+            "\ucd94\ucc9c\ud574\uc900",
+            "\uc774\uac70",
+            "\uadf8\uac70",
+            "\uc774 \uc220",
+            "\uadf8 \uc220",
+            "\ub9d0\uace0",
+            "\ub9cc",
+            "\uc911\uc5d0\uc11c",
+        )
+        if any(marker in question for marker in contextual_markers):
+            return False
+        fresh_search_markers = (
+            "\ub4e4\uc5b4\uac04",
+            "\ub4e4\uc5b4\uac00",
+            "\ub123\uc740",
+            "\ub123\uace0",
+            "\ud3ec\ud568",
+            "\uc0ac\uc6a9",
+            "\uc7ac\ub8cc",
+            "\uad00\ub828",
+            "\uc788\ub294 \uc220",
+            "\uc220",
+        )
+        return any(marker in question for marker in fresh_search_markers)
 
     def _find_matching_result_items(self, question: str, session: SoolChatSessionV2) -> list[dict]:
         matched: list[dict] = []
