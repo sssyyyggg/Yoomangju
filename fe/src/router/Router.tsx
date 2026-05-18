@@ -1,5 +1,7 @@
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, type ReactNode } from "react";
 import { createBrowserRouter } from "react-router-dom";
+
+import ProtectedRoute from "@/features/auth/components/ProtectedRoute";
 
 const MainPage = lazy(() => import("@/pages/main/MainPage"));
 const NotFoundPage = lazy(() => import("@/pages/NotFoundPage"));
@@ -16,55 +18,39 @@ const SimulationPage = lazy(() => import("@/pages/simulation/SimulationPage"));
 
 const LoadingFallback = () => null;
 
+const withSuspense = (element: ReactNode) => (
+  <Suspense fallback={<LoadingFallback />}>{element}</Suspense>
+);
+
+const withProtectedSuspense = (element: ReactNode) => (
+  <ProtectedRoute>{withSuspense(element)}</ProtectedRoute>
+);
+
 export const router = createBrowserRouter([
   {
     path: "/",
-    element: (
-      <Suspense fallback={<LoadingFallback />}>
-        <MainPage />
-      </Suspense>
-    ),
+    element: withSuspense(<MainPage />),
   },
 
   {
     path: "/login",
-    element: (
-      <Suspense fallback={<LoadingFallback />}>
-        <LoginPage />
-      </Suspense>
-    ),
+    element: withSuspense(<LoginPage />),
   },
   {
     path: "/signup",
-    element: (
-      <Suspense fallback={<LoadingFallback />}>
-        <SignupPage />
-      </Suspense>
-    ),
+    element: withSuspense(<SignupPage />),
   },
   {
     path: "/find-password",
-    element: (
-      <Suspense fallback={<LoadingFallback />}>
-        <FindPasswordPage />
-      </Suspense>
-    ),
+    element: withSuspense(<FindPasswordPage />),
   },
   {
     path: "/brewing-journal",
-    element: (
-      <Suspense fallback={<LoadingFallback />}>
-        <BrewingJournalPage />
-      </Suspense>
-    ),
+    element: withProtectedSuspense(<BrewingJournalPage />),
   },
   {
     path: "/chatbot",
-    element: (
-      <Suspense fallback={<LoadingFallback />}>
-        <AiChatPage />
-      </Suspense>
-    ),
+    element: withProtectedSuspense(<AiChatPage />),
   },
   {
     path: "/chatbot/:sessionId",
@@ -76,42 +62,22 @@ export const router = createBrowserRouter([
   },
   {
     path: "/recipes",
-    element: (
-      <Suspense fallback={<LoadingFallback />}>
-        <RecipesPage />
-      </Suspense>
-    ),
+    element: withProtectedSuspense(<RecipesPage />),
   },
   {
     path: "/recipes/:recipeId",
-    element: (
-      <Suspense fallback={<LoadingFallback />}>
-        <RecipeDetailPage />
-      </Suspense>
-    ),
+    element: withProtectedSuspense(<RecipeDetailPage />),
   },
   {
     path: "/simulation",
-    element: (
-      <Suspense fallback={<LoadingFallback />}>
-        <SimulationPage />
-      </Suspense>
-    ),
+    element: withProtectedSuspense(<SimulationPage />),
   },
   {
     path: "/mypage",
-    element: (
-      <Suspense fallback={<LoadingFallback />}>
-        <MyPage />
-      </Suspense>
-    ),
+    element: withProtectedSuspense(<MyPage />),
   },
   {
     path: "*",
-    element: (
-      <Suspense fallback={<LoadingFallback />}>
-        <NotFoundPage />
-      </Suspense>
-    ),
+    element: withSuspense(<NotFoundPage />),
   },
 ]);

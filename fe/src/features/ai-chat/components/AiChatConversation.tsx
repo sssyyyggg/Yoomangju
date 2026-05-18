@@ -42,7 +42,7 @@ function AiChatConversation({
 
   if (isLoading) {
     return (
-      <div className="mx-auto flex w-full max-w-230 flex-col gap-8 px-2 pb-24 pt-8">
+      <div className="mx-auto flex w-full max-w-230 flex-col gap-8 px-2 pb-24 pt-2">
         <div className="flex gap-4">
           <div className="size-12 shrink-0 animate-pulse rounded-full bg-white/70 shadow-sm ring-1 ring-[#eee3d7] backdrop-blur-md" />
           <div className="min-w-0 flex-1 space-y-3">
@@ -79,7 +79,7 @@ function AiChatConversation({
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-230 flex-col gap-12 px-2 pb-20 pt-6">
+    <div className="mx-auto flex w-full max-w-230 flex-col gap-8 px-2 pb-20 pt-2">
       <div ref={loadMoreRef} className="h-1" />
 
       {isFetchingMore && (
