@@ -149,13 +149,13 @@ const BrewingDetailPanel: React.FC<BrewingDetailPanelProps> = ({
 
       {/* ── 핵심 정보 그리드 ── */}
       <div className="grid grid-cols-2 gap-[10px]">
-        <InfoCard icon="📖" label="레시피"      value={record.recipe} />
-        <InfoCard icon="📜" label="문헌명"      value={record.literatureName || record.recipeSource || '알 수 없음'} />
-        <InfoCard icon="📅" label="시작일"      value={formatDate(record.startDate)} />
-        <InfoCard icon="🎯" label="완성 예정일" value={formatDate(record.expectedEndDate)} />
-        <InfoCard icon="⏱️" label="경과 일수"  value={`${elapsedDays}일`} highlight />
+        <InfoCard icon=""   label="레시피"      value={record.recipe} />
+        <InfoCard icon=""   label="문헌명"      value={record.literatureName || record.recipeSource || '알 수 없음'} />
+        <InfoCard icon=""   label="시작일"      value={formatDate(record.startDate)} />
+        <InfoCard icon=""   label="완성 예정일" value={formatDate(record.expectedEndDate)} />
+        <InfoCard icon=""   label="경과 일수"  value={`${elapsedDays}일`} highlight />
         <InfoCard
-          icon="⏳"
+          icon=""
           label={remainDays >= 0 ? '남은 일수' : '초과 일수'}
           value={remainDays >= 0 ? `${remainDays}일 남음` : `${Math.abs(remainDays)}일 초과`}
           highlight={remainDays < 0}
@@ -165,10 +165,7 @@ const BrewingDetailPanel: React.FC<BrewingDetailPanelProps> = ({
       {/* ── 메모 ── */}
       {record.memo && (
         <div className="bg-[#fffdf7] border border-[#f0e0c8] rounded-[14px] py-[14px] px-[18px]">
-          <div className="flex items-center gap-[6px] mb-2">
-            <span className="text-[14px]">📝</span>
             <span className="text-[13px] font-bold text-[#5c3d1e]">양조 메모</span>
-          </div>
           <p className="m-0 text-[13px] text-[#7a5a30] leading-[1.65]">{record.memo}</p>
         </div>
       )}
@@ -250,7 +247,7 @@ interface InfoCardProps {
 const InfoCard: React.FC<InfoCardProps> = ({ icon, label, value, highlight }) => (
   <div className={`bg-white rounded-xl py-3 px-[14px] border ${highlight ? 'border-[#f0dfc8] shadow-[0_2px_8px_rgba(196,149,106,0.12)]' : 'border-[#f0ece4] shadow-[0_1px_4px_rgba(0,0,0,0.04)]'}`}>
     <div className="flex items-center gap-[5px] mb-[5px]">
-      <span className="text-[13px]">{icon}</span>
+      {icon && <span className="text-[13px]">{icon}</span>}
       <span className="text-[11px] text-[#9a8070] font-semibold">{label}</span>
     </div>
     <p className={`m-0 text-[14px] font-bold tracking-[-0.02em] ${highlight ? 'text-[#C4956A]' : 'text-[#3a2010]'}`}>
