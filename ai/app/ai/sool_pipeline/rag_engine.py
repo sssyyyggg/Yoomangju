@@ -220,14 +220,32 @@ class RAGEngine:
         
         # 중복 제거
         keyword_boosts = list(set(keyword_boosts))
+        features = list(analysis.get("features", []))
         
-        if keyword_boosts:
+        if keyword_boosts or features:
             try:
-                # 보충되는 키워드 문서들도 금지 목록(부정 조건)은 피해가야 함
-                keyword_only_docs = self.bm25.invoke(" ".join(keyword_boosts))
+                # 1. 2644개 문서 집합에서 키워드/피처 매칭 문서를 직접 발굴하여 BM25 한계 극복 및 메타 연동 보장
+                exact_keyword_docs = []
+                if keyword_boosts:
+                    exact_keyword_docs = [doc for doc in self.bm25.docs if self._doc_has_any_keyword(doc, keyword_boosts)]
+                
+                exact_feature_docs = []
+                if features:
+                    exact_feature_docs = [doc for doc in self.bm25.docs if self._doc_has_any_keyword(doc, features)]
+                
                 if forbidden_ids:
-                    keyword_only_docs = [d for d in keyword_only_docs if d.metadata.get("recipe_id") not in forbidden_ids]
-                initial_docs = keyword_only_docs[:10] + initial_docs
+                    exact_keyword_docs = [d for d in exact_keyword_docs if d.metadata.get("recipe_id") not in forbidden_ids]
+                    exact_feature_docs = [d for d in exact_feature_docs if d.metadata.get("recipe_id") not in forbidden_ids]
+                
+                # 보충되는 키워드 문서들도 금지 목록(부정 조건)은 피해가야 함
+                keyword_only_docs = []
+                if keyword_boosts:
+                    keyword_only_docs = self.bm25.invoke(" ".join(keyword_boosts))
+                    if forbidden_ids:
+                        keyword_only_docs = [d for d in keyword_only_docs if d.metadata.get("recipe_id") not in forbidden_ids]
+                
+                # 결합 (우선순위: 재료 직접 매칭 > 메타피처 매칭 > BM25 키워드 매칭)
+                initial_docs = exact_keyword_docs + exact_feature_docs[:15] + keyword_only_docs[:10] + initial_docs
             except Exception:
                 pass
 
@@ -502,7 +520,6 @@ class RAGEngine:
             recipe_id = doc.metadata.get("recipe_id")
             if recipe_id and recipe_id in self._ingredients_by_recipe_id:
                 real_ingredients = self._ingredients_by_recipe_id[recipe_id]
-                # 제외할 단어(예: 멥쌀)가 실제 재료명(예: 멥쌀가루)의 일부인 경우에도 필터링함
                 if any(any(ex in ing for ing in real_ingredients) for ex in excluded_ingredients):
                     continue
             
@@ -511,7 +528,7 @@ class RAGEngine:
 
 
     def _doc_has_any_keyword(self, doc, keyword_boosts: list[str]):
-        """문서의 재료 목록 또는 본문에 추출 키워드 중 하나라도 포함되어 있는지 확인함 (부분 일치)."""
+        """문서의 재료 목록, 본문, 또는 search_meta 카테고리/피처에 추출 키워드가 포함되어 있는지 확인함."""
         recipe_id = doc.metadata.get("recipe_id")
         content = doc.page_content
         
@@ -525,6 +542,22 @@ class RAGEngine:
                 real_ingredients = self._ingredients_by_recipe_id[recipe_id]
                 if any(kb in ing for ing in real_ingredients):
                     return True
+            # search_meta 이용한 검색로직 
+            # 3. search_meta의 카테고리 및 facets에서 확인
+            if recipe_id and recipe_id in self.recipe_map:
+                recipe = self.recipe_map[recipe_id]
+                search_meta = recipe.get("search_meta", {})
+                if search_meta:
+                    # categories list 확인 (예: ["증류주", "약용주", "단양주"])
+                    categories = search_meta.get("categories", [])
+                    if any(kb in cat for cat in categories):
+                        return True
+                    
+                    # facets dict 값 확인 (예: {"speed": "느림"})
+                    facets = search_meta.get("facets", {})
+                    if any(kb in str(val) for val in facets.values() if val):
+                        return True
+                        
         return False
 
     @staticmethod
