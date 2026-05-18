@@ -2,11 +2,18 @@ import axios, { AxiosError } from "axios";
 
 import { API_BASE_URL } from "@/shared/constants/api";
 import { QUERY_KEYS } from "@/shared/constants/queryKeys";
+import { isPublicPath } from "@/shared/constants/routes";
 import { queryClient } from "@/shared/lib/queryClient";
 import { ApiError, type ApiErrorResponse } from "@/shared/types/commonApiType";
 
-const AUTH_PATHS = new Set(["/login", "/signup"]);
+const AUTH_API_PATHS = new Set([
+  "/api/auth/login",
+  "/api/auth/signup",
+  "/api/auth/password/reset-request",
+  "/api/auth/password/reset",
+]);
 const SESSION_EXPIRED_STATUSES = new Set([401, 403]);
+const DEFAULT_ERROR_MESSAGE = "서버 요청에 문제가 생겼습니다. 관리자에게 문의하세요.";
 
 let isSessionExpiredHandling = false;
 
@@ -24,20 +31,18 @@ function getRequestPath(url = ""): string {
   }
 }
 
-function isAuthPath(url = ""): boolean {
-  return AUTH_PATHS.has(getRequestPath(url));
+function isAuthApiPath(url = ""): boolean {
+  return AUTH_API_PATHS.has(getRequestPath(url));
 }
 
 function getSafeErrorMessage(error: AxiosError<ApiErrorResponse>): string {
-  if (!error.response) {
-    if (error.code === "ECONNABORTED") {
-      return "요청 시간이 초과되었습니다. 잠시 후 다시 시도해주세요.";
-    }
+  const message = error.response?.data?.message;
 
-    return "네트워크 오류가 발생했습니다. 연결 상태를 확인해주세요.";
+  if (typeof message === "string" && message.trim()) {
+    return message;
   }
 
-  return error.response.data?.message ?? "API 요청 중 오류가 발생했습니다.";
+  return DEFAULT_ERROR_MESSAGE;
 }
 
 function handleSessionExpired(message: string) {
@@ -51,13 +56,9 @@ function handleSessionExpired(message: string) {
     queryKey: QUERY_KEYS.AUTH.ALL,
   });
 
-  if (typeof window !== "undefined") {
-    const publicPaths = ["/", "/login", "/signup", "/find-password"];
-
-    if (!publicPaths.includes(window.location.pathname)) {
-      window.alert(message);
-      window.location.replace("/login");
-    }
+  if (typeof window !== "undefined" && !isPublicPath(window.location.pathname)) {
+    window.alert(message);
+    window.location.replace("/login");
   }
 
   setTimeout(() => {
@@ -77,7 +78,7 @@ api.interceptors.response.use(
       return Promise.reject(new ApiError(message, 0, errorCode));
     }
 
-    if (status && SESSION_EXPIRED_STATUSES.has(status) && isAuthPath(requestUrl)) {
+    if (status && SESSION_EXPIRED_STATUSES.has(status) && isAuthApiPath(requestUrl)) {
       return Promise.reject(new ApiError(message, status, errorCode));
     }
 

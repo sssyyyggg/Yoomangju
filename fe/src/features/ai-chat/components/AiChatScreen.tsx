@@ -13,13 +13,18 @@ function AiChatScreen() {
     activeSessionId,
     createRoom,
     draft,
+    draftError,
     hasNextPage,
     isAsking,
     isFetchingNextPage,
     isMessagesLoading,
+    isResolvingInitialRoom,
     isTabletOrBelow,
     loadMoreMessages,
     messages,
+    prefetchRoom,
+    removeRoom,
+    renameRoom,
     rooms,
     roomsLoading,
     scrollContainerRef,
@@ -35,7 +40,8 @@ function AiChatScreen() {
   const composer = (
     <AiChatComposer
       draft={draft}
-      disabled={!draft.trim()}
+      disabled={draft.length === 0}
+      errorMessage={draftError}
       locked={isAsking}
       onChangeDraft={setDraft}
       onSubmit={() => void sendQuestion(draft)}
@@ -48,8 +54,8 @@ function AiChatScreen() {
       : "fixed bottom-5 left-0 right-0 z-10";
 
   return (
-    <div className="h-screen overflow-hidden bg-[linear-gradient(180deg,#fffcf8_0%,#fffdfb_100%)] text-um-txtblack">
-      <div className="flex h-full">
+    <div className="h-dvh overflow-hidden bg-[linear-gradient(180deg,#fffcf8_0%,#fffdfb_100%)] text-um-txtblack">
+      <div className="flex h-full min-h-0">
         {isTabletOrBelow && sidebarOpen && (
           <button
             type="button"
@@ -73,6 +79,9 @@ function AiChatScreen() {
                 activeSessionId={activeSessionId}
                 isLoading={roomsLoading}
                 onSelectRoom={selectRoom}
+                onPrefetchRoom={prefetchRoom}
+                onRenameRoom={renameRoom}
+                onDeleteRoom={removeRoom}
                 onCreateRoom={createRoom}
                 onToggleSidebar={toggleSidebar}
               />
@@ -80,10 +89,10 @@ function AiChatScreen() {
           )}
         </AnimatePresence>
 
-        <div className={`relative flex h-full min-w-0 flex-1 flex-col ${contentOffsetClass}`}>
+        <div className={`relative flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden ${contentOffsetClass}`}>
           <div className="pointer-events-none absolute inset-x-0 top-0 h-90 bg-[radial-gradient(circle_at_56%_34%,rgba(255,244,190,0.42)_0%,rgba(255,255,255,0)_55%)]" />
 
-          <header className="relative z-10 flex items-start justify-between bg-transparent px-6 pb-2 pt-4 lg:px-10">
+          <header className="relative z-10 flex shrink-0 items-start justify-between bg-transparent px-2 pb-2 pt-4 lg:px-10">
             <div className="flex items-center gap-4">
               {!sidebarOpen && (
                 <button
@@ -100,7 +109,7 @@ function AiChatScreen() {
             <img
               src={logoImage}
               alt="우망주"
-              className="h-12 w-auto cursor-pointer object-contain"
+              className="h-12 w-auto cursor-pointer object-contain hover:bg-[#f0e7d1] rounded-2xl px-2"
               onClick={() => navigate("/")}
             />
 
@@ -111,7 +120,7 @@ function AiChatScreen() {
             <div ref={scrollContainerRef} className="min-h-0 flex-1 overflow-y-auto px-2 lg:px-10">
               <AiChatConversation
                 messages={messages}
-                isLoading={isMessagesLoading}
+                isLoading={isMessagesLoading || isResolvingInitialRoom}
                 isNewChat={!activeSessionId}
                 activeSessionId={activeSessionId}
                 hasMore={hasNextPage}

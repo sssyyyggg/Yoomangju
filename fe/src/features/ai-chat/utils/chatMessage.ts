@@ -6,6 +6,18 @@ export type NumberedOption = {
   value: string;
 };
 
+export type RecipeReferenceBlock =
+  | {
+      type: "text";
+      content: string;
+    }
+  | {
+      type: "recipeLink";
+      label: string;
+      href: string;
+      suffix: string;
+    };
+
 export function createPendingUserMessage(
   question: string,
   sessionId: string | null
@@ -17,6 +29,7 @@ export function createPendingUserMessage(
     content: question,
     timestamp: new Date().toISOString(),
     relatedRecipeIds: [],
+    recipeIds: [],
     status: "sending",
   };
 }
@@ -29,6 +42,7 @@ export function createPendingAssistantMessage(sessionId: string | null): ChatMes
     content: "",
     timestamp: new Date().toISOString(),
     relatedRecipeIds: [],
+    recipeIds: [],
     isPending: true,
     status: "pending",
   };
@@ -36,7 +50,7 @@ export function createPendingAssistantMessage(sessionId: string | null): ChatMes
 
 export function createErrorAssistantMessage(
   sessionId: string | null,
-  content = "답변을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요."
+  content = "답변을 가져오지 못했어요. 잠시 후 다시 시도해주세요."
 ): ChatMessage {
   return {
     sessionId,
@@ -45,6 +59,7 @@ export function createErrorAssistantMessage(
     content,
     timestamp: new Date().toISOString(),
     relatedRecipeIds: [],
+    recipeIds: [],
     status: "error",
   };
 }
@@ -58,7 +73,20 @@ export function formatChatMessageTime(timestamp: string) {
   }).format(new Date(timestamp));
 }
 
-export function parseNumberedSelection(content: string): {
+export function getVisibleAssistantContent(content: string) {
+  const metadataDelimiterMatch = content.match(/(^|\n)---+\s*(\n|$)/);
+
+  if (!metadataDelimiterMatch || metadataDelimiterMatch.index === undefined) {
+    return content;
+  }
+
+  return content.slice(0, metadataDelimiterMatch.index).trimEnd();
+}
+
+export function parseNumberedSelection(
+  content: string,
+  relatedRecipeIds?: string[]
+): {
   intro: string;
   options: NumberedOption[];
 } | null {
@@ -84,7 +112,10 @@ export function parseNumberedSelection(content: string): {
     }
   }
 
-  if (options.length < 2 || !content.includes(SELECTION_OPTION_TRIGGER_TEXT)) {
+  const hasSelectionTrigger = content.includes(SELECTION_OPTION_TRIGGER_TEXT);
+  const hasRelatedRecipes = Boolean(relatedRecipeIds?.length);
+
+  if (options.length < 2 || !hasSelectionTrigger || hasRelatedRecipes) {
     return null;
   }
 
@@ -92,6 +123,78 @@ export function parseNumberedSelection(content: string): {
     intro: introLines.join("\n").trim(),
     options,
   };
+}
+
+export function parseRecipeReferenceBlocks(
+  content: string,
+  relatedRecipeIds: string[],
+  recipeIds: number[] = []
+): RecipeReferenceBlock[] | null {
+  if (relatedRecipeIds.length === 0 && recipeIds.length === 0) {
+    return null;
+  }
+
+  const blocks: RecipeReferenceBlock[] = [];
+  const textBuffer: string[] = [];
+  const flushText = () => {
+    const text = textBuffer.join("\n").trim();
+
+    if (text) {
+      blocks.push({
+        type: "text",
+        content: text,
+      });
+    }
+
+    textBuffer.length = 0;
+  };
+
+  content.split("\n").forEach((line) => {
+    const match = line.match(/^(\d+)\.\s+\*\*(.+?)\*\*(.*)$/);
+    const optionIndex = match ? Number(match[1]) - 1 : -1;
+    const recipeId = recipeIds[optionIndex] ?? relatedRecipeIds[optionIndex];
+
+    if (match && recipeId) {
+      flushText();
+      blocks.push({
+        type: "recipeLink",
+        label: `${match[1]}. ${match[2]}`,
+        href: `/recipes/${recipeId}`,
+        suffix: match[3].trim(),
+      });
+      return;
+    }
+
+    textBuffer.push(line);
+  });
+
+  flushText();
+
+  return blocks.some((block) => block.type === "recipeLink") ? blocks : null;
+}
+
+function isRecipeDetailContent(content: string) {
+  const hasRecipeDetailClassification = content.includes("질문 분류: RECIPE_DETAIL");
+  const hasRecipeDetailSections =
+    content.includes("제조법:") && content.includes("재료:") && content.includes("과정:");
+  const hasLiteratureRecipeHeading = /^#{1,6}\s+\[[^\]]+\]\s+.+/m.test(content);
+
+  return hasRecipeDetailClassification || hasRecipeDetailSections || hasLiteratureRecipeHeading;
+}
+
+export function canCopyAssistantMessage(message: ChatMessage) {
+  const visibleContent = getVisibleAssistantContent(message.content);
+
+  if (message.role !== "assistant" || message.status !== "sent" || !visibleContent.trim()) {
+    return false;
+  }
+
+  return (
+    Boolean(
+      parseRecipeReferenceBlocks(visibleContent, message.relatedRecipeIds, message.recipeIds)
+    ) ||
+    isRecipeDetailContent(visibleContent)
+  );
 }
 
 export function normalizeChatRole(role: string): ChatMessage["role"] {
@@ -109,6 +212,7 @@ export function toChatMessage(
     content: message.content,
     timestamp: message.timestamp,
     relatedRecipeIds: message.relatedRecipeIds ?? [],
+    recipeIds: message.recipeIds ?? [],
     status: "sent",
   };
 }

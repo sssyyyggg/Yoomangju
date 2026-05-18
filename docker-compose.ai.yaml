@@ -1,0 +1,33 @@
+services:
+  yoomang-fastapi:
+    image: jylee102/yoomang-ai:${TAG}
+    container_name: yoomang-fastapi
+    restart: always
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env.ai
+    environment:
+      MONGO_HOST: yoomang-mongodb
+      HF_HOME: /cache/huggingface
+      HF_HUB_CACHE: /cache/huggingface
+      SENTENCE_TRANSFORMERS_HOME: /cache/huggingface
+      TRANSFORMERS_CACHE: /cache/huggingface
+      HF_HUB_OFFLINE: "1"
+      TRANSFORMERS_OFFLINE: "1"
+    networks:
+      - yoomang-net
+    volumes:
+      - ./ai/data:/app/data # JSON/전처리 데이터 유지
+      - /home/ubuntu/ai_models/huggingface:/cache/huggingface # 모델 다운로드 캐시 유지
+    healthcheck:
+      test: [ "CMD", "curl", "-f", "http://localhost:8000/health" ]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 120s
+    profiles: [ "ai" ]
+
+networks:
+  yoomang-net:
+    external: true
