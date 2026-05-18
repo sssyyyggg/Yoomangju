@@ -246,7 +246,7 @@ class SoolRouter:
     def is_out_of_domain(self, q: str, found_titles: list[str] | None = None):
         if found_titles:
             return False
-        ood_keywords = ["주식", "코딩", "야구", "축구", "영화", "수학", "영어 번역", "파이썬", "코드", "날씨"]
+        ood_keywords = ["주식", "코딩", "야구", "축구", "영화", "수학", "영어 번역", "파이썬", "코드", "날씨","게임"]
         return any(k in q for k in ood_keywords)
 
     def _find_matches_fast(self, query: str, target_type: str) -> list[str]:

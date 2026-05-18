@@ -121,7 +121,12 @@ class QueryAnalyzer:
                     for ing in self.all_ingredients:
                         if ing in part and ing.strip():
                             found.add(ing)
-        return list(found)
+        # 중복 포함 관계 제거
+        filtered = []
+        for f in found:
+            if not any(f != sf and f in sf for sf in found):
+                filtered.append(f)
+        return filtered
 
     def _extract_positive(self, query: str, exclude: list[str] = None) -> list[str]:
         """질문에서 긍정적으로 언급된 재료 추출 (부정어 제외)."""

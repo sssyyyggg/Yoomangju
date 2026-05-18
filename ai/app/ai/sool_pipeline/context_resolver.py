@@ -84,7 +84,13 @@ class ContextResolver:
 
         # 2. 명시적 새 검색 판단 (의도가 확실한 독립 질문 리셋)
         # 명시적으로 술 이름을 2개 이상 언급했거나, 강력한 새 검색 종결어가 있으면서 (새로운 술 이름이 명시되었거나 기존 컨텍스트가 없는 경우) 무조건 새 검색
-        if len(explicit_titles) >= 2 or (self._has_explicit_search_intent(q) and (bool(explicit_titles) or not session.current_recipe_id)):
+        # 단, 비교 질문(is_comparison)이면서 기존 술 컨텍스트가 있는 경우는 새 검색으로 오판하지 않음
+        is_explicit_reset = (
+            self._has_explicit_search_intent(q) 
+            and (bool(explicit_titles) or not session.current_recipe_id)
+            and not (is_comparison and session.current_recipe_id)
+        )
+        if len(explicit_titles) >= 2 or is_explicit_reset:
             return ContextResolution(
                 is_contextual=False,
                 context_type=ContextType.RECIPE,
@@ -131,6 +137,21 @@ class ContextResolver:
                     explicit_sources=explicit_sources,
                     is_expansion=is_referential or is_expansion,
                 )
+
+        # 3.5. 지시대명사 기반 단일 레시피 연계 우선 판단
+        if self._has_current_recipe_reference(q, session):
+            return ContextResolution(
+                is_contextual=True,
+                context_type=ContextType.RECIPE,
+                route_question=q,
+                search_question=self._with_current_recipe_context(q, session),
+                target_recipe_id=session.current_recipe_id,
+                target_title=session.current_title,
+                target_source=session.current_source,
+                explicit_titles=explicit_titles,
+                explicit_sources=explicit_sources,
+                is_expansion=is_expansion,
+            )
 
         # 4. 목록 기반 스코프 질문 판단 (결과 리스트 내 재검색/필터)
         if self._looks_like_result_scope_question(q, session):
@@ -418,7 +439,7 @@ class ContextResolver:
             return False
         markers = [
             r"둘\s*중", r"이\s*중", r"그\s*중", "목록", "결과", "추천한", "위에", "앞에서", "방금", 
-            r"그거\s*중에", "중에서", "다시", r"한\s*번\s*더", "다른","이거", "더", "좁혀", "필터", "골라"
+            "중에서", "다시", r"한\s*번\s*더", "다른", "더", "좁혀", "필터", "골라"
         ]
         if any(re.search(marker, q) for marker in markers):
             return True
