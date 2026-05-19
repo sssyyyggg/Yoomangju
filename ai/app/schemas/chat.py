@@ -1,13 +1,15 @@
 # FastAPI 엔드포인트에서 사용할 요청(Request) 및 응답(Response) 스키마 정의
 from typing import List, Literal, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import AliasChoices, BaseModel, Field
 
 class ChatRequest(BaseModel):
     user_id: int | None = None
     session_id: str
     question: str
-    liquorType: Literal["traditional", "modern"]
+    liquorType: Literal["traditional", "modern"] = Field(
+        validation_alias=AliasChoices("liquorType", "liquor_type"),
+    )
 
 class ChatResponse(BaseModel):
     # session_id: str
