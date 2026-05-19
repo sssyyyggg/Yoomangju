@@ -188,18 +188,18 @@ export interface RecipeDetail {
   era: string;
   country: string;
   region: string;
-  literatureTitles: Literature[];
+  literatures: Literature[];
   trsText: string; // 번역 텍스트
   speed: string;   // 속도/기간 정보
   ingredients: Ingredient[];
-  processes: ProcessStep[];
+  processes?: ProcessStep[];
 }
 
 export interface Ingredient {
   name: string;
   amount: number;
-  unit: string;
-  note: string;
+  unit: string | null;
+  note: string | null;
 }
 
 export interface ProcessStep {
@@ -219,6 +219,9 @@ export interface RecipeDetailResponse {
 export interface Literature {
   id: number;
   title: string;
+  author?: string;
+  writeAt?: number;
+  memo?: string;
 }
 
 /** 전체 문헌 목록 조회 응답 */

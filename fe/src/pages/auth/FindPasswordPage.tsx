@@ -1,7 +1,7 @@
 import PasswordResetForm from "@/features/auth/components/PasswordResetForm";
 import AppHeader from "@/shared/components/layout/AppHeader";
 import { Link } from "react-router-dom";
-import UMANGJU from "@/assets/images/logo.png";
+import UMANGJU from "@/assets/images/logo.webp";
 
 const FindPasswordPage = () => {
   return (

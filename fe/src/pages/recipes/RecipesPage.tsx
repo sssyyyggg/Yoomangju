@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useCallback, useRef, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import AppHeader from '@/shared/components/layout/AppHeader';
 import type { RecipeFilters } from '@/features/recipes/types';
 import { FILTER_ALL } from '@/features/recipes/types';
@@ -10,11 +10,24 @@ import { useInfiniteSearchRecipes } from '@/features/recipes/hooks';
 
 const PAGE_SIZE = 9;
 
+type RecipeListRouteState = {
+  recipeFilters?: {
+    inputValue: string;
+    searchQuery: string;
+    filters: RecipeFilters;
+    isFilterOpen: boolean;
+  };
+};
+
 const RecipesPage: React.FC = () => {
-  const [inputValue, setInputValue] = useState(''); // 입력 중인 텍스트 (타이핑 시)
-  const [searchQuery, setSearchQuery] = useState(''); // 실제 검색에 사용될 텍스트 (엔터 시)
-  const [filters, setFilters] = useState<RecipeFilters>(createDefaultFilters);
-  const [isFilterOpen, setIsFilterOpen] = useState(true);
+  const location = useLocation();
+  const restoredRouteState = (location.state as RecipeListRouteState | null)?.recipeFilters;
+  const [inputValue, setInputValue] = useState(restoredRouteState?.inputValue ?? ''); // 입력 중인 텍스트 (타이핑 시)
+  const [searchQuery, setSearchQuery] = useState(restoredRouteState?.searchQuery ?? ''); // 실제 검색에 사용될 텍스트 (엔터 시)
+  const [filters, setFilters] = useState<RecipeFilters>(
+    restoredRouteState?.filters ?? createDefaultFilters
+  );
+  const [isFilterOpen, setIsFilterOpen] = useState(restoredRouteState?.isFilterOpen ?? true);
 
   // 무한 스크롤 감지용 ref
   const observerTarget = useRef<HTMLDivElement>(null);
@@ -106,10 +119,19 @@ const RecipesPage: React.FC = () => {
     if (isNavigatingToDetail) return;
     
     setIsNavigatingToDetail(true);
-    navigate(`/recipes/${recipeId}`);
+    navigate(`/recipes/${recipeId}`, {
+      state: {
+        recipeFilters: {
+          inputValue,
+          searchQuery,
+          filters,
+          isFilterOpen,
+        },
+      },
+    });
     
     setTimeout(() => setIsNavigatingToDetail(false), 500);
-  }, [navigate, isNavigatingToDetail]);
+  }, [filters, inputValue, isFilterOpen, isNavigatingToDetail, navigate, searchQuery]);
 
   const hasActiveFilters = searchQuery.trim() || Object.values(filters).some((v) => 
     Array.isArray(v) ? !v.includes(FILTER_ALL) : v !== FILTER_ALL

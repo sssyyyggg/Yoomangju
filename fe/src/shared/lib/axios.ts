@@ -1,5 +1,6 @@
 import axios, { AxiosError } from "axios";
 
+import { useAiChatStore } from "@/features/ai-chat/store/useAiChatStore";
 import { API_BASE_URL } from "@/shared/constants/api";
 import { QUERY_KEYS } from "@/shared/constants/queryKeys";
 import { isPublicPath } from "@/shared/constants/routes";
@@ -55,6 +56,10 @@ function handleSessionExpired(message: string) {
   queryClient.removeQueries({
     queryKey: QUERY_KEYS.AUTH.ALL,
   });
+  queryClient.removeQueries({
+    queryKey: QUERY_KEYS.chatbot.ALL(),
+  });
+  useAiChatStore.getState().reset();
 
   if (typeof window !== "undefined" && !isPublicPath(window.location.pathname)) {
     window.alert(message);

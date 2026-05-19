@@ -1,7 +1,7 @@
-import nurukBabyImg from "@/assets/images/level/nuruk_baby.png";
-import nurukExpertImg from "@/assets/images/level/nuruk_expert.png";
-import nurukJuniorImg from "@/assets/images/level/nuruk_junior.png";
-import nurukMasterImg from "@/assets/images/level/nuruk_master.png";
+import nurukBabyImg from "@/assets/images/level/nuruk_baby.webp";
+import nurukExpertImg from "@/assets/images/level/nuruk_expert.webp";
+import nurukJuniorImg from "@/assets/images/level/nuruk_junior.webp";
+import nurukMasterImg from "@/assets/images/level/nuruk_master.webp";
 
 export const USER_LEVELS = [
   {

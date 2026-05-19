@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { LOGIN_API, SIGNUP_API } from "@/features/auth/constants";
-import UMANGJU from "@/assets/images/logo.png";
+import UMANGJU from "@/assets/images/logo.webp";
 interface AuthLayoutProps {
   children: ReactNode;
   subtitle: string;

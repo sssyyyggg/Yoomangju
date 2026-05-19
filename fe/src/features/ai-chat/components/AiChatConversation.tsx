@@ -13,7 +13,8 @@ type AiChatConversationProps = {
   isFetchingMore: boolean;
   scrollContainerRef: RefObject<HTMLDivElement | null>;
   onLoadMore: () => Promise<unknown> | void;
-  onSelectOption: (value: string) => void;
+  selectedOptionByMessageId: Record<string, string>;
+  onSelectOption: (messageId: string, value: string) => void;
   emptyComposer?: ReactNode;
 };
 
@@ -26,6 +27,7 @@ function AiChatConversation({
   isFetchingMore,
   scrollContainerRef,
   onLoadMore,
+  selectedOptionByMessageId,
   onSelectOption,
   emptyComposer,
 }: AiChatConversationProps) {
@@ -79,7 +81,7 @@ function AiChatConversation({
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-230 flex-col gap-8 px-2 pb-20 pt-2">
+    <div className="mx-auto flex w-full max-w-230 flex-col gap-8 px-2 pb-26 pt-2">
       <div ref={loadMoreRef} className="h-1" />
 
       {isFetchingMore && (
@@ -87,7 +89,12 @@ function AiChatConversation({
       )}
 
       {messages.map((message) => (
-        <AiChatMessage key={message.messageId} message={message} onSelectOption={onSelectOption} />
+        <AiChatMessage
+          key={message.messageId}
+          message={message}
+          selectedOptionValue={selectedOptionByMessageId[message.messageId]}
+          onSelectOption={onSelectOption}
+        />
       ))}
 
       <div ref={bottomRef} className="h-1" />

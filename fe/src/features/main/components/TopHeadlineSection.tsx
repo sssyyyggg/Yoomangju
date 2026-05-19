@@ -1,5 +1,5 @@
 import React from 'react';
-import backgroundTop from '@/assets/images/homeImage/backgroundTop.png';
+import backgroundTop from '@/assets/images/homeImage/backgroundTop.webp';
 
 const TopHeadlineSection: React.FC = () => {
   return (
