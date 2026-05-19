@@ -7,6 +7,7 @@ from redis.exceptions import RedisError
 
 from app.ai.sool_pipeline.engine import get_engine_async
 from app.ai.sool_pipeline.session import SoolChatSession
+from app.ai.sool_pipeline.types import SoolDomain
 from app.core.errors import AIServiceError, ErrorCode
 from app.core.redis import redis_cache
 from app.schemas.chat import ChatRequest, ChatResponse
@@ -20,6 +21,12 @@ log = logging.getLogger("uvicorn.error")
 
 def _session_key(session_id: str) -> str:
     return f"ai:chat:session:{session_id}"
+
+
+def _normalize_liquor_type(liquor_type: str) -> str:
+    if liquor_type == SoolDomain.MODERN:
+        return SoolDomain.MODERN
+    return SoolDomain.TRADITIONAL
 
 
 async def _load_session(session_id: str) -> SoolChatSession:
@@ -63,9 +70,10 @@ async def _save_session(session_id: str, session: SoolChatSession):
 
 async def get_chat_response(request: ChatRequest) -> ChatResponse:
     engine = await get_engine_async()
+    domain = _normalize_liquor_type(request.liquorType)
     async with session_lock(request.session_id):
         session = await _load_session(request.session_id)
-        result = engine.handle_request(session, request.question, run_llm=True)
+        result = engine.handle_request(session, request.question, domain=domain, run_llm=True)
         await _save_session(request.session_id, session)
         await persist_chat_turn(
             session_id=request.session_id,

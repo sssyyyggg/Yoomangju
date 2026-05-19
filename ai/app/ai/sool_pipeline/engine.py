@@ -172,8 +172,12 @@ class SoolMasterEngine:
         self,
         question: str,
         session: SoolChatSession | None = None,
+        forced_domain: str | None = None,
     ) -> str:
         """'현대' 키워드가 있거나 현대주 관련 연계 질문일 때만 현대주로 판별함."""
+        if forced_domain in (SoolDomain.TRADITIONAL, SoolDomain.MODERN):
+            return forced_domain
+
         if has_explicit_modern_keyword(question):
             return SoolDomain.MODERN
 
@@ -467,13 +471,14 @@ class SoolMasterEngine:
         self,
         session: SoolChatSession,
         question: str,
+        domain: str | None = None,
         run_llm: bool = True,
     ) -> PipelineResult:
         """실서비스 질문 1건 전체 처리함."""
         timings = {}
         total_start = time.perf_counter()
 
-        domain = self.resolve_domain(question, session)
+        domain = self.resolve_domain(question, session, forced_domain=domain)
         resources = self._get_resources(domain)
         scoped_session = self._scoped_session(session, domain)
         context = resources.context_resolver.resolve_context(question, scoped_session)
@@ -510,6 +515,7 @@ class SoolMasterEngine:
                     question,
                     domain=domain,
                 )
+            session.current_domain = domain
             session.update(question, answer)
             return PipelineResult(question, answer, RouteResult(SoolIntent.SIMPLE_LOOKUP, 1.0), False, "direct_lookup", timings=timings, retrieval=retrieval)
 
@@ -527,24 +533,28 @@ class SoolMasterEngine:
         if route.intent == SoolIntent.UNKNOWN and route.confidence < 0.1:
             final_answer = "관련 정보를 찾지 못했습니다."
             timings["total_ms"] = self._elapsed_ms(total_start)
+            session.current_domain = domain
             session.update(question, final_answer)
             return PipelineResult(question, final_answer, route, False, "low_confidence", timings=timings)
 
         if route.intent == SoolIntent.GREETING:
             answer = self.formatter.greeting(domain=domain)
             timings["total_ms"] = self._elapsed_ms(total_start)
+            session.current_domain = domain
             session.update(question, answer)
             return PipelineResult(question, answer, route, False, "greeting", timings=timings)
 
         if route.intent == SoolIntent.HELP:
             answer = self.formatter.help(domain=domain)
             timings["total_ms"] = self._elapsed_ms(total_start)
+            session.current_domain = domain
             session.update(question, answer)
             return PipelineResult(question, answer, route, False, "help", timings=timings)
 
         if route.intent == SoolIntent.OUT_OF_DOMAIN:
             answer = self.formatter.out_of_domain(domain=domain)
             timings["total_ms"] = self._elapsed_ms(total_start)
+            session.current_domain = domain
             session.update(question, answer)
             return PipelineResult(question, answer, route, False, "out_of_domain", timings=timings)
 
@@ -580,6 +590,7 @@ class SoolMasterEngine:
                     "target_recipe_id": recipe_id,
                     "docs": [],
                 }
+                session.current_domain = domain
                 session.update(question, answer)
                 return PipelineResult(question, answer, route, False, "direct_lookup", timings=timings, retrieval=retrieval)
 
