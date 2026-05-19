@@ -55,7 +55,6 @@ class RAGEngine:
             device = "cuda" if torch.cuda.is_available() else "cpu"
         self.reranker = CrossEncoder(settings.RERANKER_MODEL, device=device)
         
-        # 보충 로직(all_allowed)에서 매번 리스트를 생성하지 않도록 미리 캐싱
         self._all_recipe_ids = [r_id for r_id in recipes if r_id.get("recipe_id")]
 
         # recipe_id 기준 원본 데이터 조회용 map 구성함.
@@ -106,7 +105,7 @@ class RAGEngine:
                 if ingredient:
                     ingredient_set.add(ingredient)
         
-        # 사전에 기재된 동의어(aliases)들도 재료 사전에 주입하여 분석기가 인식하도록 함
+        # 사전에 기재된 동의어들도 재료 사전에 주입하여 분석기가 인식하도록 함
         if self.ingredient_mapping:
             ingredient_set.update(self.ingredient_mapping.keys())
             
@@ -122,7 +121,7 @@ class RAGEngine:
         # recipe_id → Document 리스트 매핑. init 시 한 번만 구성해 inject 시 O(1) 조회함.
         self._docs_by_recipe_id: dict[str, list] = {}
         try:
-            for doc in self.vectorstore.docstore._dict.values():
+            for doc in self.bm25.docs:
                 r_id = doc.metadata.get("recipe_id")
                 if r_id:
                     self._docs_by_recipe_id.setdefault(r_id, []).append(doc)
@@ -157,10 +156,9 @@ class RAGEngine:
         context: ContextResolution | None = None,
     ):
         """검색부터 rerank까지 실행함. 최종 후보 문서 리스트 반환함."""
-        # 1. 질문 분석 (긍정/부정 조건 추출)
+        # 1. 질문 분석
         analysis = self.analyzer.analyze(refined_query)
         
-        # 동의어가 추출되었다면 대표명(canonical name)으로 매핑 치환하여 RAG 파이프라인 일관성 보장
         if self.ingredient_mapping:
             if analysis.get("positive"):
                 analysis["positive"] = list(set(self.ingredient_mapping.get(ing, ing) for ing in analysis["positive"]))
@@ -169,17 +167,24 @@ class RAGEngine:
                 
         is_negative_query = bool(analysis["negative"])
         
-        # 긍정 재료 검색 의도인데 매칭되는 재료나 보강 피처가 아예 없는 경우 조기 차단
-        # (예: "라면이 들어가는 술" -> 라면이 우리 db에 없는 재료이므로 엉뚱한 술 추천 차단)
+        # 재료 및 특징 키워드들을 조기에 정적 바인딩하여 모든 스텝에서 오류 없이 접근할 수 있게 함
+        pos_ing = list(analysis.get("positive", []))
+        expanded = analysis.get("expanded_terms", [])
+        expanded_list = [t.strip() for t in expanded.split() if t.strip()] if isinstance(expanded, str) else [t.strip() for t in expanded if t.strip()]
+        features = list(analysis.get("features", []))
+        keyword_boosts = list(set(pos_ing + expanded_list))
+        
+        # 조기 차단 장벽 완화: 파싱 실패 시 완전 차단하지 말고 기본 검색이라도 돌도록 수정
         is_positive_ing_search = (intent == SoolIntent.INGREDIENT_SEARCH and 
                                   any(re.search(p, refined_query) for p in [r"(?<!안)(?<!안\s)들어간", r"(?<!안)(?<!안\s)들어가는", r"(?<!안)(?<!안\s)넣은", r"포함된", r"함유"]))
-        if is_positive_ing_search and not analysis.get("positive") and not analysis.get("features") and not analysis.get("expanded_terms"):
-            return []
         
-        # 2. 부정 조건이 있다면 제외할 레시피 ID 세트 생성 
+        # 2. 부정 조건 Forbidden List 생성
         forbidden_ids = set()
-        # 확장 모드(다른 거 알려줘 등)일 경우 기존 타겟 ID들 혹은 쿼리 내 명시된 타이틀의 ID들을 제외 목록에 추가하여 중복 방지
-        if is_expansion:
+        
+        # '비슷한', '유사한', '같은' 키워드가 들어간 질문인 경우 자기 자신을 추천 목록에서 원천 제외시킵니다.
+        is_similarity_query = any(k in refined_query for k in ["비슷한", "유사한", "같은"])
+        
+        if is_expansion or is_similarity_query:
             if target_recipe_ids:
                 forbidden_ids.update(target_recipe_ids)
             if context and context.explicit_titles:
@@ -187,189 +192,156 @@ class RAGEngine:
                     clean_t = re.sub(r"\(.*?\)", "", recipe.get("title", "")).strip()
                     if clean_t in context.explicit_titles:
                         forbidden_ids.add(doc_id)
+            # 질문 속에 대놓고 명시된 전통주 이름이 있다면 제외 목록에 직접 추가하여 자가 추천을 완벽 방지
+            for doc_id, recipe in self.recipe_map.items():
+                title = recipe.get("title", "")
+                clean_t = re.sub(r"\(.*?\)", "", title).strip()
+                if clean_t and clean_t in refined_query:
+                    forbidden_ids.add(doc_id)
+                    
         if is_negative_query:
-            forbidden_ids = {
+            forbidden_ids.update({
                 r_id for r_id, ingredients in self._ingredients_by_recipe_id.items()
                 if any(neg in ing for ing in ingredients for neg in analysis["negative"])
-            }
+            })
 
-        # 3. 검색어 정제 및 보강 (부정 키워드 노이즈 제거 + 메타 키워드 추가)
+        # 3. 검색어 정제
         search_query = refined_query
         if is_negative_query:
             for neg in analysis["negative"]:
                 search_query = search_query.replace(neg, "")
-            search_query = re.sub(
-                r"(없이|안\s*들어가는|안들어가는|안\s*들어간|안들어간|제외|빼고|말고|없는|않은|않는|넣지|알려줘|전통주|추천|부탁|방법|레시피)", 
-                "", search_query
-            ).strip()
+            search_query = re.sub(r"(없이|안\s*들어가는|안들어가는|안\s*들어간|안들어간|제외|빼고|말고|없는|않은|않는|넣지|알려줘|전통주|추천|부탁|방법|레시피)", "", search_query).strip()
             if not search_query: 
                 search_query = refined_query
         
-        # mapping_map에서 추출된 대표 키워드(쉬움, 봄 등)를 검색어에 추가 
         if analysis.get("features"):
             search_query += " " + " ".join(analysis["features"])
 
-        # 4. 검색 실행 (부정 질문일 경우 검색 범위를 대폭 늘려 후보군 확보)
-        #  이미 타겟 ID를 알고 있는 경우 고속 경로 사용 
-        is_narrow_search = target_recipe_ids and len(target_recipe_ids) <= 3 and not is_expansion
+        # 4. 기본 앙상블 검색 실행
+        # 새로운 검색 조건이 질문에 포함되어 있다면 narrow_search를 무효화하여 앙상블 리트리버가 전체 DB를 검색하게 합니다.
+        has_new_search_criteria = bool(pos_ing) or is_negative_query or bool(features)
+        is_narrow_search = target_recipe_ids and len(target_recipe_ids) <= 3 and not is_expansion and not has_new_search_criteria
         
         if is_narrow_search:
             initial_docs = []
         else:
             retriever = self.get_dynamic_retriever(intent)
-            # 1. 인텐트별 다이나믹 검색망(search_k) 크기 조절
-            if is_negative_query or intent == SoolIntent.INGREDIENT_SEARCH:
-                search_k = 100
-            elif intent == SoolIntent.RECOMMEND:
-                search_k = 50
-            else:
-                search_k = getattr(settings, "FAISS_K", 20)
+            search_k = 100 if (is_negative_query or intent == SoolIntent.INGREDIENT_SEARCH) else getattr(settings, "FAISS_K", 20)
             
-            # 리트리버 k값 동적 설정 
             for r in retriever.retrievers:
-                if hasattr(r, "k"):
-                    r.k = search_k
-                if hasattr(r, "search_kwargs"):
-                    r.search_kwargs["k"] = search_k
+                if hasattr(r, "k"): r.k = search_k
+                if hasattr(r, "search_kwargs"): r.search_kwargs["k"] = search_k
 
             initial_docs = retriever.invoke(search_query) or []
         
-        # 5. 금지 목록(부정 조건) 필터링
+        # 5. 금지 목록 필터링
         if forbidden_ids:
-            initial_docs = [
-                doc for doc in initial_docs 
-                if doc.metadata.get("recipe_id") not in forbidden_ids
-            ]
-            
-            # 필터링 후 결과가 너무 적으면 보충 
-            # 단, 타겟 ID가 지정된 연계 질문(Contextual)일 때는 엉뚱한 술이 섞이지 않도록 보충하지 않음
+            initial_docs = [doc for doc in initial_docs if doc.metadata.get("recipe_id") not in forbidden_ids]
             if not target_recipe_ids and not is_narrow_search and len(initial_docs) < 10:
                 safe_ids = [r["recipe_id"] for r in self._all_recipe_ids[:50] if r["recipe_id"] not in forbidden_ids]
                 initial_docs = self._inject_exact_matches(initial_docs, safe_ids[:20])
 
-        # 6. 키워드 보강 검색 및 주입
-        # 질문 속 재료명 및 매핑맵에서 확장된 키워드들을 추출하여 가산점 대상으로 선정
-        keyword_boosts = list(analysis.get("positive", []))
-        expanded = analysis.get("expanded_terms", "")
-        if expanded:
-            keyword_boosts.extend([t.strip() for t in expanded.split() if t.strip()])
-        
-        # 중복 제거
-        keyword_boosts = list(set(keyword_boosts))
-        features = list(analysis.get("features", []))
-        
-        if keyword_boosts or features:
+        # 6. 키워드/메타 특징 보강 문서 추출 및 결합 순서 조정
+        if pos_ing or features or expanded_list:
             try:
-                # 1. 2644개 문서 집합에서 키워드/피처 매칭 문서를 직접 발굴하여 BM25 한계 극복 및 메타 연동 보장
-                exact_keyword_docs = []
-                if keyword_boosts:
-                    exact_keyword_docs = [doc for doc in self.bm25.docs if self._doc_has_any_keyword(doc, keyword_boosts)]
-                
+                exact_ingredient_docs = []
+                if pos_ing:
+                    exact_ingredient_docs = [doc for doc in self.bm25.docs if self._doc_has_any_keyword(doc, pos_ing)]
+                    
                 exact_feature_docs = []
                 if features:
+                    # 특징(초보자, 여름 등) 매칭 문서를 우선순위 상단으로 배치하기 위해 추출
                     exact_feature_docs = [doc for doc in self.bm25.docs if self._doc_has_any_keyword(doc, features)]
-                
+                    
                 if forbidden_ids:
-                    exact_keyword_docs = [d for d in exact_keyword_docs if d.metadata.get("recipe_id") not in forbidden_ids]
+                    exact_ingredient_docs = [d for d in exact_ingredient_docs if d.metadata.get("recipe_id") not in forbidden_ids]
                     exact_feature_docs = [d for d in exact_feature_docs if d.metadata.get("recipe_id") not in forbidden_ids]
                 
-                # 보충되는 키워드 문서들도 금지 목록(부정 조건)은 피해가야 함
-                keyword_only_docs = []
-                if keyword_boosts:
-                    keyword_only_docs = self.bm25.invoke(" ".join(keyword_boosts))
-                    if forbidden_ids:
-                        keyword_only_docs = [d for d in keyword_only_docs if d.metadata.get("recipe_id") not in forbidden_ids]
-                
-                # 결합 (우선순위: 재료 직접 매칭 > 메타피처 매칭 > BM25 키워드 매칭)
-                initial_docs = exact_keyword_docs + exact_feature_docs[:15] + keyword_only_docs[:10] + initial_docs
+                # 결합 순서 조정: 특징 매핑 문서(exact_feature_docs)를 상위권(initial_docs 바로 뒤)으로 보장
+                # 슬라이싱 개수를 조절하여 특정 카테고리가 독점하지 못하게 방지
+                initial_docs = (
+                    exact_feature_docs[:8] + 
+                    exact_ingredient_docs[:8] + 
+                    initial_docs
+                )
             except Exception:
                 pass
 
-        # 7. 타겟 ID 필터링 (비교/연계 질문 시 후보군 유실 방지 보정)
-        if target_recipe_ids and not is_expansion:
+        # 7. 타겟 ID 필터링
+        # 단순 세부조회(RECIPE_DETAIL)가 아닌 새로운 검색 조건(재료 긍정/부정, 특징)이 질문에 포함되어 있다면,
+        # 이전 대화의 타겟 ID에 갇히지 않고 전체 DB에서 검색하도록 우회(Bypass)합니다.
+        if target_recipe_ids and not is_expansion and not has_new_search_criteria:
             safe_targets = set(target_recipe_ids) - forbidden_ids
-            
-            # 검색 및 키워드 주입 결과 중 타겟에 포함되는 알짜배기 문서만 필터링
-            filtered_initial = [
-                doc for doc in initial_docs 
-                if doc.metadata.get("recipe_id") in safe_targets
-            ]
-            
-            #  검색 엔진이 타겟 술의 청크를 충분히 찾아내지 못했다면 강제 보충
+            filtered_initial = [doc for doc in initial_docs if doc.metadata.get("recipe_id") in safe_targets]
             if len(filtered_initial) < settings.FAISS_K:
                 target_docs = self._inject_exact_matches([], list(safe_targets))
                 initial_docs = filtered_initial + target_docs
             else:
                 initial_docs = filtered_initial
 
-        # 중복 제거 후 리랭크 후보 추출함.
+        # 8. 중복 제거 및 리랭크 후보 추출
         initial_docs = self._unique_by_content(initial_docs)
         
-        rerank_k = 6
-            
+        # 여러 소스에서 주입된 특징 문서들이 유실되지 않도록 CrossEncoder로 보낼 후보 수 넉넉히 확보
+        rerank_k = 40  
         candidates = initial_docs[:rerank_k]
 
         if not candidates:
             return []
 
-        # CrossEncoder rerank 실행함.
+        # 9. CrossEncoder Rerank 및 차등 가중치 부여
         pairs = [[refined_query, self._compact_doc_text(doc)] for doc in candidates]
         scores = self.reranker.predict(pairs)
 
         for i, doc in enumerate(candidates):
             score = float(scores[i])
-            # [차등 가중치 적용] 직접 언급(50) > 특징 매핑(30) > 동의어 확장(10)
             boost = 0.0
-            pos_ing = analysis.get("positive", [])
-            features = analysis.get("features", [])
-            expanded = [t.strip() for t in expanded.split() if t.strip()] if isinstance(expanded, str) else []
             
+            # 본문 내 단순 포함이 아니라 실제 search_meta/재료 캐시 기준으로 부스팅 정밀 체크
             if pos_ing and self._doc_has_any_keyword(doc, pos_ing):
                 boost += 50.0
             if features and self._doc_has_any_keyword(doc, features):
-                boost += 30.0
-            if expanded and self._doc_has_any_keyword(doc, expanded):
+                boost += 40.0  
+            if expanded_list and self._doc_has_any_keyword(doc, expanded_list):
                 boost += 10.0
                 
             doc.metadata["rerank_score"] = score + boost
 
         ranked = sorted(candidates, key=lambda x: x.metadata.get("rerank_score", -10.0), reverse=True)
         
-        # [품질 최적화] 상대적 임계치(Top Score Ratio) 적용 및 제외 검색 보정
+        # 10. 임계치 및 최종 반환 수 제한
         if ranked:
             max_score = ranked[0].metadata.get("rerank_score", 0)
-            
-            # [지능형 임계치 보정] 순수 부정 질문이거나 재료 제외 인텐트인 경우 장벽 전면 완화
             is_result_list_context = context and getattr(context, "context_type", None) == "RESULT_LIST"
             is_mixed_or_positive = bool(pos_ing)
             
-            # 1. 재료 제외 검색(부정 질문)이거나 목록 내 재검색/추천인 경우 다른 후보 보호를 위해 장벽 파괴 (단, 긍정 조건이 포함된 경우는 제외)
+            # 의도 분석이 모호하거나 특징 검색일 경우 장벽을 너무 높이지 않도록 조정
             if (is_negative_query or intent == SoolIntent.INGREDIENT_SEARCH or is_result_list_context or intent == SoolIntent.RECOMMEND) and not is_mixed_or_positive:
                 rel_threshold = -10.0
-                
-            # 2. UNKNOWN(의도 불명)인 경우, 쓰레기 문서가 LLM에 들어가 환각을 일으키는 것을 막기 위해 하한선 대폭 상향
             elif intent == SoolIntent.UNKNOWN:
-                rel_threshold = max(max_score * 0.5, 2.0)
-
-            # 3. 긍정 조건이 하나라도 포함되어 있는 일반 검색 (엄격 필터링)
+                rel_threshold = max(max_score * 0.3, 0.5) # 하한선 약간 완화하여 후보 유실 방지
             elif is_mixed_or_positive:
                 rel_threshold = max(max_score * 0.3, 0.1)
-                
-            # 4. 기타 일반 질문 (30% 비율, 0.1 하한선)
             else:
-                rel_threshold = max(max_score * 0.3, 0.1)
+                rel_threshold = max(max_score * 0.2, 0.1) # 일반 매칭 임계치 완화
                 
-            # 명시적 타겟 ID(기존 문맥 포함)가 주어진 경우, 해당 문서들은 임계값 필터링 생략
-            if target_recipe_ids and not is_expansion:
-                ranked = [
-                    doc for doc in ranked 
-                    if doc.metadata.get("rerank_score", -10.0) >= rel_threshold 
-                    or doc.metadata.get("recipe_id") in target_recipe_ids
-                ]
+            # [연계 질문 및 유사/검색 질문 시 타겟 고정 해제]
+            # 단순 세부조회나 비교 질문이 아닌 유사 질문, 추천 질문, 재료 검색 또는 새로운 검색어가 포함된 질문인 경우,
+            # 기존 타겟 ID 목록을 강제로 우회 주입하지 않도록 제약 조건을 설계합니다.
+            is_forcing_target = (
+                target_recipe_ids 
+                and not is_expansion 
+                and not has_new_search_criteria 
+                and not is_similarity_query
+                and intent not in [SoolIntent.RECOMMEND, SoolIntent.INGREDIENT_SEARCH]
+            )
+            
+            if is_forcing_target:
+                ranked = [doc for doc in ranked if doc.metadata.get("rerank_score", -10.0) >= rel_threshold or doc.metadata.get("recipe_id") in target_recipe_ids]
             else:
                 ranked = [doc for doc in ranked if doc.metadata.get("rerank_score", -10.0) >= rel_threshold]
-        # 5. 긍정 재료 조건이 있을 때, 해당 재료가 하나도 없는 문서는 강제 탈락 (단, 기존 특정 술에 대해 묻는 연계 질문인 경우는 제외하되 재료 검색 의도인 경우는 필터링 강제 적용)
-        if pos_ing and (not target_recipe_ids or is_expansion or intent == SoolIntent.INGREDIENT_SEARCH):
+
+        if pos_ing and (not is_forcing_target or intent == SoolIntent.INGREDIENT_SEARCH):
             ranked = [doc for doc in ranked if self._doc_has_any_keyword(doc, pos_ing)]
 
         ranked = self.dedupe_docs(ranked, intent=intent)
@@ -599,12 +571,12 @@ class RAGEngine:
                 recipe = self.recipe_map[recipe_id]
                 search_meta = recipe.get("search_meta", {})
                 if search_meta:
-                    # categories list 확인 (예: ["증류주", "약용주", "단양주"])
+                    # categories list 확인 
                     categories = search_meta.get("categories", [])
                     if any(kb in cat for cat in categories):
                         return True
                     
-                    # facets dict 값 확인 (예: {"speed": "느림"})
+                    # facets dict 값 확인
                     facets = search_meta.get("facets", {})
                     if any(kb in str(val) for val in facets.values() if val):
                         return True

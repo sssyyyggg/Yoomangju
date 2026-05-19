@@ -370,7 +370,7 @@ class SoolMasterEngineV2:
                 question=question,
                 answer=final_answer,
                 route=route,
-                llm_generated=False,
+                llm_generated=bool(answer_result and answer_result.llm_called),
                 answer_type=answer_result.answer_type if answer_result else "ratio_anchor_required",
                 timings=timings,
                 retrieval=None,

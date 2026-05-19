@@ -462,8 +462,8 @@ class ContextResolver:
         # 질문이 새로운 추천/검색을 요구하는 경우 중,
         # '술'이나 '제품' 등 신규 주류 대상을 추천받으려는 경우 이전 레시피 연계 차단
         # (단, '안주 추천', '페어링 추천', '어울리는 음식 추천' 등 페어링/속성 정보의 연계는 허용)
-        is_rec_verb = any(m in q for m in ["추천", "찾아", "검색", "종류", "리스트", "목록"])
-        is_rec_target = any(t in q for t in ["술", "제품", "종류", "전통주", "현대주"])
+        is_rec_verb = any(m in q for m in ["추천", "찾아", "검색", "종류", "리스트", "목록", "알려", "보여", "소개", "제시", "권해"])
+        is_rec_target = any(t in q for t in ["술", "제품", "종류", "전통주", "현대주", "주류", "약주", "탁주", "소주", "청주", "증류주"])
         has_pairing_keyword = any(p in q for p in ["안주", "음식", "페어링", "요리"])
         
         if is_rec_verb and is_rec_target and not has_pairing_keyword:

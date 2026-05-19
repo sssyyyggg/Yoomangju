@@ -412,17 +412,22 @@ class SoolMasterEngine:
         if not docs:
             return self.template_service.fallback_answer(docs, route.intent, domain=domain)
 
-        # [정규화] template/fallback/LLM 경로 모두 trs_text 기반으로 통일
-        # doc.page_content는 임베딩용 index_text 청크이므로 recipe_map에서 trs_text로 교체
+        # [정규화] template/fallback/LLM 경로 모두 고품질 텍스트 기반으로 통일
+        # doc.page_content는 임베딩용 index_text 청크이므로 recipe_map에서 소개글(detail_meta.page_content) 또는 trs_text로 교체
         rag_engine = self._get_rag_engine(domain)
         enriched_docs = []
         for doc in docs:
             recipe_id = getattr(doc, "metadata", {}).get("recipe_id")
             if recipe_id and recipe_id in rag_engine.recipe_map:
-                trs_text = rag_engine.recipe_map[recipe_id].get("raw_text", {}).get("trs_text", "")
-                if trs_text:
+                recipe = rag_engine.recipe_map[recipe_id]
+                intro_text = recipe.get("detail_meta", {}).get("page_content", "")
+                trs_text = recipe.get("raw_text", {}).get("trs_text", "")
+                
+                # 소개문구(page_content)가 있으면 검색 의도(초보자, 계절 등)가 잘 나타나므로 우선 사용, 없으면 번역문(trs_text) 사용
+                display_content = intro_text if intro_text else trs_text
+                if display_content:
                     enriched_docs.append(Document(
-                        page_content=trs_text.strip(),
+                        page_content=display_content.strip(),
                         metadata=doc.metadata,
                     ))
                     continue

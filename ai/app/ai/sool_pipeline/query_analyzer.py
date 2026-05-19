@@ -60,7 +60,7 @@ class QueryAnalyzer:
             "negative": negative_ingredients,
             "features": meta_result["keys"],       
             "expanded_terms": meta_result["terms"], 
-            "full_analysis_query": f"{query} {meta_result['terms']}".strip()
+            "full_analysis_query": f"{query} {' '.join(meta_result['terms']) if isinstance(meta_result['terms'], list) else meta_result['terms']}".strip()
         }
 
     def _extract_meta_features(self, query: str) -> dict:
@@ -69,7 +69,7 @@ class QueryAnalyzer:
         expansion_terms = set()
         
         if not self.optimized_mappings:
-            return {"keys": [], "terms": ""}
+            return {"keys": [], "terms": []}
 
         for item in self.optimized_mappings:
             # 미리 정렬된 동의어들로 매칭 체크 
@@ -105,7 +105,7 @@ class QueryAnalyzer:
         
         return {
             "keys": list(found_keys),
-            "terms": " ".join(list(expansion_terms))
+            "terms": list(expansion_terms)
         }
 
     def _extract_negative(self, query: str) -> list[str]:
