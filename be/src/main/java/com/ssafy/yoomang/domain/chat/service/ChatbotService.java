@@ -207,7 +207,7 @@ public class ChatbotService {
         chatMessageRepository.save(userMessage);
 
         // FastAPI 호출 (방금 생성한 sessionId가 즉시 넘어감)
-        FastApiChatResponseDto aiResponse = callFastApi(sessionId, userQuestion);
+        FastApiChatResponseDto aiResponse = callFastApi(sessionId, userQuestion, request.getLiquorType());
         List<String> referenceKeys = aiResponse.getReferenceRecipeIds();
 
         // 매핑 키를 PK(ID)로 변환하고, 몽고DB에서 상세 정보(이름, 문헌)를 가져와 조립하는 로직
@@ -274,8 +274,10 @@ public class ChatbotService {
     @Value("${ai.chatbot.url}")
     private String aiServerUrl;
 
-    private FastApiChatResponseDto callFastApi(String sessionId, String question) {
-        FastApiChatRequestDto requestDto = new FastApiChatRequestDto(sessionId, question);
+    private FastApiChatResponseDto callFastApi(String sessionId, String question, String liquorType) {
+
+        FastApiChatRequestDto requestDto = new FastApiChatRequestDto(sessionId, question, liquorType);
+
         var responseType = new ParameterizedTypeReference<FastApiApiResponse<FastApiChatResponseDto>>() {};
 
         int maxRetries = 3; // 최대 재시도 횟수
