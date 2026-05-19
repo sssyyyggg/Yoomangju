@@ -454,11 +454,25 @@ class ContextResolver:
         return bool(re.search(comp_markers, q))
 
     #  스코어링 시스템 + 맥락 리셋 + 단문 형태소 분석 결합 패턴
+    def _is_new_category_search(self, q: str) -> bool:
+        category_words = ["술", "전통주", "현대주"]
+        has_category = any(cw in q for cw in category_words)
+        # 지시어 판별 ("이", "그", "저" 뒤에 공백 및 단어가 오는 패턴 혹은 "이거", "그거" 등)
+        has_demonstrative = (
+            any(re.search(rf"{p}\s*(술|레시피|중|것|거|꺼|문헌|책|출처)", q) for p in ["이", "그", "저"])
+            or any(dm in q for dm in ["이거", "그거", "저거", "이 중", "그 중", "이 중에서", "그 중에서", "이것", "그것", "저것"])
+        )
+        return has_category and not has_demonstrative
+
     def _looks_like_recipe_context_question(self, question: str, session: SoolChatSession) -> bool:
         if not session.current_recipe_id:
             return False
             
         q = question.strip()
+        
+        # 신규 카테고리 검색/추천 의도인 경우 이전 레시피 연계 차단
+        if self._is_new_category_search(q):
+            return False
         # 질문이 새로운 추천/검색을 요구하는 경우 중,
         # '술'이나 '제품' 등 신규 주류 대상을 추천받으려는 경우 이전 레시피 연계 차단
         # (단, '안주 추천', '페어링 추천', '어울리는 음식 추천' 등 페어링/속성 정보의 연계는 허용)
@@ -563,6 +577,10 @@ class ContextResolver:
                 if is_refinement or len(q) <= 8:
                     if any(m in q for m in ["있음", "있나", "있니", "찾아", "검색"]):
                         return False
+                    
+                    if self._is_new_category_search(q):
+                        return False
+                        
                     return True
                  
         return False
