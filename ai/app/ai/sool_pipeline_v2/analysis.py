@@ -306,9 +306,14 @@ class AnalysisService:
             SoolDomain.MODERN: self._build_knowledge(SoolDomain.MODERN, modern_pipeline_data),
         }
 
-    def analyze(self, question: str, session: SoolChatSessionV2) -> tuple[QuestionAnalysis, ScopeResolution]:
+    def analyze(
+        self,
+        question: str,
+        session: SoolChatSessionV2,
+        forced_domain: str | None = None,
+    ) -> tuple[QuestionAnalysis, ScopeResolution]:
         normalized = self._normalize_question(question)
-        domain = self.resolve_domain(normalized, session)
+        domain = self.resolve_domain(normalized, session, forced_domain=forced_domain)
         scoped_session = self.scope_session(session, domain)
         scope = self.resolve_scope(normalized, scoped_session, domain)
         knowledge = self.knowledge_by_domain[domain]
@@ -358,7 +363,14 @@ class AnalysisService:
             scope,
         )
 
-    def resolve_domain(self, question: str, session: SoolChatSessionV2 | None = None) -> str:
+    def resolve_domain(
+        self,
+        question: str,
+        session: SoolChatSessionV2 | None = None,
+        forced_domain: str | None = None,
+    ) -> str:
+        if forced_domain in (SoolDomain.TRADITIONAL, SoolDomain.MODERN):
+            return forced_domain
         has_modern_keyword = self._has_explicit_modern_keyword(question)
         has_traditional_keyword = self._has_explicit_traditional_keyword(question)
         if has_modern_keyword and has_traditional_keyword:

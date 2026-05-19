@@ -2,10 +2,12 @@
 
 import json
 import logging
+from typing import Literal
 
 from redis.exceptions import RedisError
 
 from app.ai.sool_pipeline_v2.engine import get_engine_v2_async
+from app.ai.sool_pipeline_v2.models import SoolDomain
 from app.ai.sool_pipeline_v2.session import SoolChatSessionV2
 from app.core.errors import AIServiceError, ErrorCode
 from app.core.redis import redis_cache
@@ -20,6 +22,12 @@ log = logging.getLogger("uvicorn.error")
 
 def _session_key(session_id: str) -> str:
     return f"ai:chat:v2:session:{session_id}"
+
+
+def _normalize_liquor_type(liquor_type: Literal["traditional", "modern"]) -> str:
+    if liquor_type == "traditional":
+        return SoolDomain.TRADITIONAL
+    return SoolDomain.MODERN
 
 
 async def _load_session(session_id: str) -> SoolChatSessionV2:
@@ -59,10 +67,21 @@ async def _save_session(session_id: str, session: SoolChatSessionV2):
         raise AIServiceError(ErrorCode.REDIS_UNAVAILABLE) from exc
 
 
+async def _delete_session(session_id: str):
+    if not redis_cache.client:
+        raise AIServiceError(ErrorCode.REDIS_UNAVAILABLE)
+    try:
+        await redis_cache.client.delete(_session_key(session_id))
+    except (RedisError, OSError) as exc:
+        raise AIServiceError(ErrorCode.REDIS_UNAVAILABLE) from exc
+
+
 async def get_chat_response_v2(request: ChatRequest) -> ChatResponse:
     log.info('[service] request_start session_id=%s user_id=%s question="%s"', request.session_id, request.user_id, request.question)
     engine = await get_engine_v2_async()
+    domain = _normalize_liquor_type(request.liquorType)
     async with session_lock(f"v2:{request.session_id}"):
+        await _delete_session(request.session_id)
         session = await _load_session(request.session_id)
         log.info(
             "[service] session_loaded session_id=%s current_domain=%s current_recipe_id=%s last_action=%s last_results_count=%s",
@@ -72,7 +91,7 @@ async def get_chat_response_v2(request: ChatRequest) -> ChatResponse:
             session.last_action,
             len(session.last_results),
         )
-        result = engine.handle_request(session, request.question, run_llm=True)
+        result = engine.handle_request(session, request.question, domain=domain, run_llm=True)
         await _save_session(request.session_id, session)
         await persist_chat_turn(
             session_id=f"v2:{request.session_id}",

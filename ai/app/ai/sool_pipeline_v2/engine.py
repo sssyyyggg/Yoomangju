@@ -120,6 +120,7 @@ class SoolMasterEngineV2:
         self,
         session: SoolChatSessionV2,
         question: str,
+        domain: str | None = None,
         run_llm: bool = True,
     ) -> PipelineResult:
         timings: dict[str, float] = {}
@@ -127,13 +128,13 @@ class SoolMasterEngineV2:
         log.info('[service] engine_request_start session_id=%s question="%s"', session.session_id, question)
 
         analysis_started_at = time.perf_counter()
-        analysis, scope = self.analysis_service.analyze(question, session)
+        analysis, scope = self.analysis_service.analyze(question, session, forced_domain=domain)
         timings["analysis_ms"] = self._elapsed_ms(analysis_started_at)
         previous_domain = session.current_domain
         if previous_domain and previous_domain != analysis.domain and scope.scope_type != ScopeType.SELECTION:
             session.reset_for_domain_change(analysis.domain)
             analysis_started_at = time.perf_counter()
-            analysis, scope = self.analysis_service.analyze(question, session)
+            analysis, scope = self.analysis_service.analyze(question, session, forced_domain=domain)
             timings["analysis_ms"] = self._elapsed_ms(analysis_started_at)
         verifier_message = None
         verifier_called = False

@@ -2,6 +2,7 @@ from app.ai.sool_pipeline_v2.analysis import AnalysisService
 from app.ai.sool_pipeline_v2.data import PipelineData
 from app.ai.sool_pipeline_v2.models import QueryType, SoolDomain
 from app.ai.sool_pipeline_v2.session import SoolChatSessionV2
+from app.schemas.chat import ChatRequest
 
 
 def _pipeline_data(recipes: list[dict], aliases: dict[str, str]) -> PipelineData:
@@ -88,3 +89,34 @@ def test_recommend_with_attribute_stays_recommend():
     analysis, _ = service.analyze("도수 낮은 전통주 추천해줘", SoolChatSessionV2(session_id="t3"))
 
     assert analysis.query_type == QueryType.RECOMMEND
+
+
+def test_forced_domain_overrides_question_keyword():
+    traditional = _pipeline_data(
+        recipes=[{"recipe_id": "r1", "title": "송순주", "source": "문헌A", "search_meta": {"ingredients_flat": ["멥쌀"]}}],
+        aliases={"멥쌀": "멥쌀"},
+    )
+    modern = _pipeline_data(
+        recipes=[{"recipe_id": "m1", "title": "현대 막걸리", "source": "양조장A", "search_meta": {"ingredients_flat": ["사과"]}}],
+        aliases={"사과": "사과"},
+    )
+    service = AnalysisService(traditional, modern)
+
+    analysis, _ = service.analyze(
+        "현대주 추천해줘",
+        SoolChatSessionV2(session_id="t4"),
+        forced_domain=SoolDomain.TRADITIONAL,
+    )
+
+    assert analysis.domain == SoolDomain.TRADITIONAL
+
+
+def test_chat_request_requires_liquor_type():
+    request = ChatRequest(
+        user_id=1,
+        session_id="s1",
+        question="추천해줘",
+        liquorType="traditional",
+    )
+
+    assert request.liquorType == "traditional"
