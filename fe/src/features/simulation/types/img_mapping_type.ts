@@ -30,6 +30,7 @@ import yakjuWaterExcess from "@/assets/images/simulation/yakju_water_excess.png"
 import yakjuWaterShortage from "@/assets/images/simulation/yakju_water_shortage.png";
 import yakjuGrainShortage from "@/assets/images/simulation/yakju_GRAIN_SHORTAGE.png";
 import yakjuPerfectBalance from "@/assets/images/simulation/yakju_perfect_balance.png";
+import environmentError from "@/assets/images/simulation/environment_error.png";
 
 export const SIMULATION_CATEGORY_GRAIN_KEYS = [
   "순곡주",
@@ -57,6 +58,7 @@ export const SIMULATION_RESULT_STATUSES = [
   "OVER_FERMENTED",
   "UNDER_FERMENTED",
   "GRAIN_SHORTAGE",
+  "ENVIRONMENT_ERROR",
   "PERFECT_BALANCE",
 ] as const;
 
@@ -72,6 +74,7 @@ export const SIMULATION_RESULT_STATUS_LABEL_MAP = {
   OVER_FERMENTED: "과발효",
   UNDER_FERMENTED: "미발효",
   GRAIN_SHORTAGE: "곡물 부족",
+  ENVIRONMENT_ERROR: "온도 이상",
   PERFECT_BALANCE: "황금 비율",
 } as const satisfies Record<SimulationResultStatus, string>;
 
@@ -109,7 +112,7 @@ export const SIMULATION_RESULT_IMAGE_STATUS_MAP = {
   UNDER_FERMENTED: "under_fermented",
   GRAIN_SHORTAGE: "GRAIN_SHORTAGE",
   PERFECT_BALANCE: "perfect_balance",
-} as const satisfies Record<SimulationResultStatus, SimulationResultImageStatusSuffix>;
+} as const satisfies Partial<Record<SimulationResultStatus, SimulationResultImageStatusSuffix>>;
 
 export type SimulationResultImagePrefix = "pureGrainWine" | "default" | "yakju" | "jungtangju";
 
@@ -175,10 +178,14 @@ export const getSimulationResultImageFilename = ({
   category_grain,
   simulationStatus,
 }: SimulationResultImageParams): SimulationResultImageFilename | null => {
+  if (!isSimulationResultStatus(simulationStatus) || simulationStatus === "ENVIRONMENT_ERROR") {
+    return null;
+  }
+
   const normalizedCategoryGrain = categoryGrain ?? category_grain ?? "None";
   const prefix =
     SIMULATION_CATEGORY_GRAIN_IMAGE_PREFIX_MAP[normalizedCategoryGrain as SimulationCategoryGrain];
-  const suffix = SIMULATION_RESULT_IMAGE_STATUS_MAP[simulationStatus as SimulationResultStatus];
+  const suffix = SIMULATION_RESULT_IMAGE_STATUS_MAP[simulationStatus];
 
   if (!prefix || !suffix) {
     return null;
@@ -188,6 +195,10 @@ export const getSimulationResultImageFilename = ({
 };
 
 export const getSimulationResultImageSrc = (result: SimulationResultImageParams): string | null => {
+  if (result.simulationStatus === "ENVIRONMENT_ERROR") {
+    return environmentError;
+  }
+
   const filename = getSimulationResultImageFilename(result);
 
   if (!filename) {
