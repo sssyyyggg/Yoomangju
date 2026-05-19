@@ -135,10 +135,20 @@ public class ChatbotService {
             List<ChatMessageResponseDto.RecipeInfo> infos = new ArrayList<>();
 
             if (msg.getRelatedRecipeIds() != null) {
-                pkIds = msg.getRelatedRecipeIds().stream()
-                        .map(recipeMap::get)
-                        .filter(Objects::nonNull)
-                        .collect(Collectors.toList());
+                for (String key : msg.getRelatedRecipeIds()) {
+                    Long pk = recipeMap.get(key);
+                    if (pk != null) {
+                        pkIds.add(pk); // 1. PK 추가
+
+                        // 2. 몽고DB에서 꺼낸 이름과 문헌 정보를 포함한 객체 추가
+                        MongoRecipe mRecipe = mongoMap.get(key);
+                        infos.add(ChatMessageResponseDto.RecipeInfo.builder()
+                                .recipeId(pk)
+                                .title(mRecipe != null ? mRecipe.getTitle() : "이름 없음")
+                                .source(mRecipe != null ? mRecipe.getSource() : "문헌 없음")
+                                .build());
+                    }
+                }
             }
 
             return ChatMessageResponseDto.builder()
