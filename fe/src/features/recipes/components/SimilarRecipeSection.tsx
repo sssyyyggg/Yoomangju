@@ -7,7 +7,7 @@ import { useRecipes } from "../hooks";
 
 // 공통 컴포넌트 임포트 (레이아웃용으로만 활용)
 import Box from "@/shared/components/common/Box";
-import nurukChatImg from "@/assets/images/nuruk_chat.png";
+import nurukChatImg from "@/assets/images/nuruk_chat.webp";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // SimilarRecipeSection — 유사 전통주 추천 섹션 (군집 API 기반)

@@ -3,7 +3,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import clsx from "clsx";
 import { Loader2, LogOut, Menu, X } from "lucide-react";
 
-import logoImg from "@/assets/images/logo.png";
+import logoImg from "@/assets/images/logo.webp";
 import { useAuthUser, useLogout } from "@/features/auth/hooks";
 import { isPublicPath } from "@/shared/constants/routes";
 

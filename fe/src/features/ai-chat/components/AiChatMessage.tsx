@@ -1,4 +1,4 @@
-import nurukImage from "@/assets/icon/nuruk.png";
+import nurukImage from "@/assets/icon/nuruk.webp";
 import type { ChatMessage } from "@/features/ai-chat/types";
 import { copyTextToClipboard } from "@/features/ai-chat/utils/clipboard";
 import {

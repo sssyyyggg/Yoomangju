@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import AppHeader from "@/shared/components/layout/AppHeader";
-import simulationBackgroundImage from "@/assets/images/simulation/simulation_background_img.png";
+import simulationBackgroundImage from "@/assets/images/simulation/simulation_background_img.webp";
 import {
   SIMULATION_INGREDIENT_MAX,
   SIMULATION_INGREDIENT_MIN,

@@ -2,16 +2,16 @@ import React from 'react';
 
 // 배경 이미지는 public 폴더에 복사하거나 import 사용
 // 현재 구조에 맞게 직접 import
-import backgroundImg from '@/assets/images/homeImage/background.png';
-import headlinerImg from '@/assets/images/homeImage/headliner.png';
-import sul1 from '@/assets/images/homeImage/sul1.jpg';
-import sul2 from '@/assets/images/homeImage/sul2.jpg';
-import sul3 from '@/assets/images/homeImage/sul3.jpg';
-import sul4 from '@/assets/images/homeImage/sul4.jpg';
-import sul5 from '@/assets/images/homeImage/sul5.jpg';
-import sul6 from '@/assets/images/homeImage/sul6.jpg';
-import sul7 from '@/assets/images/homeImage/sul7.jpg';
-import sul8 from '@/assets/images/homeImage/sul8.jpg';
+import backgroundImg from '@/assets/images/homeImage/background.webp';
+import headlinerImg from '@/assets/images/homeImage/headliner.webp';
+import sul1 from '@/assets/images/homeImage/sul1.webp';
+import sul2 from '@/assets/images/homeImage/sul2.webp';
+import sul3 from '@/assets/images/homeImage/sul3.webp';
+import sul4 from '@/assets/images/homeImage/sul4.webp';
+import sul5 from '@/assets/images/homeImage/sul5.webp';
+import sul6 from '@/assets/images/homeImage/sul6.webp';
+import sul7 from '@/assets/images/homeImage/sul7.webp';
+import sul8 from '@/assets/images/homeImage/sul8.webp';
 
 // 백엔드 연동 시 이 배열을 API 응답으로 교체하면 됩니다.
 const SLIDER_IMAGES: { src: string; alt: string }[] = [

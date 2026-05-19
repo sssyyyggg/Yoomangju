@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
+import { useAiChatStore } from "@/features/ai-chat/store/useAiChatStore";
 import { QUERY_KEYS } from "@/shared/constants/queryKeys";
 
 import { authApi } from "../api";
@@ -92,6 +93,10 @@ export const useLogout = () => {
       queryClient.removeQueries({
         queryKey: QUERY_KEYS.AUTH.ALL,
       });
+      queryClient.removeQueries({
+        queryKey: QUERY_KEYS.chatbot.ALL(),
+      });
+      useAiChatStore.getState().reset();
 
       if (typeof window !== "undefined" && window.location.pathname !== "/") {
         window.location.replace("/");

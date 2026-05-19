@@ -1,5 +1,5 @@
 import { useNavigate } from 'react-router-dom';
-import errorImage from '@/assets/images/404_error.png';
+import errorImage from '@/assets/images/404_error.webp';
 import { Button } from '@/shared/components/common';
 
 export default function NotFoundPage() {

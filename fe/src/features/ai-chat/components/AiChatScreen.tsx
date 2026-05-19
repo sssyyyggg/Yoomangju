@@ -1,4 +1,4 @@
-import logoImage from "@/assets/images/logo.png";
+import logoImage from "@/assets/images/logo.webp";
 import AiChatComposer from "@/features/ai-chat/components/AiChatComposer";
 import AiChatConversation from "@/features/ai-chat/components/AiChatConversation";
 import AiChatSidebar from "@/features/ai-chat/components/AiChatSidebar";
