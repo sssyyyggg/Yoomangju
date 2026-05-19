@@ -25,6 +25,7 @@ function AiChatScreen() {
     isMessagesLoading,
     isResolvingInitialRoom,
     isTabletOrBelow,
+    liquorType,
     loadMoreMessages,
     messages,
     prefetchRoom,
@@ -36,6 +37,7 @@ function AiChatScreen() {
     selectRoom,
     sendQuestion,
     setDraft,
+    setLiquorType,
     setSidebarOpen,
     shouldShowEmptyState,
     sidebarOpen,
@@ -48,7 +50,9 @@ function AiChatScreen() {
       disabled={draft.length === 0}
       errorMessage={draftError}
       locked={isAsking}
+      liquorType={liquorType}
       onChangeDraft={setDraft}
+      onChangeLiquorType={setLiquorType}
       onSubmit={() => void sendQuestion(draft)}
     />
   );
