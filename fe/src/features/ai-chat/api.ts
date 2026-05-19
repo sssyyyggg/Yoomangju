@@ -22,13 +22,14 @@ function normalizeMessage(
     sessionId: isValidChatSessionId(message.sessionId) ? message.sessionId : fallbackSessionId,
     relatedRecipeIds: message.relatedRecipeIds ?? [],
     recipeIds: message.recipeIds ?? [],
+    recipeInfos: message.recipeInfos ?? [],
   };
 }
 
 export const aiChatApi = {
   ask: async (payload: AskChatRequest): Promise<ChatMessageResponse> => {
     const response = await api.post<AskChatResponse>("/api/chats/ask", payload, {
-      timeout: 50000,
+      timeout: 120000,
     });
     return normalizeMessage(response.data.data, payload.sessionId ?? null);
   },

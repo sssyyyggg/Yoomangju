@@ -215,7 +215,6 @@ const BrewingCreateModal: React.FC<BrewingCreateModalProps> = ({
                     const exactMatch = suggestions.find(s => s.title === v);
                     if (exactMatch) {
                       handleChange('recipeId', exactMatch.recipeId);
-                      handleChange('name', exactMatch.title);
                     } else {
                       handleChange('recipeId', undefined);
                     }
@@ -242,7 +241,6 @@ const BrewingCreateModal: React.FC<BrewingCreateModalProps> = ({
                             handleChange('recipe', s.title);
                             handleChange('recipeId', s.recipeId);
                             // 술 이름(name) 필드도 레시피 이름으로 자동 입력 (수정 모달에서도 갱신되도록 항상 업데이트)
-                            handleChange('name', s.title);
                             // 문헌 정보는 title(일지 제목)이 아닌 recipeSource에 조용히 저장
                             let litTitle = '';
                             if (s.literatureTitles && s.literatureTitles.length > 0) {

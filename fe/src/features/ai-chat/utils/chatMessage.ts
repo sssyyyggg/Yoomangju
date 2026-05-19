@@ -6,18 +6,6 @@ export type NumberedOption = {
   value: string;
 };
 
-export type RecipeReferenceBlock =
-  | {
-      type: "text";
-      content: string;
-    }
-  | {
-      type: "recipeLink";
-      label: string;
-      href: string;
-      suffix: string;
-    };
-
 export function createPendingUserMessage(
   question: string,
   sessionId: string | null
@@ -30,6 +18,7 @@ export function createPendingUserMessage(
     timestamp: new Date().toISOString(),
     relatedRecipeIds: [],
     recipeIds: [],
+    recipeInfos: [],
     status: "sending",
   };
 }
@@ -43,6 +32,7 @@ export function createPendingAssistantMessage(sessionId: string | null): ChatMes
     timestamp: new Date().toISOString(),
     relatedRecipeIds: [],
     recipeIds: [],
+    recipeInfos: [],
     isPending: true,
     status: "pending",
   };
@@ -60,6 +50,7 @@ export function createErrorAssistantMessage(
     timestamp: new Date().toISOString(),
     relatedRecipeIds: [],
     recipeIds: [],
+    recipeInfos: [],
     status: "error",
   };
 }
@@ -71,16 +62,6 @@ export function formatChatMessageTime(timestamp: string) {
     hour: "2-digit",
     minute: "2-digit",
   }).format(new Date(timestamp));
-}
-
-export function getVisibleAssistantContent(content: string) {
-  const metadataDelimiterMatch = content.match(/(^|\n)---+\s*(\n|$)/);
-
-  if (!metadataDelimiterMatch || metadataDelimiterMatch.index === undefined) {
-    return content;
-  }
-
-  return content.slice(0, metadataDelimiterMatch.index).trimEnd();
 }
 
 export function parseNumberedSelection(
@@ -125,54 +106,6 @@ export function parseNumberedSelection(
   };
 }
 
-export function parseRecipeReferenceBlocks(
-  content: string,
-  relatedRecipeIds: string[],
-  recipeIds: number[] = []
-): RecipeReferenceBlock[] | null {
-  if (relatedRecipeIds.length === 0 && recipeIds.length === 0) {
-    return null;
-  }
-
-  const blocks: RecipeReferenceBlock[] = [];
-  const textBuffer: string[] = [];
-  const flushText = () => {
-    const text = textBuffer.join("\n").trim();
-
-    if (text) {
-      blocks.push({
-        type: "text",
-        content: text,
-      });
-    }
-
-    textBuffer.length = 0;
-  };
-
-  content.split("\n").forEach((line) => {
-    const match = line.match(/^(\d+)\.\s+\*\*(.+?)\*\*(.*)$/);
-    const optionIndex = match ? Number(match[1]) - 1 : -1;
-    const recipeId = recipeIds[optionIndex] ?? relatedRecipeIds[optionIndex];
-
-    if (match && recipeId) {
-      flushText();
-      blocks.push({
-        type: "recipeLink",
-        label: `${match[1]}. ${match[2]}`,
-        href: `/recipes/${recipeId}`,
-        suffix: match[3].trim(),
-      });
-      return;
-    }
-
-    textBuffer.push(line);
-  });
-
-  flushText();
-
-  return blocks.some((block) => block.type === "recipeLink") ? blocks : null;
-}
-
 function isRecipeDetailContent(content: string) {
   const hasRecipeDetailClassification = content.includes("질문 분류: RECIPE_DETAIL");
   const hasRecipeDetailSections =
@@ -183,17 +116,13 @@ function isRecipeDetailContent(content: string) {
 }
 
 export function canCopyAssistantMessage(message: ChatMessage) {
-  const visibleContent = getVisibleAssistantContent(message.content);
-
-  if (message.role !== "assistant" || message.status !== "sent" || !visibleContent.trim()) {
+  if (message.role !== "assistant" || message.status !== "sent" || !message.content.trim()) {
     return false;
   }
 
   return (
-    Boolean(
-      parseRecipeReferenceBlocks(visibleContent, message.relatedRecipeIds, message.recipeIds)
-    ) ||
-    isRecipeDetailContent(visibleContent)
+    message.recipeInfos.length > 0 ||
+    isRecipeDetailContent(message.content)
   );
 }
 
@@ -213,6 +142,7 @@ export function toChatMessage(
     timestamp: message.timestamp,
     relatedRecipeIds: message.relatedRecipeIds ?? [],
     recipeIds: message.recipeIds ?? [],
+    recipeInfos: message.recipeInfos ?? [],
     status: "sent",
   };
 }
@@ -222,12 +152,28 @@ function isServerConfirmedMessage(fetchedMessages: ChatMessage[], localMessage: 
     return fetchedMessages.some((message) => message.messageId === localMessage.messageId);
   }
 
+  if (localMessage.role === "user" && localMessage.status === "sending") {
+    return false;
+  }
+
   return fetchedMessages.some(
     (message) =>
       message.role === localMessage.role &&
       message.content === localMessage.content &&
-      (!localMessage.sessionId || message.sessionId === localMessage.sessionId)
+      (!localMessage.sessionId || message.sessionId === localMessage.sessionId) &&
+      isSameOrNewerMessage(message.timestamp, localMessage.timestamp)
   );
+}
+
+function isSameOrNewerMessage(serverTimestamp: string, localTimestamp: string) {
+  const serverTime = new Date(serverTimestamp).getTime();
+  const localTime = new Date(localTimestamp).getTime();
+
+  if (Number.isNaN(serverTime) || Number.isNaN(localTime)) {
+    return false;
+  }
+
+  return serverTime >= localTime;
 }
 
 export function mergeMessagePages(

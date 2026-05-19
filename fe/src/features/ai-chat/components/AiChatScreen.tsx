@@ -5,10 +5,15 @@ import AiChatSidebar from "@/features/ai-chat/components/AiChatSidebar";
 import { useAiChatController } from "@/features/ai-chat/hooks/useAiChatController";
 import { AnimatePresence, motion } from "framer-motion";
 import { PanelLeftOpen } from "lucide-react";
+import { useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 function AiChatScreen() {
   const navigate = useNavigate();
+  const [selectedOptionByMessageId, setSelectedOptionByMessageId] = useState<Record<string, string>>(
+    {},
+  );
+  const selectedOptionByMessageIdRef = useRef<Record<string, string>>({});
   const {
     activeSessionId,
     createRoom,
@@ -47,6 +52,29 @@ function AiChatScreen() {
       onSubmit={() => void sendQuestion(draft)}
     />
   );
+  const handleSelectOption = (messageId: string, value: string) => {
+    if (selectedOptionByMessageIdRef.current[messageId] !== undefined) {
+      return;
+    }
+
+    selectedOptionByMessageIdRef.current = {
+      ...selectedOptionByMessageIdRef.current,
+      [messageId]: value,
+    };
+
+    setSelectedOptionByMessageId((prev) => {
+      if (prev[messageId] !== undefined) {
+        return prev;
+      }
+
+      return {
+        ...prev,
+        [messageId]: value,
+      };
+    });
+
+    void sendQuestion(value);
+  };
   const contentOffsetClass = !isTabletOrBelow && sidebarOpen ? "ml-[320px]" : "";
   const composerPositionClass =
     !isTabletOrBelow && sidebarOpen
@@ -127,7 +155,8 @@ function AiChatScreen() {
                 isFetchingMore={isFetchingNextPage}
                 scrollContainerRef={scrollContainerRef}
                 onLoadMore={loadMoreMessages}
-                onSelectOption={(value) => void sendQuestion(value)}
+                selectedOptionByMessageId={selectedOptionByMessageId}
+                onSelectOption={handleSelectOption}
                 emptyComposer={composer}
               />
             </div>
