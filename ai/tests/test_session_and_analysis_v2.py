@@ -1,4 +1,5 @@
 from app.ai.sool_pipeline_v2.analysis import AnalysisService
+from app.ai.sool_pipeline_v2.answering import RatioCalculationService
 from app.ai.sool_pipeline_v2.data import PipelineData
 from app.ai.sool_pipeline_v2.models import QueryType, SoolDomain
 from app.ai.sool_pipeline_v2.session import SoolChatSessionV2
@@ -88,3 +89,74 @@ def test_recommend_with_attribute_stays_recommend():
     analysis, _ = service.analyze("도수 낮은 전통주 추천해줘", SoolChatSessionV2(session_id="t3"))
 
     assert analysis.query_type == QueryType.RECOMMEND
+
+
+def test_ratio_calculation_preserves_mass_unit_from_anchor():
+    service = RatioCalculationService()
+    recipe = {
+        "title": "이화주",
+        "source": "문헌A",
+        "process": [
+            {
+                "ingredients": [
+                    {"name": "찹쌀", "amount": "500", "unit": "g"},
+                    {"name": "누룩", "amount": "80", "unit": "g"},
+                    {"name": "물", "amount": "600", "unit": "ml"},
+                ]
+            }
+        ],
+    }
+
+    result = service.calculate("찹쌀 1kg 비율 계산해줘", recipe)
+
+    assert result.answer_type == "ratio_scale_template"
+    assert "- 원본 양: 0.5 kg" in result.answer
+    assert "- 입력 양: 1 kg" in result.answer
+    assert "- 누룩: 0.16 kg" in result.answer
+    assert "- 물: 1200 ml" in result.answer
+
+
+def test_ratio_calculation_preserves_volume_unit_from_anchor():
+    service = RatioCalculationService()
+    recipe = {
+        "title": "이화주",
+        "source": "문헌A",
+        "process": [
+            {
+                "ingredients": [
+                    {"name": "물", "amount": "750", "unit": "ml"},
+                    {"name": "정제수", "amount": "250", "unit": "ml"},
+                    {"name": "찹쌀", "amount": "500", "unit": "g"},
+                ]
+            }
+        ],
+    }
+
+    result = service.calculate("물 1.5L에 맞춰 계산해줘", recipe)
+
+    assert result.answer_type == "ratio_scale_template"
+    assert "- 원본 양: 0.75 L" in result.answer
+    assert "- 입력 양: 1.5 L" in result.answer
+    assert "- 정제수: 0.5 L" in result.answer
+    assert "- 찹쌀: 1000 g" in result.answer
+
+
+def test_ratio_calculation_rejects_multiple_anchor_inputs():
+    service = RatioCalculationService()
+    recipe = {
+        "title": "이화주",
+        "source": "문헌A",
+        "process": [
+            {
+                "ingredients": [
+                    {"name": "찹쌀", "amount": "500", "unit": "g"},
+                    {"name": "물", "amount": "600", "unit": "ml"},
+                ]
+            }
+        ],
+    }
+
+    result = service.calculate("찹쌀 1kg, 물 2L 비율 계산해줘", recipe)
+
+    assert result.answer_type == "ratio_unavailable"
+    assert "기준 재료 한 가지만 입력" in result.answer

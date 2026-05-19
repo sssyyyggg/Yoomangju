@@ -16,6 +16,7 @@ from __future__ import annotations
 import json
 import re
 import time
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from typing import Any
 
 from openai import OpenAI, OpenAIError
@@ -941,6 +942,20 @@ class RatioCalculationService:
     GRAIN_PATTERN = re.compile(r".*(쌀|보리|밀|수수|조|기장|옥수수|율무|메밀|녹두|콩|팥|밤|고구마).*")
     NURUK_PATTERN = re.compile(r".*(누룩|백효|진국|백국|효모|곡자|국자|이화곡).*")
     AMOUNT_PATTERN = r"\d+(?:,\d{3})*(?:\.\d+)?"
+    MASS_UNITS = {"kg", "g", "그램"}
+    VOLUME_UNITS = {"ml", "l", "L", "리터"}
+    LEGACY_VOLUME_UNITS = {"되", "말"}
+    UNIT_ALIASES = {
+        "kg": ("mass", "g", Decimal("1000")),
+        "g": ("mass", "g", Decimal("1")),
+        "그램": ("mass", "g", Decimal("1")),
+        "ml": ("volume", "ml", Decimal("1")),
+        "l": ("volume", "ml", Decimal("1000")),
+        "L": ("volume", "ml", Decimal("1000")),
+        "리터": ("volume", "ml", Decimal("1000")),
+        "되": ("volume", "ml", Decimal("1800")),
+        "말": ("volume", "ml", Decimal("18000")),
+    }
     USER_AMOUNT_PATTERNS = [
         re.compile(rf"(?P<name>[가-힣A-Za-z0-9·]+)\s*:?\s*(?P<amount>{AMOUNT_PATTERN})\s*(?P<unit>kg|g|그램|ml|l|L|리터)"),
         re.compile(rf"(?P<amount>{AMOUNT_PATTERN})\s*(?P<unit>kg|g|그램|ml|l|L|리터)\s*(?P<name>[가-힣A-Za-z0-9·]+)"),
@@ -960,7 +975,7 @@ class RatioCalculationService:
         user_inputs = self._extract_user_ingredients(question, original_ingredients)
         if not user_inputs:
             return AnswerResult(
-                answer="질문에서 재료명과 수량을 함께 찾지 못했습니다. 예: '찹쌀 1000g, 물 1500ml, 누룩 80g 비율 계산해줘'",
+                answer="질문에서 기준 재료와 수량을 함께 찾지 못했습니다. 예: '찹쌀 1kg 비율 계산해줘', '물 2L에 맞춰 계산해줘'",
                 answer_type="ratio_unavailable",
                 llm_called=False,
                 evidence=None,
@@ -971,7 +986,7 @@ class RatioCalculationService:
             return self._calculate_scaled_recipe(recipe, original_ingredients, user_inputs[0])
 
         return AnswerResult(
-            answer="비율 계산은 기준 재료 한 가지만 입력해야 합니다. 예: 물 540ml, 찹쌀 1000g, 누룩 200g",
+            answer="비율 계산은 기준 재료 한 가지만 입력해야 합니다. 예: '찹쌀 1kg 비율 계산해줘', '물 2L에 맞춰 계산해줘'",
             answer_type="ratio_unavailable",
             llm_called=False,
             evidence=None,
@@ -986,7 +1001,7 @@ class RatioCalculationService:
     ) -> AnswerResult:
         anchor_name = anchor_input["name"]
         anchor_original = self._find_anchor_original(anchor_name, original_ingredients)
-        if not anchor_original or not anchor_original.get("amount"):
+        if not anchor_original or anchor_original.get("canonical_amount") is None:
             return AnswerResult(
                 answer="입력한 재료를 원본 레시피 재료와 정확히 매핑하지 못했습니다. 기준이 될 술 이름과 재료명을 함께 알려주세요.",
                 answer_type="ratio_unavailable",
@@ -995,27 +1010,42 @@ class RatioCalculationService:
                 timings={},
             )
 
-        scale_factor = anchor_input["amount"] / float(anchor_original["amount"])
+        anchor_canonical_unit = anchor_original.get("canonical_unit")
+        if anchor_input.get("canonical_unit") != anchor_canonical_unit:
+            return AnswerResult(
+                answer="입력한 재료 단위가 원본 레시피와 맞지 않습니다. 같은 재료 기준으로 다시 입력해주세요.",
+                answer_type="ratio_unavailable",
+                llm_called=False,
+                evidence=None,
+                timings={},
+            )
+
+        scale_factor = anchor_input["canonical_amount"] / anchor_original["canonical_amount"]
         title = recipe.get("title", "이 레시피")
         source = recipe.get("source") or recipe.get("book_name") or "출처 미상"
 
         lines = [f"`{title}` ({source}) 기준으로 `{anchor_name}` 양에 맞춰 전체 재료를 환산했습니다."]
         lines.append("")
         lines.append(f"- 기준 재료: {anchor_original['name']}")
-        lines.append(f"- 원본 양: {float(anchor_original['amount']):.1f}")
-        lines.append(f"- 입력 양: {anchor_input['amount']:.1f}")
-        lines.append(f"- 스케일 배수: {scale_factor:.3f}")
+        lines.append(
+            f"- 원본 양: {self._format_amount(anchor_original['canonical_amount'], anchor_input['display_unit'])} {anchor_input['display_unit']}"
+        )
+        lines.append(
+            f"- 입력 양: {self._format_amount(anchor_input['canonical_amount'], anchor_input['display_unit'])} {anchor_input['display_unit']}"
+        )
+        lines.append(f"- 스케일 배수: {self._format_decimal(scale_factor, Decimal('0.001'))}")
         lines.append("")
         lines.append("권장 재료 양")
         for item in original_ingredients:
-            original_amount = float(item["amount"]) if item.get("amount") is not None else 0.0
-            unit = item.get("unit") or ""
-            if original_amount <= 0:
+            original_amount = item.get("canonical_amount")
+            if original_amount is None or original_amount <= 0:
                 lines.append(f"- {item['name']}: 수량 미상")
                 continue
+            display_unit = self._display_unit_for_output(item, anchor_input)
             scaled_amount = original_amount * scale_factor
-            unit_suffix = f" {unit}" if unit else ""
-            lines.append(f"- {item['name']}: {scaled_amount:.3f}{unit_suffix}")
+            lines.append(
+                f"- {item['name']}: {self._format_amount(scaled_amount, display_unit)} {display_unit}"
+            )
 
         return AnswerResult(
             answer="\n".join(lines),
@@ -1028,31 +1058,42 @@ class RatioCalculationService:
 
     def _extract_original_ingredients(self, recipe: dict) -> list[dict[str, Any]]:
         collected: list[dict[str, Any]] = []
-        seen_keys: set[tuple[str, float]] = set()
+        seen_keys: set[tuple[str, str, str, Decimal]] = set()
         process = recipe.get("process") or recipe.get("processes") or []
 
         for step in process:
             ingredients = step.get("ingredients") or step.get("ingredientDetails") or []
             for detail in ingredients:
                 name = str(detail.get("name") or "").strip()
-                amount = self._to_float(detail.get("amount"))
-                if not name or amount is None:
+                parsed_amount = self._parse_amount(detail.get("amount"), str(detail.get("unit") or "").strip())
+                if not name or not parsed_amount:
                     continue
-                unit = self._normalized_unit(str(detail.get("unit") or "").strip())
-                key = (name, amount)
+                item = {"name": name, **parsed_amount}
+                key = (
+                    self._normalize_name(name),
+                    str(item["dimension"]),
+                    str(item["canonical_unit"]),
+                    item["canonical_amount"],
+                )
                 if key in seen_keys:
                     continue
                 seen_keys.add(key)
-                collected.append({"name": name, "amount": amount, "unit": unit})
+                collected.append(item)
 
         text_ingredients = self._extract_text_ingredients(recipe)
         for item in text_ingredients:
-            key = (item["name"], item["amount"])
+            key = (
+                self._normalize_name(item["name"]),
+                str(item["dimension"]),
+                str(item["canonical_unit"]),
+                item["canonical_amount"],
+            )
             if key in seen_keys:
                 continue
             if any(
                 self._normalize_name(item["name"]) == self._normalize_name(existing["name"])
-                and item["amount"] == existing.get("amount")
+                and item["canonical_amount"] == existing.get("canonical_amount")
+                and item["canonical_unit"] == existing.get("canonical_unit")
                 for existing in collected
             ):
                 continue
@@ -1065,7 +1106,15 @@ class RatioCalculationService:
         for name in recipe.get("ingredientNames") or recipe.get("ingredient_names") or []:
             normalized = str(name).strip()
             if normalized:
-                collected.append({"name": normalized, "amount": 0.0})
+                collected.append(
+                    {
+                        "name": normalized,
+                        "canonical_amount": None,
+                        "canonical_unit": None,
+                        "display_unit": None,
+                        "dimension": None,
+                    }
+                )
         return collected
 
     def _extract_user_ingredients(self, question: str, original_ingredients: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -1080,20 +1129,27 @@ class RatioCalculationService:
                     continue
                 seen_amount_spans.add(amount_span)
                 raw_name = match.group("name")
-                amount = self._normalize_amount(match.group("amount"), match.group("unit"))
+                parsed_amount = self._parse_amount(match.group("amount"), match.group("unit"))
+                if not parsed_amount:
+                    continue
                 mapped_name = self._map_user_ingredient_name(raw_name, original_names)
                 parsed.append(
                     {
                         "name": mapped_name or raw_name,
-                        "amount": amount,
+                        "raw_name": raw_name,
+                        **parsed_amount,
                     }
                 )
 
-        deduped: dict[str, float] = {}
+        deduped: dict[tuple[str, str | None], dict[str, Any]] = {}
         for item in parsed:
-            deduped[item["name"]] = deduped.get(item["name"], 0.0) + item["amount"]
+            key = (item["name"], item.get("canonical_unit"))
+            if key in deduped:
+                deduped[key]["canonical_amount"] += item["canonical_amount"]
+            else:
+                deduped[key] = dict(item)
 
-        return [{"name": name, "amount": amount} for name, amount in deduped.items()]
+        return list(deduped.values())
 
     def _extract_text_ingredients(self, recipe: dict) -> list[dict[str, Any]]:
         text = " ".join(
@@ -1115,12 +1171,18 @@ class RatioCalculationService:
                 if name in {"또는", "혹은"} and last_ingredient_name:
                     name = last_ingredient_name
                 normalized_name = self._normalize_name(name)
-                amount = self._normalize_amount(match.group("amount"), match.group("unit"))
-                seen_key = f"{normalized_name}:{amount}"
+                parsed_amount = self._parse_amount(match.group("amount"), match.group("unit"))
+                if not parsed_amount:
+                    continue
+                seen_key = (
+                    normalized_name,
+                    str(parsed_amount["dimension"]),
+                    str(parsed_amount["canonical_unit"]),
+                    str(parsed_amount["canonical_amount"]),
+                )
                 if not normalized_name or seen_key in seen_names:
                     continue
-                unit = self._normalized_unit(match.group("unit"))
-                parsed.append({"name": name, "amount": amount, "unit": unit})
+                parsed.append({"name": name, **parsed_amount})
                 seen_names.add(seen_key)
                 if name not in {"또는", "혹은"}:
                     last_ingredient_name = name
@@ -1138,29 +1200,37 @@ class RatioCalculationService:
         source = recipe.get("source") or recipe.get("book_name") or "unknown source"
         lines = [
             f"Recipe: {title} ({source})",
-            f"Anchor: {anchor_original.get('name')} original={anchor_original.get('amount')} input={anchor_input.get('amount')}",
-            f"Scale factor: {scale_factor:.12g}",
+            f"Anchor: {anchor_original.get('name')} original={anchor_original.get('canonical_amount')} {anchor_original.get('canonical_unit')} input={anchor_input.get('canonical_amount')} {anchor_input.get('canonical_unit')}",
+            f"Scale factor: {scale_factor}",
             "",
             "Original recipe ingredients:",
         ]
         for item in original_ingredients:
-            unit = item.get("unit") or ""
+            unit = item.get("display_unit") or item.get("canonical_unit") or ""
             unit_suffix = f" {unit}" if unit else ""
-            lines.append(f"- {item.get('name')}: {item.get('amount')}{unit_suffix}")
+            lines.append(f"- {item.get('name')}: {item.get('canonical_amount')}{unit_suffix}")
         return "\n".join(lines)
 
     def _find_anchor_original(self, anchor_name: str, original_ingredients: list[dict[str, Any]]) -> dict[str, Any] | None:
         normalized_anchor = self._normalize_name(anchor_name)
         if not normalized_anchor:
             return None
+        best_match: dict[str, Any] | None = None
+        best_score = 0
+        ambiguous = False
         for item in original_ingredients:
             normalized_original = self._normalize_name(item.get("name") or "")
-            if normalized_anchor == normalized_original:
-                return item
-        for item in original_ingredients:
-            normalized_original = self._normalize_name(item.get("name") or "")
-            if normalized_anchor in normalized_original or normalized_original in normalized_anchor:
-                return item
+            score = self._ingredient_match_score(normalized_anchor, normalized_original)
+            if score <= 0:
+                continue
+            if score > best_score:
+                best_match = item
+                best_score = score
+                ambiguous = False
+            elif score == best_score:
+                ambiguous = True
+        if best_match and not ambiguous:
+            return best_match
         category_anchor = self._category_anchor_original(anchor_name, original_ingredients)
         if category_anchor:
             return category_anchor
@@ -1178,54 +1248,116 @@ class RatioCalculationService:
             matcher = self._is_nuruk
         else:
             return None
-        amount = sum(float(item.get("amount") or 0.0) for item in original_ingredients if matcher(item.get("name") or ""))
+        items = [item for item in original_ingredients if matcher(item.get("name") or "") and item.get("canonical_amount") is not None]
+        if not items:
+            return None
+        canonical_unit = items[0].get("canonical_unit")
+        amount = sum(item["canonical_amount"] for item in items if item.get("canonical_unit") == canonical_unit)
         if amount <= 0:
             return None
-        return {"name": f"{category_name} \ud569\uacc4", "amount": amount}
-
-    @staticmethod
-    def _normalize_amount(amount_text: str, unit: str) -> float:
-        amount = float(str(amount_text).replace(",", ""))
-        if unit == "\ub418":
-            return amount * 1800
-        if unit == "\ub9d0":
-            return amount * 18000
-        if unit in ["kg"]:
-            return amount * 1000
-        if unit == "\ub9ac\ud130":
-            return amount * 1000
-        if unit in ["l", "L", "리터"]:
-            return amount * 1000
-        return amount
-
-    @staticmethod
-    def _normalized_unit(unit: str) -> str:
-        if unit in ["kg", "g", "그램", "\ub418", "\ub9d0"]:
-            return "g"
-        if unit in ["ml", "l", "L", "\ub9ac\ud130", "리터"]:
-            return "ml"
-        return unit
-
-    @staticmethod
-    def _to_float(value: Any) -> float | None:
-        try:
-            if value is None:
-                return None
-            return float(str(value).replace(",", ""))
-        except (TypeError, ValueError):
-            return None
+        display_unit = "ml" if canonical_unit == "ml" else "g"
+        return {
+            "name": f"{category_name} \ud569\uacc4",
+            "canonical_amount": amount,
+            "canonical_unit": canonical_unit,
+            "display_unit": display_unit,
+            "dimension": items[0].get("dimension"),
+        }
 
     def _map_user_ingredient_name(self, raw_name: str, original_names: list[str]) -> str | None:
         normalized = raw_name.strip()
-        for original_name in original_names:
-            if normalized in original_name or original_name in normalized:
-                return original_name
         normalized_key = self._normalize_name(normalized)
+        best_name: str | None = None
+        best_score = 0
+        ambiguous = False
         for original_name in original_names:
             original_key = self._normalize_name(original_name)
-            if normalized_key and original_key and (normalized_key in original_key or original_key in normalized_key):
-                return original_name
-        return None
+            score = self._ingredient_match_score(normalized_key, original_key)
+            if score <= 0:
+                continue
+            if score > best_score:
+                best_name = original_name
+                best_score = score
+                ambiguous = False
+            elif score == best_score:
+                ambiguous = True
+        if ambiguous:
+            return None
+        return best_name
+
+    def _display_unit_for_output(self, item: dict[str, Any], anchor_input: dict[str, Any]) -> str:
+        dimension = item.get("dimension")
+        if dimension and dimension == anchor_input.get("dimension"):
+            return anchor_input.get("display_unit") or item.get("display_unit") or item.get("canonical_unit") or ""
+        return item.get("display_unit") or item.get("canonical_unit") or ""
+
+    @classmethod
+    def _parse_amount(cls, amount_text: Any, unit: str) -> dict[str, Any] | None:
+        unit_info = cls.UNIT_ALIASES.get(str(unit).strip())
+        if not unit_info:
+            return None
+        amount = cls._to_decimal(amount_text)
+        if amount is None:
+            return None
+        dimension, canonical_unit, multiplier = unit_info
+        canonical_amount = amount * multiplier
+        return {
+            "canonical_amount": canonical_amount,
+            "canonical_unit": canonical_unit,
+            "display_unit": str(unit).strip(),
+            "dimension": dimension,
+        }
+
+    @staticmethod
+    def _to_decimal(value: Any) -> Decimal | None:
+        try:
+            if value is None:
+                return None
+            return Decimal(str(value).replace(",", ""))
+        except (InvalidOperation, TypeError, ValueError):
+            return None
+
+    @staticmethod
+    def _ingredient_match_score(query: str, candidate: str) -> int:
+        if not query or not candidate:
+            return 0
+        if query == candidate:
+            return 4
+        if query in candidate or candidate in query:
+            return 2
+        query_tokens = set(re.findall(r"[0-9A-Za-z\uac00-\ud7a3]+", query))
+        candidate_tokens = set(re.findall(r"[0-9A-Za-z\uac00-\ud7a3]+", candidate))
+        if query_tokens and query_tokens == candidate_tokens:
+            return 3
+        if query_tokens and candidate_tokens and query_tokens.issubset(candidate_tokens):
+            return 1
+        return 0
+
+    @classmethod
+    def _convert_from_canonical(cls, amount: Decimal, display_unit: str) -> Decimal:
+        unit_info = cls.UNIT_ALIASES.get(display_unit)
+        if not unit_info:
+            return amount
+        _, _, multiplier = unit_info
+        return amount / multiplier
+
+    @classmethod
+    def _format_amount(cls, amount: Decimal, display_unit: str) -> str:
+        converted = cls._convert_from_canonical(amount, display_unit)
+        quant = Decimal("0.001")
+        if display_unit in {"kg", "l", "L", "리터"}:
+            quant = Decimal("0.001")
+        elif display_unit in {"g", "그램", "ml"}:
+            quant = Decimal("0.1")
+        return cls._format_decimal(converted, quant)
+
+    @staticmethod
+    def _format_decimal(value: Decimal, quant: Decimal) -> str:
+        rendered = value.quantize(quant, rounding=ROUND_HALF_UP)
+        normalized = format(rendered.normalize(), "f")
+        if "." in normalized:
+            normalized = normalized.rstrip("0").rstrip(".")
+        return normalized or "0"
 
     @staticmethod
     def _normalize_name(name: str) -> str:
@@ -1480,7 +1612,7 @@ def verify_question_v2(
 def build_answer_plan(analysis: QuestionAnalysis, docs: list) -> AnswerPlan:
     query_type = analysis.query_type
     if query_type == QueryType.RATIO_CALCULATION:
-        return AnswerPlan(query_type=query_type, requires_llm=True, answer_strategy="ratio", context_limit=0)
+        return AnswerPlan(query_type=query_type, requires_llm=False, answer_strategy="ratio", context_limit=0)
     if query_type in [QueryType.RECOMMEND, QueryType.INGREDIENT_SEARCH]:
         return AnswerPlan(query_type=query_type, requires_llm=False, answer_strategy="template", context_limit=4)
     if query_type == QueryType.SIMPLE_LOOKUP:
@@ -1520,7 +1652,7 @@ class AnsweringService:
 
         if analysis.query_type == QueryType.RATIO_CALCULATION:
             calculated_result = self.ratio_service.calculate(question, recipe or {})
-            if not run_llm:
+            if not run_llm or calculated_result.answer_type != "ratio_scale_template":
                 return calculated_result
 
             llm_started_at = time.perf_counter()
