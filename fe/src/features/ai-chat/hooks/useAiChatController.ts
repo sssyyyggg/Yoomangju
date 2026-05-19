@@ -9,7 +9,7 @@ import { usePrefetchChatMessages } from "@/features/ai-chat/hooks/usePrefetchCha
 import { useResponsiveChatSidebar } from "@/features/ai-chat/hooks/useResponsiveChatSidebar";
 import { useUpdateChatRoomTitle } from "@/features/ai-chat/hooks/useUpdateChatRoomTitle";
 import { useAiChatStore } from "@/features/ai-chat/store/useAiChatStore";
-import type { ChatMessage } from "@/features/ai-chat/types";
+import type { ChatMessage, LiquorType } from "@/features/ai-chat/types";
 import {
   createErrorAssistantMessage,
   createPendingAssistantMessage,
@@ -45,6 +45,7 @@ export function useAiChatController() {
   const [pendingMessagesByRoom, setPendingMessagesByRoom] =
     useState<PendingMessagesByRoom>({});
   const [isManualNewChat, setIsManualNewChat] = useState(false);
+  const [liquorType, setLiquorType] = useState<LiquorType>("traditional");
   const { activeSessionId, sidebarOpen, setActiveSession, setSidebarOpen, toggleSidebar } =
     useAiChatStore();
   const currentSessionId = routeSessionId ?? null;
@@ -286,6 +287,7 @@ export function useAiChatController() {
         const answer = await askChat.mutateAsync({
           sessionId: currentSessionId,
           question: nextQuestion,
+          liquorType,
         });
         const nextSessionId = answer.sessionId ?? currentSessionId;
         const nextRoomKey = getChatRoomKey(nextSessionId);
@@ -373,7 +375,7 @@ export function useAiChatController() {
         }));
       }
     },
-    [askChat, clearRoomDraft, navigate, pendingByRoom, setActiveSession, showToast]
+    [askChat, clearRoomDraft, liquorType, navigate, pendingByRoom, setActiveSession, showToast]
   );
 
   const loadMoreMessages = useCallback(() => {
@@ -391,6 +393,7 @@ export function useAiChatController() {
     isAsking: isCurrentRoomAsking,
     isResolvingInitialRoom,
     isMessagesLoading,
+    liquorType,
     isFetchingNextPage,
     hasNextPage,
     isTabletOrBelow,
@@ -400,6 +403,7 @@ export function useAiChatController() {
     scrollContainerRef,
     shouldShowEmptyState,
     setDraft: updateDraft,
+    setLiquorType,
     createRoom,
     loadMoreMessages,
     prefetchRoom,

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import nurukImg from '@/assets/icon/nuruk.png';
-import speechBubbleImg from '@/assets/images/homeImage/speech_bubble.png';
+import nurukImg from '@/assets/icon/nuruk.webp';
+import speechBubbleImg from '@/assets/images/homeImage/speech_bubble.webp';
 import { useAuthUser } from '@/features/auth/hooks';
 
 const BottomCharacterSection: React.FC = () => {

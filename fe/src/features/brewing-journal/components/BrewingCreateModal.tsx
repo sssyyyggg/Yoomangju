@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import type { BrewingFormData } from '../types';
 import { Button, Select, Input, FormField } from '@/shared/components/common';
-import nurukIcon from '@/assets/icon/nuruk.png';
+import nurukIcon from '@/assets/icon/nuruk.webp';
 
 // ────────────────────────────────────────────────────────────────
 // BrewingCreateModal - 새 양조 일지 등록 모달

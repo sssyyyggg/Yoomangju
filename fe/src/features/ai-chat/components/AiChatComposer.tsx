@@ -1,17 +1,26 @@
-import { SendHorizonal } from "lucide-react";
+import { useState } from "react";
+
+import { Check, ChevronDown, SendHorizonal } from "lucide-react";
 import { twMerge } from "tailwind-merge";
 
 import { CHAT_QUESTION_MAX_LENGTH } from "@/features/ai-chat/constants/chat";
+import type { LiquorType } from "@/features/ai-chat/types";
 
 const CHAT_QUESTION_COUNT_VISIBLE_LENGTH = 450;
 const CHAT_QUESTION_COUNT_WARNING_LENGTH = 490;
+const LIQUOR_TYPE_OPTIONS: { label: string; value: LiquorType }[] = [
+  { label: "전통주", value: "traditional" },
+  { label: "현대주", value: "modern" },
+];
 
 type AiChatComposerProps = {
   draft: string;
   disabled?: boolean;
   errorMessage?: string | null;
   locked?: boolean;
+  liquorType: LiquorType;
   onChangeDraft: (value: string) => void;
+  onChangeLiquorType: (value: LiquorType) => void;
   onSubmit: () => void;
 };
 
@@ -20,18 +29,81 @@ function AiChatComposer({
   disabled,
   errorMessage,
   locked = false,
+  liquorType,
   onChangeDraft,
+  onChangeLiquorType,
   onSubmit,
 }: AiChatComposerProps) {
+  const [isLiquorTypeOpen, setIsLiquorTypeOpen] = useState(false);
   const shouldShowCount = draft.length >= CHAT_QUESTION_COUNT_VISIBLE_LENGTH;
   const isNearLimit = draft.length >= CHAT_QUESTION_COUNT_WARNING_LENGTH;
   const statusMessage =
     errorMessage ?? (shouldShowCount ? `${draft.length}/${CHAT_QUESTION_MAX_LENGTH}` : "");
   const shouldShowStatus = Boolean(statusMessage);
+  const selectedLiquorTypeLabel =
+    LIQUOR_TYPE_OPTIONS.find((option) => option.value === liquorType)?.label ?? "전통주";
 
   return (
     <div className="mx-auto w-full max-w-260 px-5 lg:px-10">
       <div className="flex w-full items-end gap-3 rounded-[40px] border-2 border-[#ab9aaa] bg-white/95 px-5 py-4 shadow-[0_4px_20px_rgba(154,140,152,0.12)] backdrop-blur-md">
+        <div
+          className="relative shrink-0"
+          onBlur={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+              setIsLiquorTypeOpen(false);
+            }
+          }}
+        >
+          <button
+            type="button"
+            disabled={locked}
+            onClick={() => setIsLiquorTypeOpen((prev) => !prev)}
+            className="body2 flex h-10 w-[104px] items-center justify-between gap-2 rounded-full border border-[#eadfce] bg-um-rice px-3 font-bold text-um-chocoBrown outline-none transition hover:border-um-camel hover:bg-[#fbf2e2] focus:border-um-camel disabled:cursor-not-allowed disabled:opacity-60 max-sm:w-[92px]"
+            aria-label="술 유형 선택"
+            aria-expanded={isLiquorTypeOpen}
+            aria-haspopup="listbox"
+          >
+            <span className="min-w-0 truncate">{selectedLiquorTypeLabel}</span>
+            <ChevronDown
+              className={twMerge(
+                "size-4 shrink-0 text-um-camel transition-transform",
+                isLiquorTypeOpen && "rotate-180"
+              )}
+            />
+          </button>
+
+          {isLiquorTypeOpen && (
+            <div
+              role="listbox"
+              className="absolute bottom-[calc(100%+8px)] left-0 z-20 w-[128px] overflow-hidden rounded-2xl border border-[#eadfce] bg-white py-1.5 shadow-[0_12px_32px_rgba(92,61,30,0.16)]"
+            >
+              {LIQUOR_TYPE_OPTIONS.map((option) => {
+                const isSelected = option.value === liquorType;
+
+                return (
+                  <button
+                    key={option.value}
+                    type="button"
+                    role="option"
+                    aria-selected={isSelected}
+                    className={twMerge(
+                      "flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-[13px] font-bold text-um-txtblack transition hover:bg-um-rice",
+                      isSelected && "bg-[#fff7e8] text-um-chocoBrown"
+                    )}
+                    onClick={() => {
+                      onChangeLiquorType(option.value);
+                      setIsLiquorTypeOpen(false);
+                    }}
+                  >
+                    <span>{option.label}</span>
+                    {isSelected && <Check className="size-4 shrink-0 text-um-camel" />}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
         <textarea
           value={draft}
           rows={1}

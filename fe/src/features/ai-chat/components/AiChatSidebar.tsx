@@ -19,7 +19,7 @@ import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import { twMerge } from "tailwind-merge";
 
-import nurukchat from "@/assets/images/nuruk_chat.png";
+import nurukchat from "@/assets/images/nuruk_chat.webp";
 import { CHAT_ROOM_TITLE_MAX_NON_SPACE_LENGTH } from "@/features/ai-chat/constants/chat";
 import type { ChatRoom } from "@/features/ai-chat/types";
 import {

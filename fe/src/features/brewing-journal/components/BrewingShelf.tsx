@@ -1,7 +1,7 @@
 import React from 'react';
 import type { BrewingRecord } from '../types';
 import JarItem, { AddJarButton } from './JarItem';
-const shelfImg = '/assets/images/shelf.png';
+import shelfImg from '@/assets/images/shelf.webp';
 
 // ────────────────────────────────────────────────────────────────
 // BrewingShelf - 양조 선반 (왼쪽 패널)
@@ -21,7 +21,7 @@ interface BrewingShelfProps {
 
 const JARS_PER_ROW = 3;
 
-// 선반 이미지(shelf.png)의 실제 각 층의 Y 좌표(상단 기준 %)
+// 선반 이미지(shelf.webp)의 실제 각 층의 Y 좌표(상단 기준 %)
 // 실제 이미지 비율을 측정한 결과, 선반선은 정확히 28%, 53%, 78% 위치에 있습니다.
 const SHELF_Y_POSITIONS = [
   24, // 1단
