@@ -607,7 +607,7 @@ class RetrievalService:
         if not initial_docs:
             return search_query, [], debug
 
-        if plan.rerank_strategy == "skip":
+        if plan.rerank_strategy == "skip" or self._should_skip_rerank(plan, bool(forbidden_ids), modern_plan):
             ranked = initial_docs
         else:
             candidate_count = self._rerank_candidate_k(plan, bool(forbidden_ids))
@@ -634,6 +634,18 @@ class RetrievalService:
         if plan.query_type not in [QueryType.RECOMMEND, QueryType.INGREDIENT_SEARCH]:
             return False
         return plan.candidate_strategy in ["broad", "constrained"]
+
+    def _should_skip_rerank(
+        self,
+        plan: RetrievalPlan,
+        has_negative_filter: bool,
+        modern_plan: dict[str, Any] | None,
+    ) -> bool:
+        if self.domain != SoolDomain.TRADITIONAL:
+            return False
+        if modern_plan is not None or has_negative_filter:
+            return False
+        return plan.query_type == QueryType.RECOMMEND and plan.candidate_strategy == "broad"
 
     def _retrieve_multi_query(self, plan: RetrievalPlan, search_queries: list[str], has_negative_filter: bool) -> list:
         retriever = self._get_dynamic_retriever(plan)
@@ -904,16 +916,16 @@ class RetrievalService:
         if plan.candidate_strategy == "exact":
             return 8
         if plan.candidate_strategy in ["scoped_detail", "compare", "scoped_results_recommend", "scoped_results_constrained", "scoped_results_compare", "scoped_results_detail", "scoped_compare_context"]:
-            return max(12, settings.RERANK_CANDIDATE_K)
+            return max(8, settings.RERANK_CANDIDATE_K)
         return settings.FAISS_K
 
     @staticmethod
     def _rerank_candidate_k(plan: RetrievalPlan, has_negative_filter: bool) -> int:
         if has_negative_filter:
-            return 20
+            return 12
         if plan.rerank_strategy == "small":
-            return max(8, settings.RERANK_CANDIDATE_K)
-        return max(12, settings.RERANK_CANDIDATE_K)
+            return min(8, settings.RERANK_CANDIDATE_K)
+        return min(8, settings.RERANK_CANDIDATE_K)
 
     def _rerank_candidates(
         self,
@@ -1149,8 +1161,8 @@ class RetrievalService:
             QueryType.ATTRIBUTE_DETAIL: 3,
             QueryType.PROCEDURE_DETAIL: 3,
             QueryType.COMPARE: 4,
-            QueryType.RECOMMEND: 4,
-            QueryType.INGREDIENT_SEARCH: 4,
+            QueryType.RECOMMEND: 2,
+            QueryType.INGREDIENT_SEARCH: 2,
             QueryType.UNKNOWN: 3,
         }.get(query_type, settings.FINAL_TOP_K)
 

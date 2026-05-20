@@ -202,7 +202,7 @@ class TemplateAnswerServiceV2:
         if query_type in [QueryType.RECOMMEND, QueryType.INGREDIENT_SEARCH]:
             subject = "현대주 후보" if domain == SoolDomain.MODERN else "전통주 후보"
             lines = [f"조건에 맞는 {subject}를 정리했습니다."]
-            shown_docs = docs[:4]
+            shown_docs = docs[:2]
             lines.extend(self._doc_lines(shown_docs, preview_len=None))
             lines.extend(self._reference_lines(shown_docs))
             return AnswerResult(
@@ -476,7 +476,7 @@ class TemplateAnswerServiceV2:
 
     def _modern_ingredient_answer(self, docs: list) -> AnswerResult:
         lines = ["조건에 맞는 현대주 후보를 정리했습니다."]
-        shown_docs = self._modern_visible_docs(docs[:4])
+        shown_docs = self._modern_visible_docs(docs[:2])
         lines.extend(self._modern_precision_notice(shown_docs))
         for doc in shown_docs:
             lines.extend(self._modern_card_lines(doc))
@@ -484,7 +484,7 @@ class TemplateAnswerServiceV2:
             answer="\n".join(lines),
             answer_type="modern_ingredient_template",
             llm_called=False,
-            evidence=self.formatter.evidence(docs[:4]),
+            evidence=self.formatter.evidence(docs[:2]),
             timings={},
         )
 
@@ -503,7 +503,7 @@ class TemplateAnswerServiceV2:
 
     def _modern_recommend_answer(self, docs: list) -> AnswerResult:
         lines = ["조건에 맞는 현대주 후보를 출처 기준으로 정리했습니다."]
-        shown_docs = self._modern_visible_docs(docs[:4])
+        shown_docs = self._modern_visible_docs(docs[:2])
         lines.extend(self._modern_precision_notice(shown_docs))
         for doc in shown_docs:
             lines.extend(self._modern_card_lines(doc))
@@ -511,7 +511,7 @@ class TemplateAnswerServiceV2:
             answer="\n".join(lines),
             answer_type="modern_recommend_template",
             llm_called=False,
-            evidence=self.formatter.evidence(docs[:4]),
+            evidence=self.formatter.evidence(docs[:2]),
             timings={},
         )
 
@@ -1613,6 +1613,17 @@ def build_answer_plan(analysis: QuestionAnalysis, docs: list) -> AnswerPlan:
     query_type = analysis.query_type
     if query_type == QueryType.RATIO_CALCULATION:
         return AnswerPlan(query_type=query_type, requires_llm=False, answer_strategy="ratio", context_limit=0)
+    if (
+        analysis.domain == SoolDomain.MODERN
+        and query_type not in [
+            QueryType.SIMPLE_LOOKUP,
+            QueryType.OUT_OF_DOMAIN,
+            QueryType.GREETING,
+            QueryType.HELP,
+            QueryType.UNKNOWN,
+        ]
+    ):
+        return AnswerPlan(query_type=query_type, requires_llm=bool(docs), answer_strategy="llm", context_limit=4)
     if query_type in [QueryType.RECOMMEND, QueryType.INGREDIENT_SEARCH]:
         return AnswerPlan(query_type=query_type, requires_llm=False, answer_strategy="template", context_limit=4)
     if query_type == QueryType.SIMPLE_LOOKUP:
