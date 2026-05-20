@@ -100,15 +100,17 @@ const SimulationPage = () => {
   const adjustableIngredients = useMemo<AdjustableIngredient[]>(() => {
     return (
       recipeDetail?.ingredients.map((ingredient) => {
-        const baseAmount = roundToTen(ingredient.amount);
+        const ingredientAmount = ingredient.amount ?? 0;
+        const baseAmount = roundToTen(ingredientAmount);
 
         return {
           ...ingredient,
+          amount: ingredientAmount,
           unit: ingredient.unit || "g",
           baseAmount,
           currentAmount: ingredientAmountOverrides[ingredient.name] ?? baseAmount,
           minAmount: SIMULATION_INGREDIENT_MIN,
-          maxAmount: ceilToTen(Math.max(SIMULATION_INGREDIENT_MAX, ingredient.amount * 2)),
+          maxAmount: ceilToTen(Math.max(SIMULATION_INGREDIENT_MAX, ingredientAmount * 2)),
         };
       }) ?? []
     );

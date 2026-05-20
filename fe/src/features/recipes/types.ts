@@ -197,7 +197,7 @@ export interface RecipeDetail {
 
 export interface Ingredient {
   name: string;
-  amount: number;
+  amount: number | null;
   unit: string | null;
   note: string | null;
 }
