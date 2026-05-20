@@ -72,6 +72,12 @@ const IngredientRow = ({ ingredient, onAmountChange }: IngredientRowProps) => {
   const unit = ingredient.unit || "g";
   const amountRef = useRef(ingredient.currentAmount);
   const intervalRef = useRef<number | null>(null);
+  const amountStep = getAmountStep(ingredient.amount, unit);
+  const amountInputValue = formatAmountInputValue(
+    ingredient.currentAmount,
+    ingredient.amount,
+    unit
+  );
 
   const stopPressing = () => {
     if (intervalRef.current === null) {
@@ -110,6 +116,18 @@ const IngredientRow = ({ ingredient, onAmountChange }: IngredientRowProps) => {
     onAmountChange(ingredient.name, nextAmount);
   };
 
+  const commitAmountInput = (value: string) => {
+    const nextAmount = parseAmountInputValue(value, ingredient.amount, unit);
+
+    if (nextAmount === null) {
+      return;
+    }
+
+    const clampedAmount = clampAmount(nextAmount);
+    amountRef.current = clampedAmount;
+    onAmountChange(ingredient.name, clampedAmount);
+  };
+
   return (
     <div className="flex flex-col gap-4 rounded-[22px] border border-[#dcc49e] bg-[#fffaf0]/80 p-4 shadow-[0_8px_20px_rgba(94,65,35,0.06)] max-[484px]:gap-3 max-[484px]:p-3 md:flex-row md:items-center">
       <div className="flex shrink-0 items-center justify-start gap-4 max-[484px]:gap-3 md:w-67.5">
@@ -128,19 +146,19 @@ const IngredientRow = ({ ingredient, onAmountChange }: IngredientRowProps) => {
       </div>
 
       <div className="min-w-0 flex-1 rounded-2xl border border-[#ead8bb] bg-white/55 px-3 py-3 md:ml-auto">
-        <div className="grid grid-cols-[32px_minmax(0,1fr)_32px_96px] items-center gap-3 max-[484px]:grid-cols-[28px_minmax(0,1fr)_28px] max-[484px]:gap-x-2 max-[484px]:gap-y-2">
+        <div className="grid grid-cols-[32px_minmax(0,1fr)_32px_132px] items-center gap-3 max-[484px]:grid-cols-[28px_minmax(0,1fr)_28px_112px] max-[484px]:gap-x-2 max-[484px]:gap-y-2">
           <AmountStepButton
             direction="decrease"
             disabled={ingredient.currentAmount <= ingredient.minAmount}
-            label={`${ingredient.name} 용량 10${unit} 줄이기`}
-            onPressStart={() => startPressing(-10)}
+            label={`${ingredient.name} 용량 ${formatAmountForDisplay(amountStep, unit)} 줄이기`}
+            onPressStart={() => startPressing(-amountStep)}
             onPressEnd={stopPressing}
           />
           <input
             type="range"
             min={ingredient.minAmount}
             max={ingredient.maxAmount}
-            step={10}
+            step={amountStep}
             value={ingredient.currentAmount}
             onChange={(event) => handleRangeChange(Number(event.target.value))}
             className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-[#dfc8a3] accent-[#c8932f]"
@@ -148,17 +166,19 @@ const IngredientRow = ({ ingredient, onAmountChange }: IngredientRowProps) => {
           <AmountStepButton
             direction="increase"
             disabled={ingredient.currentAmount >= ingredient.maxAmount}
-            label={`${ingredient.name} 용량 10${unit} 늘리기`}
-            onPressStart={() => startPressing(10)}
+            label={`${ingredient.name} 용량 ${formatAmountForDisplay(amountStep, unit)} 늘리기`}
+            onPressStart={() => startPressing(amountStep)}
             onPressEnd={stopPressing}
           />
           <IngredientAmount
             amount={ingredient.currentAmount}
+            amountInputValue={amountInputValue}
+            baseAmount={ingredient.amount}
             unit={unit}
-            className="max-[484px]:hidden"
+            onAmountInputCommit={commitAmountInput}
           />
         </div>
-        <div className="mt-1 grid grid-cols-[32px_minmax(0,1fr)_32px_96px] gap-3 text-[13px] font-semibold text-[#9c7b4e] max-[484px]:grid-cols-[28px_minmax(0,1fr)_28px] max-[484px]:gap-x-2">
+        <div className="mt-1 grid grid-cols-[32px_minmax(0,1fr)_32px_132px] gap-3 text-[13px] font-semibold text-[#9c7b4e] max-[484px]:grid-cols-[28px_minmax(0,1fr)_28px_112px] max-[484px]:gap-x-2">
           <span />
           <div>
             <div className="flex justify-between">
@@ -169,11 +189,6 @@ const IngredientRow = ({ ingredient, onAmountChange }: IngredientRowProps) => {
           <span />
           <span />
         </div>
-        <IngredientAmount
-          amount={ingredient.currentAmount}
-          unit={unit}
-          className="mt-2 hidden w-auto text-right max-[484px]:block"
-        />
       </div>
     </div>
   );
@@ -213,15 +228,41 @@ const AmountStepButton = ({
 
 type IngredientAmountProps = {
   amount: number;
+  amountInputValue: string;
+  baseAmount: number;
   unit: string;
   className?: string;
+  onAmountInputCommit: (value: string) => void;
 };
 
-const IngredientAmount = ({ amount, unit, className = "" }: IngredientAmountProps) => (
-  <div className={["w-24 shrink-0 text-right text-[#5d3e1d]", className].join(" ")}>
-    <p className="text-xl font-bold leading-none max-[484px]:text-lg md:text-2xl">
-      {formatAmountForDisplay(amount, unit)}
-    </p>
+const IngredientAmount = ({
+  amount,
+  amountInputValue,
+  baseAmount,
+  unit,
+  className = "",
+  onAmountInputCommit,
+}: IngredientAmountProps) => (
+  <div className={["w-33 shrink-0 text-right text-[#5d3e1d] max-[484px]:w-28", className].join(" ")}>
+    <div className="flex items-center justify-end gap-1">
+      <input
+        key={amountInputValue}
+        type="text"
+        inputMode="decimal"
+        defaultValue={amountInputValue}
+        onBlur={(event) => onAmountInputCommit(event.currentTarget.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") {
+            event.currentTarget.blur();
+          }
+        }}
+        className="w-22 rounded-xl border border-[#ead8bb] bg-white/75 px-2 py-1 text-right text-xl font-bold leading-none text-[#5d3e1d] outline-none transition focus:border-[#c8932f] max-[484px]:w-18 max-[484px]:text-lg md:text-2xl"
+        aria-label="재료 용량 직접 입력"
+      />
+      <span className="text-lg font-bold leading-none max-[484px]:text-base md:text-xl">
+        {getDisplayUnit(baseAmount, unit)}
+      </span>
+    </div>
     {shouldShowRawAmount(unit) ? (
       <p className="mt-1 text-[11px] font-semibold leading-none text-[#9c7b4e]">
         ({formatRawAmount(amount, unit)})
@@ -229,6 +270,9 @@ const IngredientAmount = ({ amount, unit, className = "" }: IngredientAmountProp
     ) : null}
   </div>
 );
+
+const getAmountStep = (baseAmount: number, unit: string) =>
+  shouldUseConvertedUnit(baseAmount, unit) ? 100 : 10;
 
 const formatAmountForDisplay = (amount: number, unit: string) => {
   if (unit === "g" && amount >= 1000) {
@@ -242,11 +286,52 @@ const formatAmountForDisplay = (amount: number, unit: string) => {
   return `${amount}${unit}`;
 };
 
+const shouldUseConvertedUnit = (baseAmount: number, unit: string) =>
+  (unit === "g" || unit === "ml") && baseAmount >= 1000;
+
+const getDisplayUnit = (baseAmount: number, unit: string) => {
+  if (unit === "g" && shouldUseConvertedUnit(baseAmount, unit)) {
+    return "kg";
+  }
+
+  if (unit === "ml" && shouldUseConvertedUnit(baseAmount, unit)) {
+    return "L";
+  }
+
+  return unit;
+};
+
 const shouldShowRawAmount = (unit: string) => unit === "g" || unit === "ml";
 
 const formatRawAmount = (amount: number, unit: string) => `${amount.toLocaleString()}${unit}`;
 
 const formatConvertedAmount = (value: number) =>
   Number.isInteger(value) ? String(value) : value.toFixed(1).replace(/\.0$/, "");
+
+const formatAmountInputValue = (amount: number, baseAmount: number, unit: string) => {
+  if (shouldUseConvertedUnit(baseAmount, unit)) {
+    return formatConvertedAmount(amount / 1000);
+  }
+
+  return String(amount);
+};
+
+const parseAmountInputValue = (value: string, baseAmount: number, unit: string) => {
+  const normalizedValue = value.trim().replace(",", ".");
+
+  if (!normalizedValue) {
+    return null;
+  }
+
+  const numericValue = Number(normalizedValue);
+
+  if (!Number.isFinite(numericValue)) {
+    return null;
+  }
+
+  return shouldUseConvertedUnit(baseAmount, unit)
+    ? Math.round(numericValue * 1000)
+    : Math.round(numericValue);
+};
 
 export default StepTwoIngredients;

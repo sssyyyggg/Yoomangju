@@ -152,10 +152,6 @@ function isServerConfirmedMessage(fetchedMessages: ChatMessage[], localMessage: 
     return fetchedMessages.some((message) => message.messageId === localMessage.messageId);
   }
 
-  if (localMessage.role === "user" && localMessage.status === "sending") {
-    return false;
-  }
-
   return fetchedMessages.some(
     (message) =>
       message.role === localMessage.role &&

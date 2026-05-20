@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useLocation, useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 
 import { useAskChat } from "@/features/ai-chat/hooks/useAskChat";
 import { useChatMessages } from "@/features/ai-chat/hooks/useChatMessages";
@@ -9,7 +9,7 @@ import { usePrefetchChatMessages } from "@/features/ai-chat/hooks/usePrefetchCha
 import { useResponsiveChatSidebar } from "@/features/ai-chat/hooks/useResponsiveChatSidebar";
 import { useUpdateChatRoomTitle } from "@/features/ai-chat/hooks/useUpdateChatRoomTitle";
 import { useAiChatStore } from "@/features/ai-chat/store/useAiChatStore";
-import type { ChatMessage, LiquorType } from "@/features/ai-chat/types";
+import type { ChatMessage } from "@/features/ai-chat/types";
 import {
   createErrorAssistantMessage,
   createPendingAssistantMessage,
@@ -34,20 +34,22 @@ type PendingMessagesByRoom = Record<string, ChatMessage[]>;
 
 export function useAiChatController() {
   const navigate = useNavigate();
-  const location = useLocation();
   const { sessionId: routeSessionId } = useParams();
   const { showToast } = useToast();
-  const isManualNewChatRouteState =
-    (location.state as { isManualNewChat?: boolean } | null)?.isManualNewChat === true;
   const [draftByRoom, setDraftByRoom] = useState<DraftByRoom>({});
   const [draftErrorByRoom, setDraftErrorByRoom] = useState<ErrorByRoom>({});
   const [pendingByRoom, setPendingByRoom] = useState<PendingByRoom>({});
   const [pendingMessagesByRoom, setPendingMessagesByRoom] =
     useState<PendingMessagesByRoom>({});
-  const [isManualNewChat, setIsManualNewChat] = useState(false);
-  const [liquorType, setLiquorType] = useState<LiquorType>("traditional");
-  const { activeSessionId, sidebarOpen, setActiveSession, setSidebarOpen, toggleSidebar } =
-    useAiChatStore();
+  const {
+    activeSessionId,
+    liquorType,
+    setActiveSession,
+    setLiquorType,
+    setSidebarOpen,
+    sidebarOpen,
+    toggleSidebar,
+  } = useAiChatStore();
   const currentSessionId = routeSessionId ?? null;
   const latestSessionIdRef = useRef<string | null>(currentSessionId);
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
@@ -75,17 +77,7 @@ export function useAiChatController() {
   const draftError = draftErrorByRoom[activeRoomKey] ?? null;
 
   const rooms = useMemo(() => roomsQuery.data ?? [], [roomsQuery.data]);
-  const recentRoom = rooms[0];
-  const isManualNewChatRef = useRef(isManualNewChatRouteState);
-  const shouldKeepNewChatOpen = isManualNewChat || isManualNewChatRouteState;
-  const isPlainChatEntry = !routeSessionId && !shouldKeepNewChatOpen;
-  const hasPendingCurrentRoomMessages = currentPendingMessages.length > 0;
-  const isResolvingInitialRoom =
-    isPlainChatEntry &&
-    !currentSessionId &&
-    !hasPendingCurrentRoomMessages &&
-    !isCurrentRoomAsking &&
-    (roomsQuery.isLoading || roomsQuery.isPending || roomsQuery.isFetching || Boolean(recentRoom));
+  const isResolvingInitialRoom = false;
   const shouldShowEmptyState =
     !isResolvingInitialRoom && !currentSessionId && currentPendingMessages.length === 0;
   const messages = useMemo(
@@ -106,59 +98,6 @@ export function useAiChatController() {
     }
   }, [activeSessionId, currentSessionId, setActiveSession]);
 
-  useEffect(() => {
-    if (routeSessionId) {
-      isManualNewChatRef.current = false;
-      setIsManualNewChat(false);
-    }
-  }, [routeSessionId]);
-
-  useEffect(() => {
-    if (!routeSessionId && isManualNewChatRouteState) {
-      isManualNewChatRef.current = true;
-      setIsManualNewChat(true);
-    }
-  }, [isManualNewChatRouteState, routeSessionId]);
-
-  useEffect(() => {
-    if (
-      !isPlainChatEntry ||
-      currentSessionId ||
-      hasPendingCurrentRoomMessages ||
-      isCurrentRoomAsking ||
-      roomsQuery.isLoading ||
-      roomsQuery.isPending
-    ) {
-      return;
-    }
-
-    if (!recentRoom) {
-      return;
-    }
-
-    let isActive = true;
-
-    void prefetchChatMessages(recentRoom.sessionId).finally(() => {
-      if (isActive && !isManualNewChatRef.current) {
-        navigate(`/chatbot/${recentRoom.sessionId}`, { replace: true });
-      }
-    });
-
-    return () => {
-      isActive = false;
-    };
-  }, [
-    currentSessionId,
-    hasPendingCurrentRoomMessages,
-    isPlainChatEntry,
-    isCurrentRoomAsking,
-    navigate,
-    prefetchChatMessages,
-    recentRoom,
-    roomsQuery.isLoading,
-    roomsQuery.isPending,
-  ]);
-
   const closeSidebarOnTablet = useCallback(() => {
     if (isTabletOrBelow) {
       setSidebarOpen(false);
@@ -177,18 +116,14 @@ export function useAiChatController() {
   }, []);
 
   const createRoom = useCallback(() => {
-    isManualNewChatRef.current = true;
-    setIsManualNewChat(true);
     latestSessionIdRef.current = null;
     setActiveSession(null);
-    navigate("/chatbot", { state: { isManualNewChat: true } });
+    navigate("/chatbot");
     closeSidebarOnTablet();
   }, [closeSidebarOnTablet, navigate, setActiveSession]);
 
   const selectRoom = useCallback(
     (sessionId: string) => {
-      isManualNewChatRef.current = false;
-      setIsManualNewChat(false);
       latestSessionIdRef.current = sessionId;
       setActiveSession(sessionId);
       navigate(`/chatbot/${sessionId}`);
@@ -227,7 +162,6 @@ export function useAiChatController() {
 
           latestSessionIdRef.current = null;
           setActiveSession(null);
-          setIsManualNewChat(false);
           navigate("/chatbot", { replace: true });
         },
       });
