@@ -16,6 +16,13 @@ async def lifespan(app: FastAPI):
         await connect_to_redis()
         await connect_to_mongo()
         await bootstrap_mongo_data()
+        
+        # v2 RAG 모델 사전 로드
+        from app.ai.sool_pipeline_v2.engine import get_engine_v2_async
+        print("Pre-loading SoolMasterEngineV2 RAG models...")
+        await get_engine_v2_async(load_rag=True)
+        print("SoolMasterEngineV2 RAG models loaded.")
+        
         print("Startup complete.")
         yield
     except Exception as e:
