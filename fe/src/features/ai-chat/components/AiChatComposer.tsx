@@ -44,10 +44,10 @@ function AiChatComposer({
     LIQUOR_TYPE_OPTIONS.find((option) => option.value === liquorType)?.label ?? "전통주";
 
   return (
-    <div className="mx-auto w-full max-w-260 px-5 lg:px-10">
-      <div className="flex w-full items-end gap-3 rounded-[40px] border-2 border-[#ab9aaa] bg-white/95 px-5 py-4 shadow-[0_4px_20px_rgba(154,140,152,0.12)] backdrop-blur-md">
+    <div className="mx-auto w-full max-w-260 px-3 sm:px-5 lg:px-10">
+      <div className="flex w-full items-end gap-3 rounded-[40px] border-2 border-[#ab9aaa] bg-white/95 px-5 py-4 shadow-[0_4px_20px_rgba(154,140,152,0.12)] backdrop-blur-md max-sm:flex-row max-sm:flex-wrap max-sm:items-end max-sm:gap-2 max-sm:rounded-3xl max-sm:px-4 max-sm:py-3">
         <div
-          className="relative shrink-0"
+          className="relative shrink-0 max-sm:w-full max-sm:basis-full"
           onBlur={(event) => {
             if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
               setIsLiquorTypeOpen(false);
@@ -58,7 +58,7 @@ function AiChatComposer({
             type="button"
             disabled={locked}
             onClick={() => setIsLiquorTypeOpen((prev) => !prev)}
-            className="body2 flex h-10 w-[104px] items-center justify-between gap-2 rounded-full border border-[#eadfce] bg-um-rice px-3 font-bold text-um-chocoBrown outline-none transition hover:border-um-camel hover:bg-[#fbf2e2] focus:border-um-camel disabled:cursor-not-allowed disabled:opacity-60 max-sm:w-[92px]"
+            className="body2 flex h-10 w-[104px] items-center justify-between gap-2 rounded-full border border-[#eadfce] bg-um-rice px-3 font-bold text-um-chocoBrown outline-none transition hover:border-um-camel hover:bg-[#fbf2e2] focus:border-um-camel disabled:cursor-not-allowed disabled:opacity-60 max-sm:w-full"
             aria-label="술 유형 선택"
             aria-expanded={isLiquorTypeOpen}
             aria-haspopup="listbox"
@@ -75,7 +75,7 @@ function AiChatComposer({
           {isLiquorTypeOpen && (
             <div
               role="listbox"
-              className="absolute bottom-[calc(100%+8px)] left-0 z-20 w-[128px] overflow-hidden rounded-2xl border border-[#eadfce] bg-white py-1.5 shadow-[0_12px_32px_rgba(92,61,30,0.16)]"
+              className="absolute bottom-[calc(100%+8px)] left-0 z-20 w-[128px] overflow-hidden rounded-2xl border border-[#eadfce] bg-white py-1.5 shadow-[0_12px_32px_rgba(92,61,30,0.16)] max-sm:w-full"
             >
               {LIQUOR_TYPE_OPTIONS.map((option) => {
                 const isSelected = option.value === liquorType;
@@ -110,7 +110,7 @@ function AiChatComposer({
           maxLength={CHAT_QUESTION_MAX_LENGTH}
           disabled={locked}
           placeholder="대화를 입력해주세요."
-          className="body2 max-h-44 min-h-10 min-w-0 flex-1 resize-none items-center bg-transparent pt-2 text-um-txtblack placeholder:text-um-lilacAsh disabled:cursor-not-allowed disabled:text-um-lilacAsh"
+          className="body2 max-h-44 min-h-10 min-w-0 flex-1 resize-none items-center bg-transparent pt-2 text-um-txtblack placeholder:text-um-lilacAsh disabled:cursor-not-allowed disabled:text-um-lilacAsh max-sm:w-auto max-sm:min-h-10 max-sm:pt-2"
           onChange={(event) => onChangeDraft(event.target.value)}
           onKeyDown={(event) => {
             if (event.key === "Enter" && !event.shiftKey) {

@@ -2,7 +2,7 @@ import AiChatEmptyState from "@/features/ai-chat/components/AiChatEmptyState";
 import AiChatMessage from "@/features/ai-chat/components/AiChatMessage";
 import { useChatScroll } from "@/features/ai-chat/hooks/useChatScroll";
 import type { ChatMessage } from "@/features/ai-chat/types";
-import type { ReactNode, RefObject } from "react";
+import type { RefObject } from "react";
 
 type AiChatConversationProps = {
   messages: ChatMessage[];
@@ -15,7 +15,6 @@ type AiChatConversationProps = {
   onLoadMore: () => Promise<unknown> | void;
   selectedOptionByMessageId: Record<string, string>;
   onSelectOption: (messageId: string, value: string) => void;
-  emptyComposer?: ReactNode;
 };
 
 function AiChatConversation({
@@ -29,9 +28,8 @@ function AiChatConversation({
   onLoadMore,
   selectedOptionByMessageId,
   onSelectOption,
-  emptyComposer,
 }: AiChatConversationProps) {
-  const { bottomRef, loadMoreRef } = useChatScroll({
+  const { bottomRef, loadMoreRef, setMessageElement } = useChatScroll({
     activeSessionId,
     hasMore,
     isFetchingMore,
@@ -44,7 +42,7 @@ function AiChatConversation({
 
   if (isLoading) {
     return (
-      <div className="mx-auto flex w-full max-w-230 flex-col gap-8 px-2 pb-24 pt-2">
+      <div className="mx-auto flex w-full max-w-230 flex-col gap-8 px-2 pb-24 pt-2 max-sm:pb-40">
         <div className="flex gap-4">
           <div className="size-12 shrink-0 animate-pulse rounded-full bg-white/70 shadow-sm ring-1 ring-[#eee3d7] backdrop-blur-md" />
           <div className="min-w-0 flex-1 space-y-3">
@@ -77,11 +75,11 @@ function AiChatConversation({
   }
 
   if (shouldShowEmptyState) {
-    return <AiChatEmptyState composer={emptyComposer} />;
+    return <AiChatEmptyState />;
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-230 flex-col gap-8 px-2 pb-26 pt-2">
+    <div className="mx-auto flex w-full max-w-230 flex-col gap-8 px-2 pb-26 pt-2 max-sm:pb-40">
       <div ref={loadMoreRef} className="h-1" />
 
       {isFetchingMore && (
@@ -89,12 +87,16 @@ function AiChatConversation({
       )}
 
       {messages.map((message) => (
-        <AiChatMessage
+        <div
           key={message.messageId}
-          message={message}
-          selectedOptionValue={selectedOptionByMessageId[message.messageId]}
-          onSelectOption={onSelectOption}
-        />
+          ref={(element) => setMessageElement(message.messageId, element)}
+        >
+          <AiChatMessage
+            message={message}
+            selectedOptionValue={selectedOptionByMessageId[message.messageId]}
+            onSelectOption={onSelectOption}
+          />
+        </div>
       ))}
 
       <div ref={bottomRef} className="h-1" />
