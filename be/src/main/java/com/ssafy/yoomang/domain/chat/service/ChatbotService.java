@@ -286,7 +286,7 @@ public class ChatbotService {
             try {
                 ResponseEntity<FastApiApiResponse<FastApiChatResponseDto>> responseEntity =
                         restTemplate.exchange(
-                                aiServerUrl + "/api/v1/chat/v2",
+                                aiServerUrl + "/api/v1/chat",
                                 HttpMethod.POST,
                                 new HttpEntity<>(requestDto),
                                 responseType
