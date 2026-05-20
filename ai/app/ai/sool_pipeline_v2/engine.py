@@ -932,16 +932,20 @@ def get_engine_v2() -> SoolMasterEngineV2:
     return _engine_v2
 
 
-async def get_engine_v2_async() -> SoolMasterEngineV2:
+async def get_engine_v2_async(load_rag: bool = False) -> SoolMasterEngineV2:
     global _engine_v2
     if _engine_v2 is not None:
+        if load_rag:
+            for domain in _engine_v2.resources_by_domain:
+                if not _engine_v2.resources_by_domain[domain].retrieval:
+                    _engine_v2.resources_by_domain[domain].retrieval = _engine_v2._create_retrieval_service(domain)
         return _engine_v2
 
     async with _engine_v2_lock:
         if _engine_v2 is None:
             traditional_pipeline_data = await load_pipeline_data(SoolDomain.TRADITIONAL)
             modern_pipeline_data = await load_pipeline_data(SoolDomain.MODERN)
-            _engine_v2 = SoolMasterEngineV2(traditional_pipeline_data, modern_pipeline_data)
+            _engine_v2 = SoolMasterEngineV2(traditional_pipeline_data, modern_pipeline_data, load_rag=load_rag)
     return _engine_v2
 
 
