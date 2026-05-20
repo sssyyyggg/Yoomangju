@@ -48,6 +48,8 @@ client = OpenAI(
 
 
 class QueryAnalyzer:
+    INGREDIENT_STOPWORDS = {"술", "주류", "추천", "술추천", "추천술"}
+
     """질문에서 재료 제약과 메타 특징을 추출해 검색어를 보강함."""
 
     CATEGORY_ALLOWLIST_BY_QUERY_TYPE = {
@@ -138,7 +140,7 @@ class QueryAnalyzer:
                 parts = [part.strip() for part in re.split(r"[,/\s]|와|과|이랑|및", raw_ingredient) if part.strip()]
                 for part in parts:
                     for ingredient in self.all_ingredients:
-                        if ingredient in part and ingredient.strip():
+                        if ingredient in part and ingredient.strip() and not self._is_ingredient_stopword(ingredient):
                             found.add(ingredient)
         return list(found)
 
@@ -148,7 +150,7 @@ class QueryAnalyzer:
         query_no_space = query.replace(" ", "")
 
         for ingredient in self.all_ingredients:
-            if not ingredient or ingredient in exclude:
+            if not ingredient or ingredient in exclude or self._is_ingredient_stopword(ingredient):
                 continue
 
             ingredient_no_space = ingredient.replace(" ", "")
@@ -163,6 +165,10 @@ class QueryAnalyzer:
             if not any(value != other and value in other for other in found):
                 filtered.append(value)
         return filtered
+
+    @classmethod
+    def _is_ingredient_stopword(cls, value: str) -> bool:
+        return str(value or "").strip() in cls.INGREDIENT_STOPWORDS
 
     @staticmethod
     def _matches_any_synonym(query: str, synonyms: list[str]) -> bool:
@@ -188,7 +194,7 @@ class QueryAnalyzer:
 class ModernQueryPlanner:
     """Rewrite modern product requests into retrieval terms without choosing products."""
 
-    CACHE_TTL_SECONDS = 600
+    CACHE_TTL_SECONDS = 60
     CACHE_MAX_SIZE = 512
 
     def __init__(self, mapping_data: dict[str, Any] | None = None):
@@ -238,11 +244,12 @@ Question: {question}
             payload = json.loads(response.choices[0].message.content or "{}")
         except (OpenAIError, json.JSONDecodeError, TypeError, ValueError):
             fallback["cache_hit"] = False
-            self._set_cached_plan(cache_key, fallback)
+            fallback["fallback_used"] = True
             return fallback
 
         result = self._merge_plan(fallback, payload, question)
         result["cache_hit"] = False
+        result["fallback_used"] = False
         self._set_cached_plan(cache_key, result)
         return result
 
@@ -487,7 +494,6 @@ class RetrievalService:
         self.all_ingredients = sorted(ingredient_set, key=len, reverse=True)
         self.query_analyzer = QueryAnalyzer(self.all_ingredients, mapping_data=mapping_data)
         self.modern_query_planner = ModernQueryPlanner(mapping_data=mapping_data)
-        self.last_debug: dict[str, Any] = {}
         self.ingredient_category_map = ingredient_category_map or {}
         self._ingredients_by_recipe_id = {
             recipe_id: item.get("search_meta", {}).get("ingredients_flat", [])
@@ -506,7 +512,7 @@ class RetrievalService:
         except Exception:
             pass
 
-    def retrieve(self, analysis: QuestionAnalysis, plan: RetrievalPlan) -> tuple[str, list]:
+    def retrieve(self, analysis: QuestionAnalysis, plan: RetrievalPlan) -> tuple[str, list, dict[str, Any]]:
         debug: dict[str, Any] = {
             "candidate_strategy": plan.candidate_strategy,
             "rerank_strategy": plan.rerank_strategy,
@@ -518,8 +524,9 @@ class RetrievalService:
             "final_count": 0,
             "match_level_counts": {},
             "modern_query_cache_hit": None,
+            "modern_query_cache_ttl_seconds": self.modern_query_planner.CACHE_TTL_SECONDS,
+            "modern_query_fallback_used": None,
         }
-        self.last_debug = debug
         analyzed = self.query_analyzer.analyze(plan.search_query, plan.query_type)
         search_query = self._build_search_query(plan.search_query, analyzed)
         forbidden_ids = self._build_forbidden_recipe_ids(plan.exclude_ingredients or analyzed["negative"])
@@ -538,7 +545,7 @@ class RetrievalService:
             initial_docs = self._unique_by_content(initial_docs)
             debug["after_filter_count"] = len(initial_docs)
             if not initial_docs:
-                return search_query, []
+                return search_query, [], debug
 
             candidate_count = self._rerank_candidate_k(plan, bool(forbidden_ids))
             candidates = initial_docs[:candidate_count]
@@ -552,13 +559,14 @@ class RetrievalService:
             final_docs = ranked[:self._final_k(plan.query_type)]
             debug["ranked_count"] = len(ranked)
             debug["final_count"] = len(final_docs)
-            return search_query, final_docs
+            return search_query, final_docs, debug
 
         if self._should_use_modern_planner(plan):
             modern_plan = self.modern_query_planner.plan(plan.search_query)
             search_queries = modern_plan.get("rewrite_queries") or [search_query]
             debug["rewrite_query_count"] = len(search_queries[:4])
             debug["modern_query_cache_hit"] = bool(modern_plan.get("cache_hit"))
+            debug["modern_query_fallback_used"] = bool(modern_plan.get("fallback_used"))
             search_query = " | ".join(search_queries[:4])
             initial_docs = self._retrieve_multi_query(plan, search_queries, bool(forbidden_ids))
         else:
@@ -592,7 +600,7 @@ class RetrievalService:
             initial_docs = self._apply_positive_filter(initial_docs, keyword_boosts, category_filters, strict=True)
             debug["after_filter_count"] = len(initial_docs)
         if not initial_docs:
-            return search_query, []
+            return search_query, [], debug
 
         if plan.rerank_strategy == "skip":
             ranked = initial_docs
@@ -612,7 +620,7 @@ class RetrievalService:
         final_docs = ranked[:self._final_k(plan.query_type)]
         debug["ranked_count"] = len(ranked)
         debug["final_count"] = len(final_docs)
-        return search_query, final_docs
+        return search_query, final_docs, debug
 
     def _should_use_modern_planner(self, plan: RetrievalPlan) -> bool:
         if self.domain != SoolDomain.MODERN:

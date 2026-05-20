@@ -59,6 +59,9 @@ class AnalysisService:
 
     MODERN_KEYWORDS = ("현대주", "현대")
     TRADITIONAL_KEYWORDS = ("전통주", "전통", "고문헌")
+    MODERN_ANCHOR = "현대주"
+    TRADITIONAL_ANCHOR = "전통주"
+    INGREDIENT_STOPWORDS = {"술", "주류", "추천", "술추천", "추천술"}
 
     GREETING_KEYWORDS = {"안녕", "안녕하세요", "hi", "hello"}
     HELP_KEYWORDS = {"도움말", "help", "뭐 물어볼 수 있어", "사용법"}
@@ -346,7 +349,8 @@ class AnalysisService:
                 titles=[scope.target_title] if scope.target_title else list(entities.titles[:1]),
                 sources=[scope.target_source] if scope.target_source else [],
             )
-        search_query = self.strip_domain_keyword(scope.search_question or normalized, domain)
+        original_search_query = self.strip_domain_keyword(scope.search_question or normalized, domain)
+        search_query, domain_anchor_added = self.augment_domain_anchor(original_search_query, domain)
 
         return (
             QuestionAnalysis(
@@ -357,6 +361,8 @@ class AnalysisService:
                 constraints=constraints,
                 normalized_query=normalized,
                 search_query=search_query,
+                original_search_query=original_search_query,
+                domain_anchor_added=domain_anchor_added,
                 confidence=self._estimate_confidence(normalized, query_type, entities, scope),
                 requires_llm=query_type in [QueryType.ATTRIBUTE_DETAIL, QueryType.PROCEDURE_DETAIL, QueryType.COMPARE],
             ),
@@ -598,6 +604,20 @@ class AnalysisService:
         cleaned = cleaned.strip()
         return " ".join(cleaned.split()) or question
 
+    def augment_domain_anchor(self, question: str, domain: str) -> tuple[str, bool]:
+        cleaned = " ".join((question or "").split())
+        if not cleaned:
+            return question, False
+        if domain == SoolDomain.MODERN:
+            if any(keyword in cleaned for keyword in self.MODERN_KEYWORDS):
+                return cleaned, False
+            return f"{cleaned} {self.MODERN_ANCHOR}", True
+        if domain == SoolDomain.TRADITIONAL:
+            if any(keyword in cleaned for keyword in self.TRADITIONAL_KEYWORDS):
+                return cleaned, False
+            return f"{cleaned} {self.TRADITIONAL_ANCHOR}", True
+        return cleaned, False
+
     def _build_knowledge(self, domain: str, pipeline_data: PipelineData) -> DomainKnowledge:
         ids_by_title: dict[str, set[str]] = {}
         ids_by_source: dict[str, set[str]] = {}
@@ -728,6 +748,8 @@ class AnalysisService:
         for alias, canonical in alias_items:
             if not alias or not canonical:
                 continue
+            if self._is_ingredient_stopword(alias) or self._is_ingredient_stopword(canonical):
+                continue
             if alias not in normalized_question:
                 continue
             if self._is_negative_ingredient(normalized_question, alias):
@@ -786,13 +808,25 @@ class AnalysisService:
         alias_items = sorted((knowledge.ingredient_aliases or {}).items(), key=lambda item: len(item[0]), reverse=True)
         for text in candidate_texts:
             for alias, canonical in alias_items:
-                if alias and canonical and alias in text and canonical not in include_ingredients:
+                if (
+                    alias
+                    and canonical
+                    and alias in text
+                    and canonical not in include_ingredients
+                    and not self._is_ingredient_stopword(alias)
+                    and not self._is_ingredient_stopword(canonical)
+                ):
                     include_ingredients.append(canonical)
 
         if not include_ingredients:
             for text in candidate_texts:
                 for ingredient in knowledge.ingredients:
-                    if ingredient and ingredient in text and ingredient not in include_ingredients:
+                    if (
+                        ingredient
+                        and ingredient in text
+                        and ingredient not in include_ingredients
+                        and not self._is_ingredient_stopword(ingredient)
+                    ):
                         include_ingredients.append(ingredient)
 
         return QueryConstraints(
@@ -1035,6 +1069,10 @@ class AnalysisService:
             if value and value not in result:
                 result.append(value)
         return result
+
+    @classmethod
+    def _is_ingredient_stopword(cls, value: str) -> bool:
+        return str(value or "").strip() in cls.INGREDIENT_STOPWORDS
 
     def _has_explicit_modern_keyword(self, question: str) -> bool:
         return any(keyword in question for keyword in self.MODERN_KEYWORDS)

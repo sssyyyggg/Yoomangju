@@ -436,8 +436,7 @@ class SoolMasterEngineV2:
             plan.rerank_strategy,
             plan.target_recipe_ids,
         )
-        refined_query, docs = retrieval_service.retrieve(analysis, plan)
-        retrieval_debug = dict(getattr(retrieval_service, "last_debug", {}) or {})
+        refined_query, docs, retrieval_debug = retrieval_service.retrieve(analysis, plan)
         if analysis.query_type == QueryType.COMPARE and plan.target_recipe_ids:
             docs = self._order_compare_docs(docs, plan.target_recipe_ids)
         docs = self._recover_docs_from_context(analysis, scope, retrieval_service, docs)
@@ -534,6 +533,9 @@ class SoolMasterEngineV2:
                 "scope_reason": self._followup_reason(scope),
                 "route_question": scope.route_question or question,
                 "search_question": analysis.search_query or question,
+                "original_search_query": analysis.original_search_query or question,
+                "domain_augmented_query": analysis.search_query or question,
+                "domain_anchor_added": analysis.domain_anchor_added,
                 "reference_recipe_ids": self._reference_recipe_ids(scope, docs),
                 "target_recipe_id": scope.target_recipe_id,
                 "docs": retrieval_service.docs_to_payload(docs),

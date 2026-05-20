@@ -162,6 +162,8 @@ class QuestionAnalysis:
     constraints: QueryConstraints = field(default_factory=QueryConstraints)
     normalized_query: str | None = None
     search_query: str | None = None
+    original_search_query: str | None = None
+    domain_anchor_added: bool = False
     confidence: float = 0.0
     requires_llm: bool = False
 

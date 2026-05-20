@@ -81,7 +81,6 @@ async def get_chat_response_v2(request: ChatRequest) -> ChatResponse:
     engine = await get_engine_v2_async()
     domain = _normalize_liquor_type(request.liquorType)
     async with session_lock(f"v2:{request.session_id}"):
-        await _delete_session(request.session_id)
         session = await _load_session(request.session_id)
         log.info(
             "[service] session_loaded session_id=%s current_domain=%s current_recipe_id=%s last_action=%s last_results_count=%s",
