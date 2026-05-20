@@ -110,6 +110,8 @@ Scripts/
 Include/
 pyvenv.cfg
 *.md
+!외부서비스.md
+!포팅매뉴얼.md
 *.json
 *.npy
 
