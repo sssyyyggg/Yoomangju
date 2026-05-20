@@ -129,8 +129,11 @@ class ResponseFormatterV2:
                 continue
             if stripped.startswith(forbidden_prefixes) or "confidence=" in stripped:
                 continue
+            line = re.sub(r"\[(밑술|덧술|증류|숙성)\]\s*", r"\1: ", line)
+            line = re.sub(r"\s*\|\s*", ", ", line)
+            line = re.sub(r"([가-힣A-Za-z]+)\s*:\s*([0-9][0-9,]*(?:\.\d+)?)(g|kg|ml|L|리터|일)", r"\1 \2\3", line)
             if re.match(r"^\d+\.\s+", stripped):
-                cleaned_lines.append(re.sub(r"^\d+\.\s+", "- ", stripped))
+                cleaned_lines.append(re.sub(r"^\d+\.\s+", "- ", line.strip()))
                 continue
             cleaned_lines.append(line.rstrip())
         sanitized = "\n".join(cleaned_lines)
@@ -1419,6 +1422,7 @@ def generate_answer_v2(
 - 비교 답변에서는 비교 대상을 `A`, `B`, `왼쪽`, `오른쪽`, `첫 번째`, `두 번째`로 부르지 말고 항상 실제 술 이름으로 지칭합니다.
 - 비교 답변의 공통점/차이점에는 `둘 다 전통주`, `둘 다 현대주`, `같은 전통주`, `다른 전통주`, `같은 데이터셋`, `현대주 데이터셋`처럼 당연한 도메인이나 데이터셋 소속 정보는 쓰지 않습니다.
 - 비교 답변의 공통점은 재료, 제조 방식, 발효/숙성 기간, 도수, 향미, 출처/양조장처럼 사용자에게 의미 있는 항목만 사용하고, 차이점도 술 이름을 주어로 삼아 설명합니다.
+- 전통주 답변의 본문 설명은 `원문 해석본`을 우선 사용하고, `요약 정보`는 재료량·발효 기간 확인용으로만 참고합니다. `요약 정보`의 `[밑술]`, `[덧술]`, `| 발효:3일` 같은 색인 형식은 그대로 출력하지 말고 자연어로 풀어 씁니다.
 - 첫 문장에서 사용자 질문에 대한 직접 답을 먼저 말합니다.
 - 마크다운 표를 사용하지 않습니다.
 - 번호 목록을 사용하지 않습니다.
@@ -1735,7 +1739,10 @@ class AnsweringService:
                 if extra_lines:
                     block = f"{block}\n" + "\n".join(extra_lines)
             else:
-                block = f"[참고 정보 {index}] {title} ({source})\n{content}"
+                index_summary = str(doc.metadata.get("index_summary") or "").strip()
+                block = f"[참고 정보 {index}] {title} ({source})\n[원문 해석본]\n{content}"
+                if index_summary:
+                    block = f"{block}\n[요약 정보]\n{index_summary}"
             if total_len + len(block) > max_total_chars:
                 break
             context_blocks.append(block)

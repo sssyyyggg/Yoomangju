@@ -732,20 +732,45 @@ class SoolMasterEngineV2:
             recipe = recipe_map.get(recipe_id) or {}
             raw_text = recipe.get("raw_text") or {}
             trs_text = str(raw_text.get("trs_text") or "").strip()
+            index_text = str(raw_text.get("index_text") or recipe.get("index_text") or getattr(doc, "page_content", "") or "").strip()
+            index_summary = SoolMasterEngineV2._clean_index_summary(index_text)
             if not trs_text:
+                if index_summary:
+                    enriched_doc = copy.copy(doc)
+                    enriched_doc.page_content = index_summary
+                    metadata["content_source"] = "index_summary"
+                    metadata["index_summary"] = index_summary
+                    enriched_doc.metadata = metadata
+                    enriched_docs.append(enriched_doc)
+                    continue
                 enriched_docs.append(doc)
                 continue
             enriched_doc = copy.copy(doc)
-            original_content = str(getattr(doc, "page_content", "") or "").strip()
-            if original_content:
-                enriched_doc.page_content = f"{original_content}\n\n{trs_text}"
-                metadata["content_source"] = "doc_plus_trs_text"
-            else:
-                enriched_doc.page_content = trs_text
-                metadata["content_source"] = "trs_text"
+            enriched_doc.page_content = trs_text
+            metadata["content_source"] = "trs_text"
+            if index_summary:
+                metadata["index_summary"] = index_summary
             enriched_doc.metadata = metadata
             enriched_docs.append(enriched_doc)
         return enriched_docs
+
+    @staticmethod
+    def _clean_index_summary(index_text: str) -> str:
+        text = str(index_text or "").strip()
+        if not text:
+            return ""
+        text = re.sub(r"\s+", " ", text)
+        content_match = re.search(r"(?:^|\s)내용\s*:\s*(.*)$", text)
+        if content_match:
+            text = content_match.group(1)
+        else:
+            text = re.sub(r"^\s*술 이름\s*:\s*", "", text)
+            text = re.sub(r"\s*출처\s*:\s*", " ", text)
+        text = re.sub(r"\[(밑술|덧술|증류|숙성)\]\s*", r"\1: ", text)
+        text = re.sub(r"\s*\|\s*", ", ", text)
+        text = re.sub(r"([가-힣A-Za-z]+)\s*:\s*([0-9][0-9,]*(?:\.\d+)?)(g|kg|ml|L|리터|일)", r"\1 \2\3", text)
+        text = re.sub(r"\s+", " ", text).strip(" ,")
+        return text[:450]
 
     @staticmethod
     def _dedupe_docs(docs: list) -> list:
