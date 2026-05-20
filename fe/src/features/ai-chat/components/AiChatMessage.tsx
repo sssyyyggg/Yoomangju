@@ -34,12 +34,12 @@ function AiChatMessage({ message, selectedOptionValue, onSelectOption }: AiChatM
   return (
     <div className="flex gap-4 lg:gap-2">
       <div className="grid size-12 shrink-0 place-items-center overflow-hidden rounded-full border border-[#d7b27c] bg-white shadow-sm lg:size-14">
-        <img src={nurukImage} alt="AI 누루" className="size-full object-cover" />
+        <img src={nurukImage} alt="AI 누룩" className="size-full object-cover" />
       </div>
 
       <div className="min-w-0 flex-1">
         <div className="mb-3 flex items-center gap-3">
-          <p className="body3 text-um-txtblack">AI 누루</p>
+          <p className="body3 text-um-txtblack">AI 누룩이</p>
           <span className="footnote2 text-um-lilacAsh">
             {formatChatMessageTime(message.timestamp)}
           </span>

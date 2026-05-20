@@ -24,6 +24,7 @@ export type RecipeSearchParams = RecipeSearchCondition & {
 };
 
 export interface AdjustableIngredient extends Ingredient {
+  amount: number;
   baseAmount: number;
   currentAmount: number;
   minAmount: number;
