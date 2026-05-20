@@ -39,7 +39,6 @@ function AiChatScreen() {
     setDraft,
     setLiquorType,
     setSidebarOpen,
-    shouldShowEmptyState,
     sidebarOpen,
     toggleSidebar,
   } = useAiChatController();
@@ -161,13 +160,12 @@ function AiChatScreen() {
                 onLoadMore={loadMoreMessages}
                 selectedOptionByMessageId={selectedOptionByMessageId}
                 onSelectOption={handleSelectOption}
-                emptyComposer={composer}
               />
             </div>
           </section>
         </div>
 
-        {!shouldShowEmptyState && <div className={composerPositionClass}>{composer}</div>}
+        {!isResolvingInitialRoom && <div className={composerPositionClass}>{composer}</div>}
       </div>
     </div>
   );

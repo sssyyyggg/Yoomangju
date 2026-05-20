@@ -3,6 +3,8 @@ import { useCallback, useEffect, useLayoutEffect, useRef, type RefObject } from 
 import type { ChatMessage } from "@/features/ai-chat/types";
 
 const TOP_LOAD_THRESHOLD = 80;
+const USER_MESSAGE_TOP_OFFSET = 8;
+
 type UseChatScrollParams = {
   activeSessionId: string | null;
   hasMore: boolean;
@@ -24,7 +26,9 @@ export function useChatScroll({
 }: UseChatScrollParams) {
   const loadMoreRef = useRef<HTMLDivElement | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
+  const messageElementByIdRef = useRef(new Map<string, HTMLDivElement>());
   const latestMessageIdRef = useRef<string | null>(null);
+  const latestUserAnchorIdRef = useRef<string | null>(null);
   const previousSessionIdRef = useRef<string | null>(null);
   const previousScrollHeightRef = useRef(0);
   const previousScrollTopRef = useRef(0);
@@ -54,6 +58,37 @@ export function useChatScroll({
           requestAnimationFrame(moveToBottom);
           window.setTimeout(moveToBottom, 80);
         }
+      });
+    },
+    [scrollContainerRef]
+  );
+
+  const setMessageElement = useCallback((messageId: string, element: HTMLDivElement | null) => {
+    if (element) {
+      messageElementByIdRef.current.set(messageId, element);
+      return;
+    }
+
+    messageElementByIdRef.current.delete(messageId);
+  }, []);
+
+  const scrollToMessageTop = useCallback(
+    (messageId: string, behavior: ScrollBehavior = "smooth") => {
+      const container = scrollContainerRef.current;
+      const messageElement = messageElementByIdRef.current.get(messageId);
+
+      if (!container || !messageElement) {
+        return;
+      }
+
+      const containerRect = container.getBoundingClientRect();
+      const messageRect = messageElement.getBoundingClientRect();
+      const scrollTop =
+        container.scrollTop + messageRect.top - containerRect.top - USER_MESSAGE_TOP_OFFSET;
+
+      container.scrollTo({
+        top: Math.max(scrollTop, 0),
+        behavior,
       });
     },
     [scrollContainerRef]
@@ -156,6 +191,8 @@ export function useChatScroll({
     if (previousSessionIdRef.current !== activeSessionId) {
       previousSessionIdRef.current = activeSessionId;
       latestMessageIdRef.current = messages[messages.length - 1]?.messageId ?? null;
+      latestUserAnchorIdRef.current =
+        [...messages].reverse().find((message) => message.role === "user")?.messageId ?? null;
       shouldPreserveScrollRef.current = false;
       isInitialBottomReadyRef.current = false;
       hasScrolledAwayFromTopRef.current = false;
@@ -187,12 +224,27 @@ export function useChatScroll({
     }
 
     const latestMessageId = messages[messages.length - 1]?.messageId ?? null;
+    const latestUserMessageId =
+      [...messages].reverse().find((message) => message.role === "user")?.messageId ?? null;
 
     if (latestMessageId && latestMessageId !== latestMessageIdRef.current) {
       latestMessageIdRef.current = latestMessageId;
-      scrollToBottom("smooth");
-    }
-  }, [isFetchingMore, isLoading, messages, scrollToBottom]);
 
-  return { bottomRef, loadMoreRef };
+      if (latestUserMessageId) {
+        latestUserAnchorIdRef.current = latestUserMessageId;
+        requestAnimationFrame(() => scrollToMessageTop(latestUserMessageId));
+        return;
+      }
+
+      scrollToBottom("smooth");
+      return;
+    }
+
+    if (latestUserMessageId && latestUserMessageId !== latestUserAnchorIdRef.current) {
+      latestUserAnchorIdRef.current = latestUserMessageId;
+      requestAnimationFrame(() => scrollToMessageTop(latestUserMessageId, "auto"));
+    }
+  }, [isFetchingMore, isLoading, messages, scrollToBottom, scrollToMessageTop]);
+
+  return { bottomRef, loadMoreRef, setMessageElement };
 }
