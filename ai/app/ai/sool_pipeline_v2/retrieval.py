@@ -61,8 +61,8 @@ class QueryAnalyzer:
     }
 
     NEGATION_PATTERNS = [
-        r"(?P<ingredient>[가-힣A-Za-z0-9·\s,와과이랑]+)\s*(?:없이|제외|빼고|말고|제외하고|건너뛰고)",
-        r"(?P<ingredient>[가-힣A-Za-z0-9·\s,와과이랑]+)(?:이|가)?\s*(?:안\s*들어|안들어|들어가지\s*않|들어있지\s*않)",
+        r"(?P<ingredient>[가-힣A-Za-z0-9·\s,와과이랑]+)\s*(?:없이|없는|제외|빼고|말고|제외하고|건너뛰고)",
+        r"(?P<ingredient>[가-힣A-Za-z0-9·\s,와과이랑]+)(?:이|가|은|는|을|를)?\s*(?:안\s*들어|안들어|안\s*들어가|안들어가|들어가지\s*않|들어있지\s*않|포함하지\s*않)",
         r"(?P<ingredient>[가-힣A-Za-z0-9·\s,와과이랑]+)(?:을|를)?\s*(?:안\s*넣|안넣|넣지\s*않|사용하지\s*않|쓰지\s*않)",
     ]
 
@@ -526,10 +526,13 @@ class RetrievalService:
             "modern_query_cache_hit": None,
             "modern_query_cache_ttl_seconds": self.modern_query_planner.CACHE_TTL_SECONDS,
             "modern_query_fallback_used": None,
+            "forbidden_recipe_count": 0,
         }
         analyzed = self.query_analyzer.analyze(plan.search_query, plan.query_type)
-        search_query = self._build_search_query(plan.search_query, analyzed)
-        forbidden_ids = self._build_forbidden_recipe_ids(plan.exclude_ingredients or analyzed["negative"])
+        search_query = self._build_search_query(plan.search_query, analyzed, plan.exclude_ingredients)
+        excluded_ingredients = plan.exclude_ingredients or analyzed["negative"]
+        forbidden_ids = self._build_forbidden_recipe_ids(excluded_ingredients)
+        debug["forbidden_recipe_count"] = len(forbidden_ids)
         keyword_boosts = plan.include_ingredients or analyzed["positive"]
         category_filters = plan.include_ingredient_categories
 
@@ -539,7 +542,7 @@ class RetrievalService:
         if plan.candidate_strategy in ["scoped_results_recommend", "scoped_results_constrained", "scoped_results_compare", "scoped_results_detail", "scoped_compare_context", "scoped_detail"]:
             initial_docs = self._scoped_result_candidates(plan.target_recipe_ids)
             debug["initial_count"] = len(initial_docs)
-            initial_docs = self._apply_negative_filter(initial_docs, forbidden_ids)
+            initial_docs = self._apply_negative_filter(initial_docs, forbidden_ids, excluded_ingredients)
             if plan.candidate_strategy == "scoped_results_constrained":
                 initial_docs = self._apply_positive_filter(initial_docs, keyword_boosts, category_filters, strict=True)
             initial_docs = self._unique_by_content(initial_docs)
@@ -556,6 +559,7 @@ class RetrievalService:
             if not ranked and plan.query_type == QueryType.RECOMMEND:
                 ranked = self._dedupe_docs(candidates, plan.query_type)
             ranked = self._dedupe_docs(ranked, plan.query_type)
+            ranked = self._apply_negative_filter(ranked, forbidden_ids, excluded_ingredients)
             final_docs = ranked[:self._final_k(plan.query_type)]
             debug["ranked_count"] = len(ranked)
             debug["final_count"] = len(final_docs)
@@ -580,7 +584,7 @@ class RetrievalService:
         if plan.candidate_strategy == "compare" and plan.compare_target_ids:
             initial_docs = self._inject_exact_matches(initial_docs, plan.compare_target_ids)
 
-        initial_docs = self._apply_negative_filter(initial_docs, forbidden_ids)
+        initial_docs = self._apply_negative_filter(initial_docs, forbidden_ids, excluded_ingredients)
 
         if plan.query_type == QueryType.INGREDIENT_SEARCH and keyword_boosts:
             try:
@@ -591,6 +595,7 @@ class RetrievalService:
         if ingredient_seed_docs:
             initial_docs = ingredient_seed_docs + initial_docs
 
+        initial_docs = self._apply_negative_filter(initial_docs, forbidden_ids, excluded_ingredients)
         initial_docs = self._unique_by_content(initial_docs)
         debug["after_filter_count"] = len(initial_docs)
         if modern_plan is not None:
@@ -617,6 +622,7 @@ class RetrievalService:
             ranked = self._rank_modern_candidates(ranked)
             ranked = self._apply_modern_precision_guard(ranked)
             debug["match_level_counts"] = self._match_level_counts(ranked)
+        ranked = self._apply_negative_filter(ranked, forbidden_ids, excluded_ingredients)
         final_docs = ranked[:self._final_k(plan.query_type)]
         debug["ranked_count"] = len(ranked)
         debug["final_count"] = len(final_docs)
@@ -822,12 +828,18 @@ class RetrievalService:
     def _resolve_bm25_path(domain: str) -> Path:
         return settings.modern_bm25_pkl_path if domain == SoolDomain.MODERN else settings.bm25_pkl_path
 
-    def _build_search_query(self, search_query: str, analyzed: dict[str, Any]) -> str:
+    def _build_search_query(
+        self,
+        search_query: str,
+        analyzed: dict[str, Any],
+        excluded_ingredients: list[str] | None = None,
+    ) -> str:
         cleaned = search_query
-        if analyzed["negative"]:
-            for ingredient in analyzed["negative"]:
+        negative_terms = excluded_ingredients or analyzed["negative"]
+        if negative_terms:
+            for ingredient in negative_terms:
                 cleaned = cleaned.replace(ingredient, "")
-            cleaned = re.sub(r"(없이|안 들어가는|안들어가는|안 들어간|안들어간|제외|빼고|말고|없는|않은|않는|넣지)", "", cleaned)
+            cleaned = re.sub(r"(없이|안 들어가는|안들어가는|안 들어가|안들어가|안 들어간|안들어간|제외하고|제외|빼고|말고|없는|않은|않는|넣지|사용하지|포함하지)", "", cleaned)
             cleaned = " ".join(cleaned.split()).strip() or search_query
         if analyzed["features"]:
             cleaned = f"{cleaned} {' '.join(analyzed['features'])}".strip()
@@ -836,11 +848,21 @@ class RetrievalService:
     def _build_forbidden_recipe_ids(self, excluded_ingredients: list[str]) -> set[str]:
         if not excluded_ingredients:
             return set()
-        return {
-            recipe_id
-            for recipe_id, ingredients in self._ingredients_by_recipe_id.items()
-            if any(excluded in ingredients for excluded in excluded_ingredients)
-        }
+        forbidden_ids: set[str] = set()
+        for recipe_id, ingredients in self._ingredients_by_recipe_id.items():
+            if any(excluded in ingredients for excluded in excluded_ingredients):
+                forbidden_ids.add(recipe_id)
+                continue
+            recipe = self.recipe_map.get(recipe_id, {})
+            if self._text_has_any_term(self._recipe_match_text(recipe), excluded_ingredients):
+                forbidden_ids.add(recipe_id)
+
+        for recipe_id, docs in self._docs_by_recipe_id.items():
+            if recipe_id in forbidden_ids:
+                continue
+            if any(self._text_has_any_term(self._doc_match_text(doc), excluded_ingredients) for doc in docs):
+                forbidden_ids.add(recipe_id)
+        return forbidden_ids
 
     def _get_dynamic_retriever(self, plan: RetrievalPlan) -> EnsembleRetriever:
         bm25_weight, faiss_weight = self._weights_for_plan(plan)
@@ -943,11 +965,20 @@ class RetrievalService:
                 recipe_ids.append(recipe_id)
         return self._scoped_result_candidates(recipe_ids)
 
-    @staticmethod
-    def _apply_negative_filter(docs: list, forbidden_ids: set[str]) -> list:
-        if not forbidden_ids:
+    def _apply_negative_filter(
+        self,
+        docs: list,
+        forbidden_ids: set[str],
+        excluded_ingredients: list[str] | None = None,
+    ) -> list:
+        excluded_ingredients = excluded_ingredients or []
+        if not forbidden_ids and not excluded_ingredients:
             return docs
-        return [doc for doc in docs if str(doc.metadata.get("recipe_id")) not in forbidden_ids]
+        return [
+            doc for doc in docs
+            if str(doc.metadata.get("recipe_id")) not in forbidden_ids
+            and not self._text_has_any_term(self._doc_match_text(doc), excluded_ingredients)
+        ]
 
     def _apply_positive_filter(
         self,
@@ -983,6 +1014,38 @@ class RetrievalService:
         if category_filters and any(category in categories for category in category_filters):
             return True
         return any(keyword in ingredients for keyword in keyword_boosts)
+
+    @staticmethod
+    def _text_has_any_term(text: str, terms: list[str]) -> bool:
+        return any(term and term in text for term in terms)
+
+    @staticmethod
+    def _recipe_match_text(recipe: dict[str, Any]) -> str:
+        raw_text = recipe.get("raw_text") or {}
+        search_meta = recipe.get("search_meta") or {}
+        values = [
+            recipe.get("title", ""),
+            recipe.get("source", ""),
+            recipe.get("book_name", ""),
+            recipe.get("index_text", ""),
+            recipe.get("description", ""),
+            raw_text.get("trs_text", "") if isinstance(raw_text, dict) else "",
+            " ".join(str(value) for value in search_meta.get("ingredients_flat", []) or []),
+        ]
+        return " ".join(str(value or "") for value in values)
+
+    @staticmethod
+    def _doc_match_text(doc) -> str:
+        metadata = getattr(doc, "metadata", {}) or {}
+        values = [
+            getattr(doc, "page_content", "") or "",
+            metadata.get("title", ""),
+            metadata.get("source", ""),
+            metadata.get("book_name", ""),
+            metadata.get("ingredients", ""),
+            metadata.get("index_text", ""),
+        ]
+        return " ".join(str(value or "") for value in values)
 
     @staticmethod
     def _ingredient_category(name: str) -> str | None:

@@ -471,6 +471,11 @@ class AnalysisService:
 
         result_matches = self._find_matching_result_items(q, session)
         is_new_constraint_search = self._looks_like_new_constraint_search(q, preliminary_constraints, result_matches)
+        is_fresh_ingredient_constraint_search = self._is_fresh_ingredient_constraint_search(
+            q,
+            preliminary_constraints,
+            result_matches,
+        )
         if (
             session.last_results
             and (
@@ -482,6 +487,7 @@ class AnalysisService:
             )
             and not self._looks_like_fresh_lookup_request(q)
             and not is_new_constraint_search
+            and not is_fresh_ingredient_constraint_search
         ):
             primary = result_matches[0] if result_matches else session.last_results[0]
             return ScopeResolution(
@@ -527,7 +533,7 @@ class AnalysisService:
                 explicit_sources=explicit_sources,
             )
 
-        if result_matches and not self._looks_like_fresh_lookup_request(q):
+        if result_matches and not self._looks_like_fresh_lookup_request(q) and not is_fresh_ingredient_constraint_search:
             primary = result_matches[0]
             return ScopeResolution(
                 scope_type=ScopeType.LAST_RESULTS,
@@ -557,7 +563,7 @@ class AnalysisService:
                     explicit_sources=explicit_sources,
                 )
 
-        if self._looks_like_result_scope_question(q, session):
+        if self._looks_like_result_scope_question(q, session) and not is_fresh_ingredient_constraint_search:
             return ScopeResolution(
                 scope_type=ScopeType.LAST_RESULTS,
                 is_contextual=True,
@@ -773,8 +779,8 @@ class AnalysisService:
             compare_targets = self._extract_compare_targets(question)
 
         return QueryConstraints(
-            include_ingredients=self._dedupe(include_ingredients),
-            exclude_ingredients=self._dedupe(exclude_ingredients),
+            include_ingredients=self._dedupe_ingredient_matches(include_ingredients),
+            exclude_ingredients=self._dedupe_ingredient_matches(exclude_ingredients),
             include_ingredient_categories=self._dedupe(include_ingredient_categories),
             attribute_keys=self._dedupe(attribute_keys),
             compare_targets=self._dedupe(compare_targets),
@@ -830,7 +836,7 @@ class AnalysisService:
                         include_ingredients.append(ingredient)
 
         return QueryConstraints(
-            include_ingredients=self._dedupe(include_ingredients),
+            include_ingredients=self._dedupe_ingredient_matches(include_ingredients),
             exclude_ingredients=list(constraints.exclude_ingredients),
             include_ingredient_categories=list(constraints.include_ingredient_categories),
             attribute_keys=list(constraints.attribute_keys),
@@ -1069,6 +1075,14 @@ class AnalysisService:
             if value and value not in result:
                 result.append(value)
         return result
+
+    @classmethod
+    def _dedupe_ingredient_matches(cls, values: list[str]) -> list[str]:
+        deduped = cls._dedupe(values)
+        return [
+            value for value in deduped
+            if not any(value != other and value in other for other in deduped)
+        ]
 
     @classmethod
     def _is_ingredient_stopword(cls, value: str) -> bool:
@@ -1396,9 +1410,9 @@ class AnalysisService:
 
     def _is_negative_ingredient(self, question: str, ingredient: str) -> bool:
         patterns = [
-            rf"{re.escape(ingredient)}\s*(?:없이|제외|빼고|말고)",
-            rf"{re.escape(ingredient)}(?:이|가|을|를)?\s*(?:안\s*들어|안들어|들어가지\s*않)",
-            rf"{re.escape(ingredient)}(?:을|를)?\s*(?:안\s*넣|안넣|넣지\s*않)",
+            rf"{re.escape(ingredient)}\s*(?:없이|없는|제외|제외하고|빼고|말고)",
+            rf"{re.escape(ingredient)}(?:이|가|은|는|을|를)?\s*(?:안\s*들어|안들어|안\s*들어가|안들어가|들어가지\s*않|들어있지\s*않|포함하지\s*않)",
+            rf"{re.escape(ingredient)}(?:을|를)?\s*(?:안\s*넣|안넣|넣지\s*않|사용하지\s*않|쓰지\s*않)",
         ]
         return any(re.search(pattern, question) for pattern in patterns)
 
@@ -1473,6 +1487,16 @@ class AnalysisService:
         entities: EntityMatch,
         constraints: QueryConstraints,
     ) -> str | None:
+        if (
+            self._is_ingredient_search(question, constraints)
+            and (
+                constraints.include_ingredients
+                or constraints.exclude_ingredients
+                or constraints.include_ingredient_categories
+            )
+            and not any(marker in question for marker in ("이 술", "그 술"))
+        ):
+            return QueryType.INGREDIENT_SEARCH
         if self._has_abv_signal(question):
             if self._looks_like_relative_choice(question) or any(marker in question for marker in ("제일", "가장")):
                 return QueryType.COMPARE
@@ -1700,8 +1724,49 @@ class AnalysisService:
             return False
         return any(marker in question for marker in ("걸로", "것만", "만", "위주", "보여줘", "추천"))
 
+    @classmethod
+    def _is_fresh_ingredient_constraint_search(
+        cls,
+        question: str,
+        constraints: QueryConstraints,
+        result_matches: list[dict],
+    ) -> bool:
+        if result_matches:
+            return False
+        has_ingredient_constraint = bool(
+            constraints.include_ingredients
+            or constraints.exclude_ingredients
+            or constraints.include_ingredient_categories
+        )
+        return has_ingredient_constraint and not cls._has_explicit_contextual_reference(question)
+
     @staticmethod
+    def _has_explicit_contextual_reference(question: str) -> bool:
+        contextual_markers = (
+            "\uc774 \uc911",
+            "\uc774\uc911",
+            "\uadf8 \uc911",
+            "\uadf8\uc911",
+            "\uc5ec\uae30\uc11c",
+            "\ubc29\uae08",
+            "\uc704\uc5d0\uc11c",
+            "\uc55e\uc5d0\uc11c",
+            "\ud6c4\ubcf4",
+            "\uacb0\uacfc",
+            "\ubaa9\ub85d",
+            "\ucd94\ucc9c\ud55c",
+            "\ucd94\ucc9c\ud574\uc900",
+            "\uc774\uac70",
+            "\uadf8\uac70",
+            "\uc774 \uc220",
+            "\uadf8 \uc220",
+            "\uc911\uc5d0\uc11c",
+        )
+        return any(marker in question for marker in contextual_markers)
+
+    @classmethod
     def _looks_like_new_constraint_search(
+        cls,
         question: str,
         constraints: QueryConstraints,
         result_matches: list[dict],
@@ -1716,31 +1781,7 @@ class AnalysisService:
         )
         if not has_constraint_signal:
             return False
-        contextual_markers = (
-            "\uc774 \uc911",
-            "\uc774\uc911",
-            "\uadf8 \uc911",
-            "\uadf8\uc911",
-            "\uc5ec\uae30\uc11c",
-            "\ubc29\uae08",
-            "\uc704\uc5d0\uc11c",
-            "\uc704",
-            "\uc55e\uc5d0\uc11c",
-            "\uc55e",
-            "\ud6c4\ubcf4",
-            "\uacb0\uacfc",
-            "\ubaa9\ub85d",
-            "\ucd94\ucc9c\ud55c",
-            "\ucd94\ucc9c\ud574\uc900",
-            "\uc774\uac70",
-            "\uadf8\uac70",
-            "\uc774 \uc220",
-            "\uadf8 \uc220",
-            "\ub9d0\uace0",
-            "\ub9cc",
-            "\uc911\uc5d0\uc11c",
-        )
-        if any(marker in question for marker in contextual_markers):
+        if cls._has_explicit_contextual_reference(question):
             return False
         fresh_search_markers = (
             "\ub4e4\uc5b4\uac04",
