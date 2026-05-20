@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import type { BrewingFormData } from '../types';
 import { Button, Select, Input, FormField } from '@/shared/components/common';
+import nurukIcon from '@/assets/icon/nuruk.webp';
 
 // ────────────────────────────────────────────────────────────────
 // BrewingCreateModal - 새 양조 일지 등록 모달
@@ -167,7 +168,7 @@ const BrewingCreateModal: React.FC<BrewingCreateModalProps> = ({
         {/* 모달 헤더 */}
         <div className="flex items-center justify-between pt-[22px] px-6 pb-[18px] border-b border-[#f0dfc8]">
           <div className="flex items-center gap-[10px]">
-            <span className="text-[22px]">🏺</span>
+            <img src={nurukIcon} alt="누룩 아이콘" className="w-8 h-8 object-contain" />
             <div>
               <h2 className="m-0 text-[18px] font-[800] text-[#2a1505] tracking-[-0.04em]">
                 {mode === 'create' ? '새 양조 일지 등록' : '양조 정보 수정'}
@@ -214,7 +215,6 @@ const BrewingCreateModal: React.FC<BrewingCreateModalProps> = ({
                     const exactMatch = suggestions.find(s => s.title === v);
                     if (exactMatch) {
                       handleChange('recipeId', exactMatch.recipeId);
-                      handleChange('name', exactMatch.title);
                     } else {
                       handleChange('recipeId', undefined);
                     }
@@ -241,7 +241,6 @@ const BrewingCreateModal: React.FC<BrewingCreateModalProps> = ({
                             handleChange('recipe', s.title);
                             handleChange('recipeId', s.recipeId);
                             // 술 이름(name) 필드도 레시피 이름으로 자동 입력 (수정 모달에서도 갱신되도록 항상 업데이트)
-                            handleChange('name', s.title);
                             // 문헌 정보는 title(일지 제목)이 아닌 recipeSource에 조용히 저장
                             let litTitle = '';
                             if (s.literatureTitles && s.literatureTitles.length > 0) {

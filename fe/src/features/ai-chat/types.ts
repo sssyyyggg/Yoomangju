@@ -2,10 +2,12 @@ import type { ApiResponse } from "@/shared/types/commonApiType";
 
 export type ChatRole = "user" | "assistant";
 export type ChatMessageStatus = "sending" | "pending" | "sent" | "error";
+export type LiquorType = "traditional" | "modern";
 
 export type AskChatRequest = {
   sessionId?: string | null;
   question: string;
+  liquorType: LiquorType;
 };
 
 export type ChatMessageResponse = {
@@ -14,8 +16,15 @@ export type ChatMessageResponse = {
   role: string;
   content: string;
   timestamp: string;
-  relatedRecipeIds: string[] | null;
-  recipeIds?: number[] | null;
+  relatedRecipeIds: string[];
+  recipeIds: number[];
+  recipeInfos: ChatRecipeInfo[];
+};
+
+export type ChatRecipeInfo = {
+  recipeId: number;
+  title: string;
+  source: string;
 };
 
 export type ChatRoomResponse = {
@@ -33,6 +42,7 @@ export type ChatMessage = {
   timestamp: string;
   relatedRecipeIds: string[];
   recipeIds: number[];
+  recipeInfos: ChatRecipeInfo[];
   isPending?: boolean;
   status?: ChatMessageStatus;
 };

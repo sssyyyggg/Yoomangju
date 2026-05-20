@@ -3,7 +3,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import clsx from "clsx";
 import { Loader2, LogOut, Menu, X } from "lucide-react";
 
-import logoImg from "@/assets/images/logo.png";
+import logoImg from "@/assets/images/logo.webp";
 import { useAuthUser, useLogout } from "@/features/auth/hooks";
 import { isPublicPath } from "@/shared/constants/routes";
 
@@ -24,6 +24,17 @@ const GUEST_LINKS = [
   { label: "Login", path: "/login" },
   { label: "Signup", path: "/signup" },
 ];
+
+const getDisplayNickname = (nickname: string) =>
+  nickname.length > 6 ? `${nickname.slice(0, 6)}...` : nickname;
+
+const getLevelLabel = (levelName: string) => {
+  if (levelName === "초보 양조자") return "Lv1";
+  if (levelName === "견습 양조자") return "Lv2";
+  if (levelName === "전문 양조자" || levelName === "숙련 양조자") return "Lv3";
+  if (levelName === "장인 양조자") return "Lv4";
+  return "Lv1";
+};
 
 const AppHeader: React.FC = () => {
   const navigate = useNavigate();
@@ -48,10 +59,10 @@ const AppHeader: React.FC = () => {
   return (
     <>
       <header className="sticky top-0 z-[1000] flex h-16 w-full items-center border-b border-[#EAE4DC] bg-[#FAFAF8] font-['Noto_Sans_KR',sans-serif] shadow-[0_1px_6px_rgba(60,40,20,0.06)]">
-        <div className="mx-auto flex w-full max-w-300 items-center justify-between gap-6 px-8 max-[768px]:px-4 max-[480px]:px-3">
+        <div className="mx-auto grid w-full max-w-300 grid-cols-[1fr_auto_1fr] items-center gap-6 px-8 max-[768px]:flex max-[768px]:justify-between max-[768px]:px-4 max-[480px]:px-3">
           {/* 로고 (데스크탑·모바일 공통) */}
           <button
-            className="flex shrink-0 cursor-pointer items-center py-1 transition-opacity duration-200 ease-[ease] hover:opacity-80"
+            className="flex shrink-0 cursor-pointer items-center justify-self-start py-1 transition-opacity duration-200 ease-[ease] hover:opacity-80"
             onClick={() => handleNavigate("/")}
             aria-label="홈으로 이동"
           >
@@ -66,7 +77,7 @@ const AppHeader: React.FC = () => {
           <nav
             role="navigation"
             aria-label="주요 메뉴"
-            className="flex items-center gap-12 max-[768px]:hidden"
+            className="flex items-center gap-12 justify-self-center max-[768px]:hidden"
           >
             {NAV_ITEMS.map((item) => {
               const active = isActive(item.path);
@@ -90,7 +101,7 @@ const AppHeader: React.FC = () => {
           </nav>
 
           {/* ── 데스크탑 전용 우측 버튼 영역 ── */}
-          <div className="relative flex shrink-0 items-center gap-3 max-[768px]:hidden">
+          <div className="relative flex shrink-0 items-center gap-3 justify-self-end max-[768px]:hidden">
             {showGuestLinks ? (
               <div className="flex items-center gap-2.5">
                 {GUEST_LINKS.map((link, index) => (
@@ -113,25 +124,11 @@ const AppHeader: React.FC = () => {
                   onClick={() => handleNavigate("/mypage")}
                   aria-label="마이페이지로 이동"
                 >
-                  <span className="flex size-9.5 items-center justify-center rounded-full">
-                    <svg
-                      xmlns="http://www.w3.org/2000/svg"
-                      width="20"
-                      height="20"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.8"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                    >
-                      <circle cx="12" cy="8" r="4" />
-                      <path d="M4 20c0-4 3.6-7 8-7s8 3 8 7" />
-                    </svg>
+                  <span className="ml-1 flex h-7 min-w-10 items-center justify-center rounded-full bg-[#f0e8dc] px-2 text-xs font-bold text-[#7b5a3c]">
+                    {getLevelLabel(user.levelName)}
                   </span>
                   <span className="max-w-27.5 overflow-hidden text-ellipsis whitespace-nowrap text-sm font-semibold">
-                    {user.nickname}
+                    {getDisplayNickname(user.nickname)}
                   </span>
                 </button>
 
@@ -245,24 +242,12 @@ const AppHeader: React.FC = () => {
                 onClick={() => handleNavigate("/mypage")}
                 aria-label="마이페이지로 이동"
               >
-                <div className="flex h-8 w-8 items-center justify-center rounded-full bg-[#f0e8dc]">
-                  <svg
-                    xmlns="http://www.w3.org/2000/svg"
-                    width="18"
-                    height="18"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.8"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                  >
-                    <circle cx="12" cy="8" r="4" />
-                    <path d="M4 20c0-4 3.6-7 8-7s8 3 8 7" />
-                  </svg>
-                </div>
-                <span className="flex-1 text-left text-[15px] font-semibold">{user.nickname}</span>
+                <span className="flex h-8 min-w-11 items-center justify-center rounded-full bg-[#f0e8dc] px-2 text-xs font-bold text-[#7b5a3c]">
+                  {getLevelLabel(user.levelName)}
+                </span>
+                <span className="flex-1 text-left text-[15px] font-semibold">
+                  {getDisplayNickname(user.nickname)}
+                </span>
               </button>
 
               {/* 로그아웃 버튼 */}

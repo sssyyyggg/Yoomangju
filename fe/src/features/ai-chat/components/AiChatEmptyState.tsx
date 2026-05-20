@@ -1,4 +1,4 @@
-import nurukImage from "@/assets/icon/nuruk.png";
+import nurukImage from "@/assets/icon/nuruk.webp";
 import type { ReactNode } from "react";
 
 type AiChatEmptyStateProps = {

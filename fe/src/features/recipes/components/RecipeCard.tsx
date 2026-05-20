@@ -2,10 +2,10 @@ import React from 'react';
 import type { RecipeListItem } from '../types';
 import { Badge } from '@/shared/components/common/Badge';
 
-import pureGrainWineImg from '@/assets/images/alcohol/pureGrainWine.png';
-import yakjuImg from '@/assets/images/alcohol/yakju.png';
-import jungtangjuImg from '@/assets/images/alcohol/jungtangju.png';
-import defaultImg from '@/assets/images/alcohol/default.png';
+import pureGrainWineImg from '@/assets/images/alcohol/pureGrainWine.webp';
+import yakjuImg from '@/assets/images/alcohol/yakju.webp';
+import jungtangjuImg from '@/assets/images/alcohol/jungtangju.webp';
+import defaultImg from '@/assets/images/alcohol/default.webp';
 
 // ─────────────────────────────────────────────
 // RecipeCard — 레시피 목록 카드

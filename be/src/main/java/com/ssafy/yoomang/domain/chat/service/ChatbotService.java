@@ -14,7 +14,9 @@ import com.ssafy.yoomang.domain.chat.entity.ChatSession;
 import com.ssafy.yoomang.domain.chat.entity.mongo.ChatMessage;
 import com.ssafy.yoomang.domain.chat.repository.ChatSessionRepository;
 import com.ssafy.yoomang.domain.chat.repository.mongo.ChatMessageRepository;
+import com.ssafy.yoomang.domain.recipe.entity.MongoRecipe;
 import com.ssafy.yoomang.domain.recipe.entity.Recipe;
+import com.ssafy.yoomang.domain.recipe.repository.MongoRecipeRepository;
 import com.ssafy.yoomang.domain.recipe.repository.RecipeRepository;
 import com.ssafy.yoomang.domain.user.entity.User;
 import com.ssafy.yoomang.domain.user.repository.UserRepository;
@@ -45,6 +47,7 @@ public class ChatbotService {
     private final ChatMessageRepository chatMessageRepository; // 초기 생성했던 ChatHistory 대체용 repository임
     private final UserRepository userRepository;
     private final RecipeRepository recipeRepository;
+    private final MongoRecipeRepository mongoRecipeRepository;
 
     private final RestTemplate restTemplate = new RestTemplate();
     private final ObjectMapper objectMapper; // JSON 파싱을 위해 주입
@@ -120,14 +123,32 @@ public class ChatbotService {
                 .stream()
                 .collect(Collectors.toMap(Recipe::getMappingKey, Recipe::getId));
 
+        // 몽고DB에서 메타데이터 한번에 조회
+        Map<String, MongoRecipe> mongoMap = mongoRecipeRepository.findByMappingKeyIn(allMappingKeys)
+                .stream()
+                .collect(Collectors.toMap(MongoRecipe::getMappingKey, r -> r));
+
         return messages.stream().map(msg -> {
+
             // 각 메시지마다 가지고 있는 Mapping Key를 PK로 변환
             List<Long> pkIds = new ArrayList<>();
+            List<ChatMessageResponseDto.RecipeInfo> infos = new ArrayList<>();
+
             if (msg.getRelatedRecipeIds() != null) {
-                pkIds = msg.getRelatedRecipeIds().stream()
-                        .map(recipeMap::get)
-                        .filter(Objects::nonNull)
-                        .collect(Collectors.toList());
+                for (String key : msg.getRelatedRecipeIds()) {
+                    Long pk = recipeMap.get(key);
+                    if (pk != null) {
+                        pkIds.add(pk); // 1. PK 추가
+
+                        // 2. 몽고DB에서 꺼낸 이름과 문헌 정보를 포함한 객체 추가
+                        MongoRecipe mRecipe = mongoMap.get(key);
+                        infos.add(ChatMessageResponseDto.RecipeInfo.builder()
+                                .recipeId(pk)
+                                .title(mRecipe != null ? mRecipe.getTitle() : "이름 없음")
+                                .source(mRecipe != null ? mRecipe.getSource() : "문헌 없음")
+                                .build());
+                    }
+                }
             }
 
             return ChatMessageResponseDto.builder()
@@ -137,6 +158,7 @@ public class ChatbotService {
                     .timestamp(msg.getTimestamp())
 //                    .relatedRecipeIds(msg.getRelatedRecipeIds())  // 지워도 문제 없을 시, 아예 삭제 하기
                     .recipeIds(pkIds) // 매핑된 PK 리스트
+                    .recipeInfos(infos)
                     .build();
         }).collect(Collectors.toList());
     }
@@ -185,15 +207,40 @@ public class ChatbotService {
         chatMessageRepository.save(userMessage);
 
         // FastAPI 호출 (방금 생성한 sessionId가 즉시 넘어감)
-        FastApiChatResponseDto aiResponse = callFastApi(sessionId, userQuestion);
+        FastApiChatResponseDto aiResponse = callFastApi(sessionId, userQuestion, request.getLiquorType());
+        List<String> referenceKeys = aiResponse.getReferenceRecipeIds();
 
-        // 매핑 키를 PK(ID)로 변환하는 로직
+        // 매핑 키를 PK(ID)로 변환하고, 몽고DB에서 상세 정보(이름, 문헌)를 가져와 조립하는 로직
         List<Long> recipePkIds = new ArrayList<>();
-        if (aiResponse.getReferenceRecipeIds() != null && !aiResponse.getReferenceRecipeIds().isEmpty()) {
-            recipePkIds = recipeRepository.findAllByMappingKeyIn(aiResponse.getReferenceRecipeIds())
+        List<ChatMessageResponseDto.RecipeInfo> recipeInfos = new ArrayList<>();
+
+        if (referenceKeys != null && !referenceKeys.isEmpty()) {
+            // 1. RDB 조회 (PK 확보)
+            Map<String, Long> rdbMap = recipeRepository.findAllByMappingKeyIn(referenceKeys)
                     .stream()
-                    .map(Recipe::getId)
-                    .collect(Collectors.toList());
+                    .collect(Collectors.toMap(Recipe::getMappingKey, Recipe::getId));
+
+            // 2. 몽고DB 조회 (술 이름, 문헌명 확보)
+            Map<String, MongoRecipe> mongoMap = mongoRecipeRepository.findByMappingKeyIn(referenceKeys)
+                    .stream()
+                    .collect(Collectors.toMap(MongoRecipe::getMappingKey, r -> r));
+
+            // 3. 두 데이터를 합쳐서 DTO 리스트 생성
+            for (String key : referenceKeys) {
+                Long pk = rdbMap.get(key);
+                MongoRecipe mRecipe = mongoMap.get(key);
+
+                if (pk != null) {
+                    recipePkIds.add(pk); // 기존 배열용
+
+                    // 화면 표출용 객체 생성
+                    recipeInfos.add(ChatMessageResponseDto.RecipeInfo.builder()
+                            .recipeId(pk)
+                            .title(mRecipe != null ? mRecipe.getTitle() : "이름 없음")
+                            .source(mRecipe != null ? mRecipe.getSource() : "문헌 없음")
+                            .build());
+                }
+            }
         }
 
         // AI 답변 몽고DB 저장
@@ -203,7 +250,7 @@ public class ChatbotService {
                 .role("assistant")
                 .content(aiResponse.getAnswer())
                 .timestamp(LocalDateTime.now())
-                .relatedRecipeIds(aiResponse.getReferenceRecipeIds())
+                .relatedRecipeIds(referenceKeys) // 몽고DB에 원본 매핑키 저장
                 .build();
         chatMessageRepository.save(aiMessage);
 
@@ -211,22 +258,26 @@ public class ChatbotService {
         chatSession.updateSessionSummary(aiResponse.getAnswer());
         chatSessionRepository.save(chatSession);
 
-        // 프론트엔드에게 새로 만들어진 sessionId와 응답 내용을 반환
+        // 프론트엔드에게 새로 만들어진 sessionId와 조립된 응답 내용을 반환
         return ChatMessageResponseDto.builder()
-                .sessionId(sessionId) // 프론트는 이걸 받아서 다음 질문 때 써야 함
+                .sessionId(sessionId)
                 .messageId(aiMessage.getId())
                 .role(aiMessage.getRole())
                 .content(aiMessage.getContent())
                 .timestamp(aiMessage.getTimestamp())
-                .recipeIds(recipePkIds)
+                .relatedRecipeIds(aiMessage.getRelatedRecipeIds())
+                .recipeIds(recipePkIds) // 기존 Long 리스트 (삭제해도 무방)
+                .recipeInfos(recipeInfos)
                 .build();
     }
 
     @Value("${ai.chatbot.url}")
     private String aiServerUrl;
 
-    private FastApiChatResponseDto callFastApi(String sessionId, String question) {
-        FastApiChatRequestDto requestDto = new FastApiChatRequestDto(sessionId, question);
+    private FastApiChatResponseDto callFastApi(String sessionId, String question, String liquorType) {
+
+        FastApiChatRequestDto requestDto = new FastApiChatRequestDto(sessionId, question, liquorType);
+
         var responseType = new ParameterizedTypeReference<FastApiApiResponse<FastApiChatResponseDto>>() {};
 
         int maxRetries = 3; // 최대 재시도 횟수

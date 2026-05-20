@@ -14,4 +14,7 @@ public class FastApiChatRequestDto {
 
     private String question;
 
+    @JsonProperty("liquor_type")
+    private String liquorType;
+
 }

@@ -7,7 +7,7 @@ import { useRecipes } from "../hooks";
 
 // 공통 컴포넌트 임포트 (레이아웃용으로만 활용)
 import Box from "@/shared/components/common/Box";
-import nurukChatImg from "@/assets/images/nuruk_chat.png";
+import nurukChatImg from "@/assets/images/nuruk_chat.webp";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // SimilarRecipeSection — 유사 전통주 추천 섹션 (군집 API 기반)
@@ -240,10 +240,10 @@ const SimilarRecipeSection: React.FC<SimilarRecipeSectionProps> = ({ items, isLo
           />
           <div className="flex flex-col ml-4">
             <h3 className="m-0 text-[20px] font-[800] text-[#2a1505] tracking-[-0.04em]">
-              전통의 맥을 잇는 유사 술
+              누룩이가 찾은 닮은꼴 전통주
             </h3>
             <p className="mt-[2px] mb-0 text-[13px] text-[#bba88a] font-medium">
-              AI가 재료 구성을 분석해 선별한 비슷한 전통주입니다
+              재료 구성을 분석해 선별한 비슷한 전통주입니다
             </p>
           </div>
         </div>

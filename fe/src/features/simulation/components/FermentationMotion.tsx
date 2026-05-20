@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
-import ddugImage from "@/assets/images/simulation/ddug.png";
-import oougiFrontImage from "@/assets/images/simulation/oougi_f.png";
-import oougiImage from "@/assets/images/simulation/oougi.png";
+import ddugImage from "@/assets/images/simulation/ddug.webp";
+import oougiFrontImage from "@/assets/images/simulation/oougi_f.webp";
+import oougiImage from "@/assets/images/simulation/oougi.webp";
 
 type MotionIngredient = {
   name: string;

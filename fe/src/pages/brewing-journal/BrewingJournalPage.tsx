@@ -55,6 +55,7 @@ const BrewingJournalPage: React.FC = () => {
   // ── 모달 제어 ──
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [modalMode, setModalMode] = useState<'create' | 'edit'>('create');
+  const [showCompletionReward, setShowCompletionReward] = useState(false);
 
   // ── API 뮤테이션 훅 ──
   const { mutate: registerLog } = useRegisterBrewingLog();
@@ -191,6 +192,11 @@ const BrewingJournalPage: React.FC = () => {
     }, {
       onSuccess: () => {
         localStorage.setItem(`brewing_update_${recordId}`, new Date().toISOString());
+        const nextActiveRecord = records.find(
+          (item: BrewingRecord) => item.id !== recordId && item.status !== 'completed'
+        );
+        setSelectedId(nextActiveRecord?.id ?? null);
+        setShowCompletionReward(true);
       }
     });
   };
@@ -298,6 +304,24 @@ const BrewingJournalPage: React.FC = () => {
           onClose={() => setIsModalOpen(false)}
           onSubmit={modalMode === 'create' ? handleCreate : handleUpdate}
         />
+      )}
+
+      {showCompletionReward && (
+        <div className="fixed inset-0 z-[1300] flex items-center justify-center bg-black/25 px-4">
+          <div className="w-full max-w-[360px] rounded-3xl border border-[#f0dfc8] bg-white px-6 py-6 text-center shadow-[0_16px_40px_rgba(60,40,20,0.18)]">
+            <p className="m-0 text-[18px] font-extrabold text-[#2a1505]">제조 완료</p>
+            <p className="mb-5 mt-2 text-[14px] font-semibold leading-[1.6] text-[#7a5a30]">
+              경험치 10XP를 얻었습니다.
+            </p>
+            <button
+              type="button"
+              onClick={() => setShowCompletionReward(false)}
+              className="h-10 rounded-full bg-[#C4956A] px-6 text-[14px] font-bold text-white shadow-[0_4px_12px_rgba(196,149,106,0.35)] transition hover:bg-[#a9784f]"
+            >
+              확인
+            </button>
+          </div>
+        </div>
       )}
     </div>
   );
