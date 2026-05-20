@@ -64,6 +64,7 @@ class QueryAnalyzer:
         r"(?P<ingredient>[가-힣A-Za-z0-9·\s,와과이랑]+)\s*(?:없이|없는|제외|빼고|말고|제외하고|건너뛰고)",
         r"(?P<ingredient>[가-힣A-Za-z0-9·\s,와과이랑]+)(?:이|가|은|는|을|를)?\s*(?:안\s*들어|안들어|안\s*들어가|안들어가|들어가지\s*않|들어있지\s*않|포함하지\s*않)",
         r"(?P<ingredient>[가-힣A-Za-z0-9·\s,와과이랑]+)(?:을|를)?\s*(?:안\s*넣|안넣|넣지\s*않|사용하지\s*않|쓰지\s*않)",
+        r"(?P<ingredient>[가-힣A-Za-z0-9·\s,와과이랑]+)(?:이|가|은|는|을|를)?\s*(?:싫어|안\s*좋아|꺼려|피하)",
     ]
 
     def __init__(self, all_ingredients: list[str], mapping_data: dict[str, Any] | None = None):
@@ -81,6 +82,8 @@ class QueryAnalyzer:
             "negative": negative_ingredients,
             "features": meta_result["keys"],
             "expanded_terms": meta_result["terms"],
+            "avoid_features": meta_result["avoid_keys"],
+            "avoid_terms": meta_result["avoid_terms"],
             "full_analysis_query": f"{query} {meta_result['terms']}".strip(),
         }
 
@@ -110,17 +113,55 @@ class QueryAnalyzer:
                 )
         return optimized
 
+    def _is_negative_feature(self, query: str, synonym: str) -> bool:
+        patterns = [
+            rf"{re.escape(synonym)}\s*(?:없이|없는|제외|제외하고|빼고|말고)",
+            rf"{re.escape(synonym)}(?:이|가|은|는|을|를)?\s*(?:안\s*들어|안들어|안\s*들어가|안들어가|들어가지\s*않|들어있지\s*않|포함하지\s*않)",
+            rf"{re.escape(synonym)}(?:을|를)?\s*(?:안\s*넣|안넣|넣지\s*않|사용하지\s*않|쓰지\s*않)",
+            rf"{re.escape(synonym)}(?:이|가|은|는|을|를)?\s*(?:싫어|안\s*좋아|꺼려|피하)",
+        ]
+        return any(re.search(pattern, query) for pattern in patterns)
+
+    @staticmethod
+    def _match_synonym(query: str, synonym: str) -> bool:
+        normalized = synonym.strip()
+        if not normalized:
+            return False
+        if len(normalized.replace(" ", "")) <= 1:
+            pattern = rf"(?<![가-힣A-Za-z0-9]){re.escape(normalized)}(?![가-힣A-Za-z0-9])"
+            return re.search(pattern, query) is not None
+        return normalized in query
+
     def _extract_meta_features(self, query: str, query_type: str) -> dict[str, Any]:
         found_keys: list[str] = []
         expansion_terms: list[str] = []
+        avoid_keys: list[str] = []
+        avoid_terms: list[str] = []
+
         allowed_categories = self.CATEGORY_ALLOWLIST_BY_QUERY_TYPE.get(query_type)
         if not allowed_categories:
-            return {"keys": [], "terms": ""}
+            return {"keys": [], "terms": "", "avoid_keys": [], "avoid_terms": []}
 
         for item in self.optimized_mappings:
             if item["category"] not in allowed_categories:
                 continue
-            if self._matches_any_synonym(query, item["sorted_synonyms"]):
+            matched_syns = [syn for syn in item["sorted_synonyms"] if self._match_synonym(query, syn)]
+            if not matched_syns:
+                continue
+
+            is_neg = False
+            for syn in matched_syns:
+                if self._is_negative_feature(query, syn):
+                    is_neg = True
+                    break
+
+            if is_neg:
+                if item["canonical_key"] not in avoid_keys:
+                    avoid_keys.append(item["canonical_key"])
+                for synonym in item["all_synonyms"]:
+                    if synonym not in avoid_terms:
+                        avoid_terms.append(synonym)
+            else:
                 if item["canonical_key"] not in found_keys:
                     found_keys.append(item["canonical_key"])
                 for synonym in item["all_synonyms"]:
@@ -130,6 +171,8 @@ class QueryAnalyzer:
         return {
             "keys": found_keys,
             "terms": " ".join(expansion_terms),
+            "avoid_keys": avoid_keys,
+            "avoid_terms": avoid_terms,
         }
 
     def _extract_negative(self, query: str) -> list[str]:
@@ -438,6 +481,7 @@ def build_retrieval_plan(analysis: QuestionAnalysis) -> RetrievalPlan:
         include_ingredient_categories=category_filters,
         compare_target_ids=list(analysis.entities.recipe_ids[:2]),
         attribute_keys=list(analysis.constraints.attribute_keys),
+        avoid_terms=[],
         candidate_strategy=candidate_strategy,
         rerank_strategy=rerank_strategy,
     )
@@ -535,6 +579,7 @@ class RetrievalService:
         debug["forbidden_recipe_count"] = len(forbidden_ids)
         keyword_boosts = plan.include_ingredients or analyzed["positive"]
         category_filters = plan.include_ingredient_categories
+        avoid_terms = list(plan.avoid_terms or []) + list(analyzed.get("avoid_terms") or [])
 
         ingredient_seed_docs = self._ingredient_seed_candidates(keyword_boosts, category_filters)
         modern_plan = None
@@ -553,7 +598,7 @@ class RetrievalService:
             candidate_count = self._rerank_candidate_k(plan, bool(forbidden_ids))
             candidates = initial_docs[:candidate_count]
             debug["rerank_candidate_count"] = len(candidates)
-            ranked = self._rerank_candidates(search_query, candidates, keyword_boosts, bool(forbidden_ids))
+            ranked = self._rerank_candidates(search_query, candidates, keyword_boosts, bool(forbidden_ids), avoid_terms=avoid_terms)
             if modern_plan is not None and not ranked:
                 ranked = candidates
             if not ranked and plan.query_type == QueryType.RECOMMEND:
@@ -613,7 +658,7 @@ class RetrievalService:
             candidate_count = self._rerank_candidate_k(plan, bool(forbidden_ids))
             candidates = initial_docs[:candidate_count]
             debug["rerank_candidate_count"] = len(candidates)
-            ranked = self._rerank_candidates(search_query, candidates, keyword_boosts, bool(forbidden_ids))
+            ranked = self._rerank_candidates(search_query, candidates, keyword_boosts, bool(forbidden_ids), avoid_terms=avoid_terms)
             if not ranked and plan.query_type == QueryType.RECOMMEND:
                 ranked = self._dedupe_docs(candidates, plan.query_type)
 
@@ -624,6 +669,13 @@ class RetrievalService:
             debug["match_level_counts"] = self._match_level_counts(ranked)
         ranked = self._apply_negative_filter(ranked, forbidden_ids, excluded_ingredients)
         final_docs = ranked[:self._final_k(plan.query_type)]
+        if avoid_terms:
+            filtered_final = []
+            for doc in final_docs:
+                doc_text = self._compact_doc_text(doc).lower()
+                if not any(term in doc_text for term in [t.lower() for t in avoid_terms]):
+                    filtered_final.append(doc)
+            final_docs = filtered_final
         debug["ranked_count"] = len(ranked)
         debug["final_count"] = len(final_docs)
         return search_query, final_docs, debug
@@ -933,14 +985,20 @@ class RetrievalService:
         candidates: list,
         keyword_boosts: list[str],
         has_negative_filter: bool,
+        avoid_terms: list[str] | None = None,
     ) -> list:
         pairs = [[search_query, self._compact_doc_text(doc)] for doc in candidates]
         scores = self.reranker.predict(pairs)
+        avoid_terms_normalized = [str(t).strip().lower() for t in (avoid_terms or []) if t]
 
         for index, doc in enumerate(candidates):
             score = float(scores[index])
             if keyword_boosts and self._doc_has_any_keyword(doc, keyword_boosts):
                 score += 50.0
+            if avoid_terms_normalized:
+                doc_text = self._compact_doc_text(doc).lower()
+                if any(term in doc_text for term in avoid_terms_normalized):
+                    score -= 100.0
             doc.metadata["rerank_score"] = score
 
         ranked = sorted(candidates, key=lambda doc: doc.metadata.get("rerank_score", -10.0), reverse=True)

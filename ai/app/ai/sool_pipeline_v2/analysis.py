@@ -94,6 +94,10 @@ class AnalysisService:
         "다이어트",
         "잼",
         "게임 공략",
+        "프롬프트",
+        "프롬프팅",
+        "prompt",
+        "개발"
     )
 
     CURRENT_RECIPE_MARKERS = (
@@ -778,13 +782,16 @@ class AnalysisService:
         if self._has_compare_marker(question):
             compare_targets = self._extract_compare_targets(question)
 
+        meta_features = self._extract_valid_meta_features(question, knowledge)
+        meta_features = [f for f in meta_features if not self._is_negative_feature(question, f)]
+
         return QueryConstraints(
             include_ingredients=self._dedupe_ingredient_matches(include_ingredients),
             exclude_ingredients=self._dedupe_ingredient_matches(exclude_ingredients),
             include_ingredient_categories=self._dedupe(include_ingredient_categories),
             attribute_keys=self._dedupe(attribute_keys),
             compare_targets=self._dedupe(compare_targets),
-            meta_features=self._extract_valid_meta_features(question, knowledge),
+            meta_features=meta_features,
         )
 
     def _backfill_contextual_ingredient_constraints(
@@ -1413,6 +1420,16 @@ class AnalysisService:
             rf"{re.escape(ingredient)}\s*(?:없이|없는|제외|제외하고|빼고|말고)",
             rf"{re.escape(ingredient)}(?:이|가|은|는|을|를)?\s*(?:안\s*들어|안들어|안\s*들어가|안들어가|들어가지\s*않|들어있지\s*않|포함하지\s*않)",
             rf"{re.escape(ingredient)}(?:을|를)?\s*(?:안\s*넣|안넣|넣지\s*않|사용하지\s*않|쓰지\s*않)",
+            rf"{re.escape(ingredient)}(?:이|가|은|는|을|를)?\s*(?:싫어|안\s*좋아|꺼려|피하)",
+        ]
+        return any(re.search(pattern, question) for pattern in patterns)
+
+    def _is_negative_feature(self, question: str, keyword: str) -> bool:
+        patterns = [
+            rf"{re.escape(keyword)}\s*(?:없이|없는|제외|제외하고|빼고|말고)",
+            rf"{re.escape(keyword)}(?:이|가|은|는|을|를)?\s*(?:안\s*들어|안들어|안\s*들어가|안들어가|들어가지\s*않|들어있지\s*않|포함하지\s*않)",
+            rf"{re.escape(keyword)}(?:을|를)?\s*(?:안\s*넣|안넣|넣지\s*않|사용하지\s*않|쓰지\s*않)",
+            rf"{re.escape(keyword)}(?:이|가|은|는|을|를)?\s*(?:싫어|안\s*좋아|꺼려|피하)",
         ]
         return any(re.search(pattern, question) for pattern in patterns)
 

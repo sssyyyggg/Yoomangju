@@ -179,6 +179,7 @@ class RetrievalPlan:
     include_ingredient_categories: list[str] = field(default_factory=list)
     compare_target_ids: list[str] = field(default_factory=list)
     attribute_keys: list[str] = field(default_factory=list)
+    avoid_terms: list[str] = field(default_factory=list)
     candidate_strategy: str = "broad"
     rerank_strategy: str = "default"
 
