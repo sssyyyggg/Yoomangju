@@ -209,7 +209,7 @@ class TemplateAnswerServiceV2:
                 answer="\n".join(lines),
                 answer_type="template",
                 llm_called=False,
-                evidence=self.formatter.evidence(docs),
+                evidence=self.formatter.evidence(shown_docs),
                 timings={},
             )
 
@@ -300,7 +300,7 @@ class TemplateAnswerServiceV2:
             else f"{top_title} ({top_source}) 기준으로 질문과 관련된 내용을 정리했습니다."
         )
         lines = [intro, "", "### 확인된 정보"]
-        for doc in docs[:3]:
+        for doc in docs[:2]:
             metadata = getattr(doc, "metadata", {})
             title = metadata.get("title", "제목 없음")
             source = metadata.get("source", "출처 미상")
@@ -323,13 +323,13 @@ class TemplateAnswerServiceV2:
             return self._modern_abv_list_answer(docs)
         subject = "현대주 후보" if domain == SoolDomain.MODERN else "전통주 후보"
         lines = [f"도수 기준으로 볼 수 있는 {subject}를 정리했습니다."]
-        ranked = [doc for doc in docs[:5] if self._extract_abv(doc) is not None]
+        ranked = [doc for doc in docs[:2] if self._extract_abv(doc) is not None]
         if not ranked:
             return AnswerResult(
                 answer="검색된 후보들에서는 도수 정보를 확인할 수 없었습니다.",
                 answer_type="abv_template",
                 llm_called=False,
-                evidence=self.formatter.evidence(docs[:5]),
+                evidence=self.formatter.evidence(docs[:2]),
                 timings={},
             )
         for doc in ranked:
@@ -407,7 +407,7 @@ class TemplateAnswerServiceV2:
         subject = "현대주 후보" if domain == SoolDomain.MODERN else "전통주 후보"
         lines = [f"발효 기간 기준으로 볼 수 있는 {subject}를 정리했습니다."]
         ranked = []
-        for doc in docs[:5]:
+        for doc in docs[:2]:
             total_days = self._extract_total_fermentation_days(doc)
             if total_days is None:
                 continue
@@ -417,7 +417,7 @@ class TemplateAnswerServiceV2:
                 answer="검색된 후보들에서는 발효 기간 정보를 확인할 수 없었습니다.",
                 answer_type="fermentation_template",
                 llm_called=False,
-                evidence=self.formatter.evidence(docs[:5]),
+                evidence=self.formatter.evidence(docs[:2]),
                 timings={},
             )
         for doc, total_days in ranked:
@@ -558,13 +558,13 @@ class TemplateAnswerServiceV2:
         )
 
     def _modern_abv_list_answer(self, docs: list) -> AnswerResult:
-        ranked = [doc for doc in docs[:5] if self._extract_abv(doc) is not None]
+        ranked = [doc for doc in docs[:2] if self._extract_abv(doc) is not None]
         if not ranked:
             return AnswerResult(
                 answer="검색된 후보들에서는 도수 정보를 확인할 수 없었습니다.",
                 answer_type="modern_abv_template",
                 llm_called=False,
-                evidence=self.formatter.evidence(docs[:5]),
+                evidence=self.formatter.evidence(docs[:2]),
                 timings={},
             )
         lines = ["도수 기준으로 볼 수 있는 현대주 후보를 정리했습니다."]
@@ -634,7 +634,7 @@ class TemplateAnswerServiceV2:
         levels = [(getattr(doc, "metadata", {}) or {}).get("match_level") for doc in docs]
         levels = [level for level in levels if level]
         if levels and all(level == "weak" for level in levels):
-            return docs[:3]
+            return docs[:2]
         return docs
 
     @staticmethod
@@ -1623,17 +1623,19 @@ def build_answer_plan(analysis: QuestionAnalysis, docs: list) -> AnswerPlan:
             QueryType.UNKNOWN,
         ]
     ):
-        return AnswerPlan(query_type=query_type, requires_llm=bool(docs), answer_strategy="llm", context_limit=4)
+        context_limit = 4 if query_type == QueryType.COMPARE else 2
+        return AnswerPlan(query_type=query_type, requires_llm=bool(docs), answer_strategy="llm", context_limit=context_limit)
     if query_type in [QueryType.RECOMMEND, QueryType.INGREDIENT_SEARCH]:
-        return AnswerPlan(query_type=query_type, requires_llm=False, answer_strategy="template", context_limit=4)
+        return AnswerPlan(query_type=query_type, requires_llm=False, answer_strategy="template", context_limit=2)
     if query_type == QueryType.SIMPLE_LOOKUP:
-        return AnswerPlan(query_type=query_type, requires_llm=False, answer_strategy="detail_template", context_limit=3)
+        return AnswerPlan(query_type=query_type, requires_llm=False, answer_strategy="detail_template", context_limit=2)
     if query_type in [QueryType.ATTRIBUTE_DETAIL, QueryType.PROCEDURE_DETAIL, QueryType.COMPARE]:
         requires_llm = bool(docs)
-        return AnswerPlan(query_type=query_type, requires_llm=requires_llm, answer_strategy="llm", context_limit=4)
+        context_limit = 4 if query_type == QueryType.COMPARE else 2
+        return AnswerPlan(query_type=query_type, requires_llm=requires_llm, answer_strategy="llm", context_limit=context_limit)
     if query_type in [QueryType.OUT_OF_DOMAIN, QueryType.GREETING, QueryType.HELP]:
         return AnswerPlan(query_type=query_type, requires_llm=False, answer_strategy="fixed", context_limit=0)
-    return AnswerPlan(query_type=query_type, requires_llm=False, answer_strategy="template", context_limit=3)
+    return AnswerPlan(query_type=query_type, requires_llm=False, answer_strategy="template", context_limit=2)
 
 
 class AnsweringService:

@@ -441,6 +441,7 @@ class SoolMasterEngineV2:
             docs = self._order_compare_docs(docs, plan.target_recipe_ids)
         docs = self._recover_docs_from_context(analysis, scope, retrieval_service, docs)
         docs = self._post_process_docs(question, analysis.query_type, docs)
+        docs = self._limit_result_docs(analysis.query_type, docs)
         timings["retrieve_ms"] = self._elapsed_ms(t0)
         top_titles = [getattr(doc, "metadata", {}).get("title") for doc in docs[:3]]
         log.info(
@@ -704,6 +705,20 @@ class SoolMasterEngineV2:
                 reverse=reverse,
             )
         return docs
+
+    @staticmethod
+    def _limit_result_docs(query_type: str, docs: list) -> list:
+        limits = {
+            QueryType.RECOMMEND: 2,
+            QueryType.INGREDIENT_SEARCH: 2,
+            QueryType.UNKNOWN: 2,
+            QueryType.COMPARE: 4,
+            QueryType.ATTRIBUTE_DETAIL: 2,
+            QueryType.PROCEDURE_DETAIL: 2,
+            QueryType.SIMPLE_LOOKUP: 2,
+        }
+        limit = limits.get(query_type)
+        return docs[:limit] if limit else docs
 
     @staticmethod
     def _dedupe_docs(docs: list) -> list:

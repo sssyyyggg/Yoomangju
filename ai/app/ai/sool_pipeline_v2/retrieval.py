@@ -719,7 +719,7 @@ class RetrievalService:
             return docs
         levels = [doc.metadata.get("match_level") for doc in docs if doc.metadata.get("match_level")]
         if levels and all(level == "weak" for level in levels):
-            return docs[:3]
+            return docs[:2]
         return docs
 
     @staticmethod
@@ -1158,12 +1158,12 @@ class RetrievalService:
     @staticmethod
     def _final_k(query_type: str) -> int:
         return {
-            QueryType.ATTRIBUTE_DETAIL: 3,
-            QueryType.PROCEDURE_DETAIL: 3,
+            QueryType.ATTRIBUTE_DETAIL: 2,
+            QueryType.PROCEDURE_DETAIL: 2,
             QueryType.COMPARE: 4,
             QueryType.RECOMMEND: 2,
             QueryType.INGREDIENT_SEARCH: 2,
-            QueryType.UNKNOWN: 3,
+            QueryType.UNKNOWN: 2,
         }.get(query_type, settings.FINAL_TOP_K)
 
     @staticmethod
