@@ -15,6 +15,7 @@ v2 파이프라인 최상위 오케스트레이션.
 from __future__ import annotations
 
 import asyncio
+import copy
 import logging
 import re
 import time
@@ -442,6 +443,7 @@ class SoolMasterEngineV2:
         docs = self._recover_docs_from_context(analysis, scope, retrieval_service, docs)
         docs = self._post_process_docs(question, analysis.query_type, docs)
         docs = self._limit_result_docs(analysis.query_type, docs)
+        docs = self._with_trs_text_content(docs, retrieval_service)
         timings["retrieve_ms"] = self._elapsed_ms(t0)
         top_titles = [getattr(doc, "metadata", {}).get("title") for doc in docs[:3]]
         log.info(
@@ -719,6 +721,31 @@ class SoolMasterEngineV2:
         }
         limit = limits.get(query_type)
         return docs[:limit] if limit else docs
+
+    @staticmethod
+    def _with_trs_text_content(docs: list, retrieval_service) -> list:
+        enriched_docs = []
+        recipe_map = getattr(retrieval_service, "recipe_map", {}) or {}
+        for doc in docs:
+            metadata = dict(getattr(doc, "metadata", {}) or {})
+            recipe_id = str(metadata.get("recipe_id") or "")
+            recipe = recipe_map.get(recipe_id) or {}
+            raw_text = recipe.get("raw_text") or {}
+            trs_text = str(raw_text.get("trs_text") or "").strip()
+            if not trs_text:
+                enriched_docs.append(doc)
+                continue
+            enriched_doc = copy.copy(doc)
+            original_content = str(getattr(doc, "page_content", "") or "").strip()
+            if original_content:
+                enriched_doc.page_content = f"{original_content}\n\n{trs_text}"
+                metadata["content_source"] = "doc_plus_trs_text"
+            else:
+                enriched_doc.page_content = trs_text
+                metadata["content_source"] = "trs_text"
+            enriched_doc.metadata = metadata
+            enriched_docs.append(enriched_doc)
+        return enriched_docs
 
     @staticmethod
     def _dedupe_docs(docs: list) -> list:
