@@ -15,7 +15,6 @@ import {
   createPendingAssistantMessage,
   createPendingUserMessage,
   mergeFetchedAndPendingMessages,
-  toChatMessage,
 } from "@/features/ai-chat/utils/chatMessage";
 import { getChatErrorMessage } from "@/features/ai-chat/utils/chatError";
 import { getChatRoomKey } from "@/features/ai-chat/utils/chatRoomKey";
@@ -225,7 +224,6 @@ export function useAiChatController() {
         });
         const nextSessionId = answer.sessionId ?? currentSessionId;
         const nextRoomKey = getChatRoomKey(nextSessionId);
-        const answerMessage = toChatMessage(answer, nextSessionId);
         const shouldMoveNewChatToCreatedRoom =
           currentSessionId === null && nextSessionId && latestSessionIdRef.current === null;
         const isViewingAnsweredSession =
@@ -246,33 +244,10 @@ export function useAiChatController() {
         }
 
         setPendingMessagesByRoom((messagesByRoom) => {
-          const currentMessages = messagesByRoom[currentRoomKey] ?? [];
-          const nextMessages = currentMessages.map((message) => {
-            if (message.role === "user") {
-              return {
-                ...message,
-                sessionId: nextSessionId,
-                isPending: false,
-                status: "sent" as const,
-              };
-            }
-
-            if (message.role === "assistant" && message.status === "pending") {
-              return answerMessage;
-            }
-
-            return {
-              ...message,
-              sessionId: message.sessionId ?? nextSessionId,
-            };
-          });
           const nextMessagesByRoom = { ...messagesByRoom };
 
-          if (currentRoomKey !== nextRoomKey) {
-            delete nextMessagesByRoom[currentRoomKey];
-          }
-
-          nextMessagesByRoom[nextRoomKey] = nextMessages;
+          delete nextMessagesByRoom[currentRoomKey];
+          delete nextMessagesByRoom[nextRoomKey];
 
           return nextMessagesByRoom;
         });
