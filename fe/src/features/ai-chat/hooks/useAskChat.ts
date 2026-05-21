@@ -29,33 +29,15 @@ export function useAskChat() {
           });
         }
 
+        const messages = await aiChatApi.getMessages(sessionId);
+
         queryClient.setQueryData<InfiniteData<ChatMessageResponse[]>>(
           QUERY_KEYS.chatbot.MESSAGES(sessionId),
-          (current) => {
-            if (!current) {
-              return current;
-            }
-
-            const exists = current.pages.some((page) =>
-              page.some((message) => message.messageId === answer.messageId)
-            );
-
-            if (exists) {
-              return current;
-            }
-
-            return {
-              ...current,
-              pages: current.pages.map((page, index) =>
-                index === 0 ? [...page, answer] : page
-              ),
-            };
+          {
+            pages: [messages],
+            pageParams: [undefined],
           }
         );
-
-        await queryClient.invalidateQueries({
-          queryKey: QUERY_KEYS.chatbot.MESSAGES(sessionId),
-        });
       }
     },
   });
