@@ -5,6 +5,7 @@
 .env.*
 !.env.example
 *.local
+.history
 
 ############################
 # Logs
@@ -166,8 +167,15 @@ htmlcov/
 .DS_Store
 .DS_Store?
 ._*
+.AppleDouble
+.LSOverride
+.DocumentRevisions-V100
+.fseventsd
 .Spotlight-V100
 .Trashes
+.TemporaryItems
+.VolumeIcon.icns
+Icon?
 ehthumbs.db
 Thumbs.db
 Desktop.ini
