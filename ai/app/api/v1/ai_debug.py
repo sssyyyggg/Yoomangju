@@ -20,6 +20,10 @@ from app.schemas.ai_debug import (
     DebugBatchResponse,
     DebugChatLogItem,
     DebugChatLogListResponse,
+    DebugDetailBatchItemResult,
+    DebugDetailBatchRequest,
+    DebugDetailBatchResponse,
+    DebugDetailQuestionItem,
     DebugFullPipelineDebug,
     DebugFullPipelineRequest,
     DebugFullPipelineResponse,
@@ -78,9 +82,12 @@ async def _run_full_pipeline(
     preview_session = SoolChatSession.from_dict(_clone_dict(session_before))
 
     engine = await get_engine_async()
+    domain = engine.resolve_domain(request.question, preview_session)
+    context_resolver = engine.get_context_resolver(domain)
+    preview_session = engine.scope_session(preview_session, domain)
 
     t1 = time.perf_counter()
-    context = engine.context_resolver.resolve_context(request.question, preview_session)
+    context = context_resolver.resolve_context(request.question, preview_session)
     timings.append(DebugTimingItem(stage="context_resolution", ms=_elapsed_ms(t1)))
     followup_reason = _followup_reason(context, preview_session)
 
@@ -88,13 +95,13 @@ async def _run_full_pipeline(
     route_question = context.route_question or request.question
     if context.context_type != "SELECTION":
         t2 = time.perf_counter()
-        preview_rule_route = engine.rule_route(route_question, session=preview_session)
+        preview_rule_route = engine.rule_route(route_question, session=preview_session, domain=domain)
         rule_route_ms = _elapsed_ms(t2)
         timings.append(DebugTimingItem(stage="rule_route_preview", ms=rule_route_ms))
 
         if preview_rule_route.intent == SoolIntent.UNKNOWN:
             t3 = time.perf_counter()
-            engine.route(route_question, session=preview_session)
+            engine.route(route_question, session=preview_session, domain=domain)
             semantic_route_ms = _elapsed_ms(t3)
             semantic_router_used = True
             timings.append(DebugTimingItem(stage="semantic_route_preview", ms=semantic_route_ms))
@@ -131,6 +138,9 @@ async def _run_full_pipeline(
         retrieval = DebugRetrievalState(
             refined_query=result.retrieval.get("refined_query", request.question),
             is_followup=result.retrieval.get("is_followup", False),
+            domain=result.retrieval.get("domain"),
+            rag_used=result.retrieval.get("rag_used", False),
+            selected_index=result.retrieval.get("selected_index"),
             context_type=result.retrieval.get("context_type"),
             followup_reason=result.retrieval.get("followup_reason"),
             route_question=result.retrieval.get("route_question"),
@@ -252,6 +262,91 @@ async def batch(request: DebugBatchRequest):
         return DebugBatchResponse(ok=False, total=0, evaluated=0, results=[], error=str(exc))
 
 
+@router.post(
+    "/batch/detail",
+    response_model=DebugDetailBatchResponse,
+    summary="Chatbot 디버깅용 세션 연계 상세 테스트",
+    description="데이터셋 질문을 한 세션에서 순차 실행해서 follow-up, intent 예측, RAG 호출, 응답 시간을 함께 확인합니다.",
+)
+async def batch_detail(request: DebugDetailBatchRequest):
+    try:
+        questions = _load_detail_questions(request)
+        engine = await get_engine_async()
+        session = SoolChatSession(session_id="debug-detail-batch-session")
+        results = []
+        correct_count = 0
+        evaluated = 0
+        unknown_count = 0
+
+        for item in questions:
+            started_at = time.perf_counter()
+            try:
+                result = engine.handle_request(session, item.question, run_llm=request.run_llm)
+                predicted = result.route.intent
+                retrieval = result.retrieval or {}
+                correct = None
+                if item.expected_intent:
+                    evaluated += 1
+                    correct = item.expected_intent == predicted
+                    if correct:
+                        correct_count += 1
+                if predicted == SoolIntent.UNKNOWN:
+                    unknown_count += 1
+
+                total_time = result.timings.get("total_ms")
+                if total_time is None:
+                    total_time = _elapsed_ms(started_at)
+
+                results.append(
+                    DebugDetailBatchItemResult(
+                        id=item.id,
+                        question=item.question,
+                        answer=result.answer,
+                        is_modern=item.is_modern,
+                        expected_intent=item.expected_intent,
+                        predicted_intent=predicted,
+                        correct=correct,
+                        is_followup=bool(retrieval.get("is_followup", False)),
+                        rag_called="retrieve_ms" in result.timings,
+                        llm_called=result.llm_generated,
+                        reference_recipe_ids=retrieval.get("reference_recipe_ids") or [],
+                        total_time=total_time,
+                    )
+                )
+            except Exception as exc:
+                results.append(
+                    DebugDetailBatchItemResult(
+                        id=item.id,
+                        question=item.question,
+                        is_modern=item.is_modern,
+                        expected_intent=item.expected_intent,
+                        error=str(exc),
+                    )
+                )
+
+        accuracy = round(correct_count / evaluated, 4) if evaluated else None
+        return DebugDetailBatchResponse(
+            ok=True,
+            total=len(questions),
+            evaluated=evaluated,
+            correct=correct_count if evaluated else None,
+            unknown=unknown_count,
+            accuracy=accuracy,
+            results=results,
+        )
+    except Exception as exc:
+        return DebugDetailBatchResponse(
+            ok=False,
+            total=0,
+            evaluated=0,
+            correct=None,
+            unknown=0,
+            accuracy=None,
+            results=[],
+            error=str(exc),
+        )
+
+
 @router.get(
     "/chat-logs/users/{user_id}",
     response_model=DebugChatLogListResponse,
@@ -340,6 +435,7 @@ def _route_state(route: RouteResult, elapsed_ms: float | None = None) -> DebugRo
         target_source=route.target_source,
         found_titles=route.found_titles,
         found_sources=route.found_sources,
+        router_type=route.router_type,
         elapsed_ms=elapsed_ms,
     )
 
@@ -417,12 +513,19 @@ def _load_questions(request: DebugBatchRequest):
         return request.questions
     if not request.dataset_path:
         raise ValueError("questions or dataset_path is required")
+    return _load_dataset_items(request.dataset_path, DebugQuestionItem)
 
-    path = resolve_ai_path(request.dataset_path)
+
+def _load_detail_questions(request: DebugDetailBatchRequest):
+    return _load_dataset_items(request.dataset_path, DebugDetailQuestionItem)
+
+
+def _load_dataset_items(dataset_path: str, item_model):
+    path = resolve_ai_path(dataset_path)
     if not _is_relative_to(path.resolve(), AI_DIR.resolve()):
         raise ValueError("dataset_path must stay inside the ai directory")
     data = json.loads(Path(path).read_text(encoding="utf-8"))
-    return [DebugQuestionItem(**item) for item in data]
+    return [item_model(**item) for item in data]
 
 
 def _is_relative_to(path: Path, base: Path):
