@@ -1,0 +1,66 @@
+spring:
+  application:
+    name: Yoomang
+
+  mail:
+    host: smtp.gmail.com
+    port: 465 # 🌟 587에서 465로 변경
+    username: ${EMAIL_USERNAME}
+    password: ${EMAIL_PASSWORD}
+    properties:
+      mail:
+        smtp:
+          auth: true
+          ssl:
+            enable: true # 🌟 starttls 대신 ssl 사용
+          connectiontimeout: 10000
+          timeout: 10000
+          writetimeout: 10000
+
+  data:
+    mongodb:
+      uri: ${MONGO_URL} # 접속 URI 및 데이터베이스 이름
+
+    redis:
+      host: yoomang-redis
+      port: 6379
+      password: ${REDIS_PASSWORD}
+
+  datasource:
+    url: jdbc:mysql://${MYSQL_HOST:yoomang-mysql}:${MYSQL_PORT}/${MYSQL_DATABASE}
+    username: ${MYSQL_USER}
+    password: ${MYSQL_PASSWORD}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      initializationFailTimeout: 60000
+      connectionTimeout: 30000
+
+  jpa:
+    hibernate:
+      ddl-auto: update # 개발용 (나중에 validate/none)
+    show-sql: true
+    properties:
+      hibernate:
+        format_sql: true
+
+server:
+  port: 8080
+  servlet:
+    context-path: /
+
+logging:
+  level:
+    org.hibernate.SQL: debug
+
+jwt:
+  secret: ${JWT_SECRET_KEY}
+  expiration: 7200000  # 2시간 (ms)
+
+ai:
+  chatbot:
+    url: ${AI_SERVER_URL:http://localhost:8000/ai}
+  openai:
+    api-key: ${C_OPENAI_API_KEY}
+    base-url: ${C_OPENAI_BASE_URL}
+    chat-model: ${C_OPENAI_CHAT_MODEL}
+

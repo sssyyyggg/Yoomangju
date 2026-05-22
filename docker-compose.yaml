@@ -1,0 +1,165 @@
+services:
+  # 1. MySQL
+  yoomang-mysql:
+    image: mysql:8.0
+    container_name: yoomang_mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: ${MYSQL_DATABASE}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_USER: ${MYSQL_USER}
+      TZ: ${TZ}
+    volumes:
+      - yoomang-mysql-data:/var/lib/mysql
+    networks:
+      - yoomang-net
+    healthcheck:
+      test: [ "CMD", "mysqladmin", "ping", "-h", "localhost" ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # 2. phpMyAdmin
+  yoomang-phpmyadmin:
+    image: phpmyadmin:latest
+    container_name: yoomang_phpmyadmin
+    restart: always
+    depends_on:
+      - yoomang-mysql
+    ports:
+      - "28082:80"
+    environment:
+      PMA_HOST: yoomang-mysql
+      PMA_PORT: 3306
+      PMA_ARBITRARY: 0
+      TZ: ${TZ}
+    networks:
+      - yoomang-net
+    profiles: [ "dev" ]
+
+  # 3. Redis
+  yoomang-redis:
+    image: redis:7
+    container_name: yoomang_redis
+    restart: unless-stopped
+    env_file:
+      - .env
+    command: [ "redis-server", "--requirepass", "${REDIS_PASSWORD}" ]
+    volumes:
+      - yoomang-redis-data:/data
+    networks:
+      - yoomang-net
+
+  # 4. MongoDB
+  yoomang-mongodb:
+    image: mongo:latest
+    container_name: yoomang_mongodb
+    restart: unless-stopped
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USERNAME}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD}
+      MONGO_INITDB_DATABASE: ${MONGO_INITDB_DATABASE}
+    volumes:
+      - yoomang-mongodb-data:/data/db
+    networks:
+      - yoomang-net
+
+  # 5. MongoDB Express(Tool)
+  yoomang-mongodb-express:
+    image: mongo-express:latest
+    container_name: yoomang_mongodb_express
+    restart: always
+    ports:
+      - "8081:8081"
+    environment:
+      ME_CONFIG_MONGODB_SERVER: yoomang-mongodb
+      ME_CONFIG_MONGODB_ADMINUSERNAME: ${MONGO_ROOT_USERNAME}
+      ME_CONFIG_MONGODB_ADMINPASSWORD: ${MONGO_ROOT_PASSWORD}
+      ME_CONFIG_MONGODB_AUTH_DATABASE: admin
+
+      ME_CONFIG_BASICAUTH_USERNAME: ${MONGO_ROOT_USERNAME}
+      ME_CONFIG_BASICAUTH_PASSWORD: ${MONGO_ROOT_PASSWORD}
+    depends_on:
+      - yoomang-mongodb
+    networks:
+      - yoomang-net
+    env_file:
+      - .env
+    profiles: [ "dev" ]
+
+  yoomang-backend:
+    image: jylee102/yoomang-be:${TAG:-latest}
+    container_name: yoomang-backend
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    env_file:
+      - .env
+    depends_on:
+      yoomang-mysql:
+        condition: service_healthy
+    networks:
+      - yoomang-net
+    healthcheck:
+      test: [ "CMD", "curl", "-f", "http://localhost:8080/api/health" ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 40s
+    profiles: [ "prod" ]
+
+  nginx:
+    image: jylee102/yoomang-fe:${TAG:-latest}
+    container_name: yoomang_nginx
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - /etc/letsencrypt:/etc/letsencrypt:ro
+    depends_on:
+      #      - yoomang-frontend
+      - yoomang-backend
+    networks:
+      - yoomang-net
+    profiles: [ "prod" ]
+
+  yoomang-fastapi:
+    build:
+      context: .
+      dockerfile: ai/Dockerfile
+    image: yoomang-ai-local
+    volumes:
+      - yoomang-hf-cache:/app/.cache/huggingface
+      - ./ai/data:/app/data
+    container_name: yoomang-fastapi
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    environment:
+      MONGO_HOST: yoomang-mongodb
+      HF_HOME: /app/.cache/huggingface
+    depends_on:
+      - yoomang-mongodb
+      - yoomang-redis
+    networks:
+      - yoomang-net
+    healthcheck:
+      test: [ "CMD", "curl", "-f", "http://localhost:8000/health" ]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 120s
+    profiles: [ "dev" ]
+
+volumes:
+  yoomang-mysql-data:
+  yoomang-redis-data:
+  yoomang-mongodb-data:
+  yoomang-hf-cache:
+
+networks:
+  yoomang-net:
+    external: true

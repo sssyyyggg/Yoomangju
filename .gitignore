@@ -1,0 +1,185 @@
+############################
+# Environment
+############################
+.env
+.env.*
+!.env.example
+*.local
+.history
+
+############################
+# Logs
+############################
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+############################
+# OS
+############################
+.DS_Store
+Thumbs.db
+
+############################
+# Node (FE)
+############################
+node_modules/
+dist/
+dist-ssr/
+
+############################
+# Java / Spring (BE)
+############################
+.gradle/
+build/
+out/
+*.class
+*.jar
+*.war
+*.ear
+
+# ✅ Gradle Wrapper
+!be/gradlew
+!be/gradlew.bat
+!be/gradle/wrapper/gradle-wrapper.jar
+!be/gradle/wrapper/gradle-wrapper.properties
+
+# ❗ src 내부 build는 허용 (예외)
+!**/src/main/**/build/
+!**/src/test/**/build/
+
+application-local.yml
+
+############################
+# IDE
+############################
+
+# IntelliJ
+.idea/
+*.iws
+*.iml
+*.ipr
+
+# VSCode
+.vscode/*
+!.vscode/extensions.json
+
+# Eclipse / STS
+.apt_generated
+.classpath
+.factorypath
+.project
+.settings
+.springBeans
+.sts4-cache
+bin/
+!**/src/main/**/bin/
+!**/src/test/**/bin/
+
+############################
+# Temp / Backup
+############################
+*.tmp
+*.bak
+*.swp
+*.swo
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+
+############################
+# Python / FastAPI
+############################
+# Environments
+.env
+.env.*
+!.env.example
+.venv
+.venv/
+env/
+venv/
+ENV/
+env.bak/
+venv.bak/
+Lib/
+Scripts/
+Include/
+pyvenv.cfg
+*.md
+!외부서비스.md
+!포팅매뉴얼.md
+*.json
+*.npy
+
+# Python / Byte-compiled / Optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg
+*.egg-info/
+dist/
+build/
+.Python
+pip-log.txt
+pip-delete-this-directory.txt
+
+# Testing / Profiling / Logs
+.tox/
+.coverage
+.coverage.*
+.cache
+nosetests.xml
+coverage.xml
+*.cover
+*.log
+.pytest_cache/
+htmlcov/
+
+# Data and FAISS Indices & Models (경로 수정됨)
+**/data/faiss_index/
+**/data/dictionaries/
+**/data/raw/
+**/data/processed/
+*.faiss
+*.pkl
+*.model
+**/ai/*.md
+**/ai/*/*.json
+**/ai/*/*/*.json
+**/ai/*/*.npy
+
+# IDEs / Editor
+.idea/
+.vscode/
+*.swp
+*.swo
+.project
+.pydevproject
+.settings/
+
+# OS generated files
+.DS_Store
+.DS_Store?
+._*
+.AppleDouble
+.LSOverride
+.DocumentRevisions-V100
+.fseventsd
+.Spotlight-V100
+.Trashes
+.TemporaryItems
+.VolumeIcon.icns
+Icon?
+ehthumbs.db
+Thumbs.db
+Desktop.ini
+
+final_DB.json
+!fe/src/shared/lib
+!be/scripts

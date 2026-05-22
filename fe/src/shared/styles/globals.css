@@ -1,0 +1,169 @@
+@import "tailwindcss";
+
+@theme {
+  /* ===== 유망(yoomang) 디자인 시스템 (기본: Warm 브라운 테마) ===== */
+
+  /* 텍스트 */
+  --color-pet-text: #5c4d3c;
+  --color-pet-text-sub: #8a7b6b;
+  --color-pet-text-muted: #9a8e80;
+  --color-pet-text-subtle: #a9a29a;
+  --color-pet-text-label: #6b5e50;
+
+  /* 공통 UI 텍스트 */
+  --color-pet-text-dark: #1a1a2e;
+  --color-pet-text-primary: #3a2e22;
+  --color-pet-text-secondary: #8e8e93;
+  --color-pet-text-dim: #c7c7cc;
+  --color-pet-text-warm: #a08c78;
+
+  /* 액센트 */
+  --color-pet-accent: #C4956A;
+  --color-pet-red: #c0564e;
+  --color-pet-red-light: #fce4e4;
+  --color-pet-green: #4CAF50;
+  --color-pet-green-dark: #2E7D32;
+  --color-pet-green-light: #E8F5E9;
+
+  /* 브라운/골드 톤 */
+  --color-pet-brown: #8c7a62;
+  --color-pet-brown-dark: #9c8568;
+  --color-pet-brown-warm: #b89a78;
+  --color-pet-brown-soft: #b5a28e;
+  --color-pet-brown-badge: #c4a882;
+  --color-pet-brown-line: #9a7e5e;
+  --color-pet-brown-master: #6b5942;
+  --color-pet-paw: #c4ae94;
+
+  /* 배경/서피스 */
+  --color-pet-bg: #fcfbf9;
+  --color-pet-surface: #faf9f7;
+  --color-pet-grid: #e8e4dc;
+  --color-pet-data: #efe8da;
+  --color-pet-border: #f0ece6;
+  --color-pet-badge-bg: #f5f0e8;
+
+  /* 공통 UI 배경 */
+  --color-pet-page-bg: #f3f4f6;
+  --color-pet-auth-bg: #fdf6ee;
+  --color-pet-card-bg: #ffffff;
+  --color-pet-input-bg: #f7f7f9;
+  --color-pet-bg-light: #f5f5f7;
+  --color-pet-border-light: #e5e5ea;
+  --color-pet-divider: #f0f0f2;
+
+  /* 그라데이션 */
+  --color-pet-grad-start: #f0dcc8;
+  --color-pet-grad-end: #f5e8da;
+  --color-pet-grad-right-start: #e8d5c0;
+  --color-pet-grad-right-end: #f0e4d6;
+
+  /* 헤더/사이드바 */
+  --color-pet-header-bg: #FFF8F0;
+  --color-pet-header-border: #F0E0CC;
+  --color-pet-header-text: #5C3D2E;
+  --color-pet-sidebar-icon: #8B7355;
+  --color-pet-layout-bg: #FFFAF5;
+
+  /* 하단 내비게이션 */
+  --color-pet-nav-bg: #ffffff;
+  --color-pet-nav-border: #f0f0f2;
+  --color-pet-nav-text: #8e8e93;
+  --color-pet-nav-active: #1a1a2e;
+
+  /* 상태 색상 */
+  --color-status-success: #66BB6A;
+  --color-status-success-bg: #E8F5E9;
+  --color-status-warning: #FFA726;
+  --color-status-warning-bg: #FFF3E0;
+  --color-status-danger: #E57373;
+  --color-status-danger-bg: #FFEBEE;
+
+  /* 일반 UI 보조 색상 */
+  --color-ui-blue: #007AFF;
+  --color-ui-blue-primary: #3182f6;
+  --color-ui-muted: #999;
+  --color-ui-dim: #BBB;
+  --color-ui-faint: #AAA;
+  --color-ui-surface: #f9f9f9;
+  --color-ui-light-border: #e0e0e0;
+  --color-ui-error: #dc2626;
+
+  /* 스플래시 & 기본 애니메이션 */
+  --animate-fadeIn: fadeIn 0.8s ease-out forwards;
+  --animate-scaleUp: scaleUp 0.6s ease-out forwards;
+  --animate-fadeInUp: fadeInUp 0.7s ease-out forwards;
+  --animate-dotPulse: dotPulse 1.4s ease-in-out infinite;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes scaleUp {
+  from { opacity: 0; transform: scale(0.7); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+@keyframes fadeInUp {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes dotPulse {
+  0%, 80%, 100% { opacity: 0.3; transform: scale(0.8); }
+  40% { opacity: 1; transform: scale(1.1); }
+}
+
+/* ====== 모던 전환 애니메이션 ====== */
+
+@keyframes slideUp {
+  from { opacity: 0; transform: translateY(24px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes slideIn {
+  from { opacity: 0; transform: translateX(20px); }
+  to   { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes pulse {
+  0%, 100% { transform: scale(1); opacity: 0.6; }
+  50%      { transform: scale(1.15); opacity: 1; }
+}
+
+
+html, body {
+  margin: 0;
+  background-color: var(--color-pet-layout-bg);
+  overflow-x: hidden;
+  font-family: 'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, system-ui, Roboto, 'Helvetica Neue', 'Segoe UI', 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* 전역 스크롤바 숨김 (스크롤 기능은 유지) */
+* {
+  scrollbar-width: none; /* Firefox */
+  -ms-overflow-style: none; /* IE, Edge */
+}
+*::-webkit-scrollbar {
+  display: none; /* Chrome, Safari, Opera */
+}
+
+input, button, select, textarea {
+  font-family: inherit;
+}
+
+/* Skeleton 애니메이션 */
+@keyframes skeletonPulse {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+/* 부드러운 말풍선 애니메이션 */
+@keyframes softBounce {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-8px); }
+}
