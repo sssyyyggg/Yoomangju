@@ -27,6 +27,32 @@ const COMPACT_INGREDIENT_LANDING_SPACING = 22;
 const NARROW_INGREDIENT_LANDING_SPACING = 12;
 const COMPACT_VIEWPORT_QUERY = "(max-width: 484px)";
 const NARROW_VIEWPORT_QUERY = "(max-width: 432px)";
+const NURUK_FRAME_INTERVAL_MS = 1000;
+const NURUK_STAGE_FRAME_COUNT = 10;
+const NURUK_STAGE_ORDER = ["nuruk_baby", "nuruk_junior", "nuruk_expert", "nuruk_master"] as const;
+
+const nurukFrameModules = import.meta.glob<string>("@/assets/images/simulation/ani_source/*.webp", {
+  eager: true,
+  import: "default",
+});
+
+const nurukFrames = NURUK_STAGE_ORDER.flatMap((stage) =>
+  Array.from({ length: NURUK_STAGE_FRAME_COUNT }, (_, index) => {
+    const frameNumber = index + 1;
+    const frameEntry = Object.entries(nurukFrameModules).find(([path]) =>
+      path.endsWith(`${stage}_${frameNumber}.webp`)
+    );
+
+    return frameEntry
+      ? {
+          stage,
+          src: frameEntry[1],
+        }
+      : null;
+  }).filter((frame): frame is { stage: (typeof NURUK_STAGE_ORDER)[number]; src: string } =>
+    Boolean(frame)
+  )
+);
 
 const FermentationMotion = ({ isActive, ingredients }: FermentationMotionProps) => {
   const isCompactViewport = useCompactViewport();
@@ -49,6 +75,8 @@ const FermentationMotion = ({ isActive, ingredients }: FermentationMotionProps) 
   return (
     <div className="relative mx-auto h-86 max-w-xl overflow-hidden rounded-[28px] border border-[#e0c9a4] bg-[radial-gradient(circle_at_center,#fff8df_0%,#f1dfbd_58%,#e2cba7_100%)]">
       <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,rgba(255,255,255,0.28),rgba(255,255,255,0)_42%)]" />
+
+      <NurukFrameAnimation key={isActive ? "active" : "idle"} isActive={isActive} />
 
       <motion.div
         className="absolute left-1/2 top-29.5 z-10 h-48 w-72 -translate-x-1/2 max-[432px]:w-64"
@@ -261,6 +289,51 @@ const useNarrowViewport = () => {
 const getIngredientLandingX = (index: number, total: number, spacing: number) => {
   const centerOffset = (total - 1) / 2;
   return (centerOffset - index) * spacing;
+};
+
+const NurukFrameAnimation = ({ isActive }: { isActive: boolean }) => {
+  const [frameIndex, setFrameIndex] = useState(0);
+  const currentFrame = nurukFrames[frameIndex] ?? nurukFrames[0];
+  const isOnLeft = currentFrame?.stage === "nuruk_baby" || currentFrame?.stage === "nuruk_junior";
+
+  useEffect(() => {
+    if (!isActive || nurukFrames.length === 0) {
+      return;
+    }
+
+    const timerId = window.setInterval(() => {
+      setFrameIndex((currentIndex) =>
+        currentIndex >= nurukFrames.length - 1 ? currentIndex : currentIndex + 1
+      );
+    }, NURUK_FRAME_INTERVAL_MS);
+
+    return () => window.clearInterval(timerId);
+  }, [isActive]);
+
+  if (!isActive || !currentFrame) {
+    return null;
+  }
+
+  return (
+    <div
+      className={[
+        "pointer-events-none absolute top-34 z-30 h-46 w-46 drop-shadow-[0_12px_16px_rgba(76,49,22,0.18)] max-[484px]:top-30 max-[484px]:h-31 max-[484px]:w-31",
+        isOnLeft ? "left-19 max-[484px]:left-10" : "right-19 max-[484px]:right-10",
+      ].join(" ")}
+    >
+      {nurukFrames.map((frame, index) => (
+        <img
+          key={`${frame.stage}-${index}`}
+          src={frame.src}
+          alt=""
+          className={[
+            "absolute inset-0 h-full w-full object-contain",
+            index === frameIndex ? "visible opacity-100" : "invisible opacity-0",
+          ].join(" ")}
+        />
+      ))}
+    </div>
+  );
 };
 
 export default FermentationMotion;

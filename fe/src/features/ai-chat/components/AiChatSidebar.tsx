@@ -252,7 +252,7 @@ function AiChatSidebar({
           <div className="grid place-items-center rounded-2xl text-um-chocoBrown">
             <img
               src={nurukchat}
-              alt="AI 누루 챗"
+              alt="AI 누룩 챗"
               className="h-12 cursor-pointer rounded-xl hover:bg-um-rice"
               onClick={() => navigate("/")}
             />
